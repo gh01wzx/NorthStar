@@ -117,39 +117,54 @@ FocusFlow itself sends nothing. The AI you open there sends what it reads to its
 
 ## Projects
 
-The **Action center** lists tickets waiting for review, work in progress and the next eligible Backlog ticket. **Start ticket** moves it to **In progress**. Open the ticket to read its description and acceptance criteria.
+A project is a path of **stages**, and a stage is a few **steps**. You only ever see the stage you are in, and one small step of it. **All projects** shows that step for each project.
 
-Choose **New project** in the sidebar, add a milestone and then create a ticket. Use the milestone selector and **New ticket** in either the milestone list or the status board. The board shows all milestones. A ticket uses Backlog, In progress, Review or Done. To change the title, description or acceptance criteria, open its details and choose **Edit ticket**. A failed save keeps your draft.
+### From an idea to the first step
 
-**Set prerequisites** links a ticket to work that needs to finish first. **Add blocker** records an external reason. Follow a blocker link to the exact ticket. A Backlog ticket becomes eligible once its prerequisites are Done and its manual blocker is cleared. Starting it remains your choice.
+1. **New project** asks what you want to get done and, if you like, what it looks like when it is done.
+2. First think of the big picture: write one stage per line, such as read, write the script, record, edit, publish. For something small, choose **It is small. Go straight to the steps.**
+3. Then only the first stage: write one small step per line, the easiest first. Each should fit in half an hour.
 
-To remove a project, choose **Delete project** and type its name. This permanently removes its local tasks and project history. GitHub Issues and pull requests, and the worktree files, stay available.
+Every place where you write lines also has a button that lets AI help. You never need it.
 
-### Split into small tickets
+### One step at a time
 
-**Split into small tickets** on a project or a ticket cuts a big thing into small ones with your own AI app, for life, study, work or code.
+The page shows **Only this one now**: what to do, the very first move, how to see that it is done, and about how long it takes. The pencil edits these; a step without them asks you to make it clearer.
 
-1. Say in a line what you want, if you like. Choose **Claude** or **ChatGPT** and open it: the app starts in a folder that holds one note. Choose the model and effort there and press send.
-2. The AI asks at most three questions, then suggests at most seven tickets that can start now, one line each. FocusFlow picks the answer up by itself, or you paste it. A wrong format is read as far as possible, and the rest is shown as text.
-3. Tick what you want, change titles, and add them. Nothing is added before that, and nothing that exists is changed or deleted. Split a ticket and it waits for its parts; when they are done, it asks for your review.
+- **Done** brings the next step forward. The bar counts only this stage. **Undo** takes the last one back.
+- **Still too big** cuts the step into smaller ones, which take its place. It is done with its last part.
+- **Another one first** moves the step to the end of the stage.
+- **Put into Today** makes one task for today, labelled with its project; click the label to open the step. Finishing the task finishes the step, and undoing it takes that back. Cancelling or deleting the task only takes it off your day.
+- **Waiting for something?** in the step's window lets the next step come forward until you clear it.
 
-**Copy the note** works with any other AI app. FocusFlow remembers which app you chose last. **What the note says** shows the note: the project, the context you saved, and the titles of its tickets. Habits and other Personal records are never in it.
+When all steps are done, the stage says so and waits for you: go on to the next stage, or add one more step. Later stages stay out of sight until then. **The whole path** shows everything when you want it: open a stage to see its steps, add, rename, move or delete, or go back to a finished one. Nothing is locked.
 
-### Put a ticket into Today
+**Note an idea for later** keeps a thought for a later stage, so you can forget it. It shows up when that stage comes, where it can become a step.
 
-**Put into Today** makes one task for today from a ticket, labelled with its project; click the label to open the ticket. Finishing the task finishes the ticket, or moves it to **Review** when the ticket is on GitHub. Undo takes that back. Cancelling or deleting the task only takes it off your day. Moving the task to another date works as for any task. Nothing moves between Projects and Personal by itself.
+### A habit can carry a step
 
-### Code tickets
+In a step's window, **Carried by a habit** links it to a habit with minutes or counts, such as reading 30 minutes a day for the step "Read the first book", with a total if you like. What you log for the habit from then on counts for the step too, and the habit's card in Today names the step. You still decide when the step is done. Nothing of the habit goes into a note for AI.
 
-Set **Work type** to **Code** when a ticket is about software.
+### Let AI help
 
-- **Let Claude do it** or **Let ChatGPT do it** opens Claude Code or Codex in the project's folder with the ticket filled in: what to do, when it is done, the Issue, and the context from **Context and settings**. Choose the model and effort there and press send; the ticket moves to **In progress**. The first time, choose the project folder. The app works by the repository's own rules, on a branch, and is told not to merge.
-- **Send to GitHub** appears when the project is linked to a repository. It shows the full text of one ticket first and creates the Issue only after you tick the box. [GitHub setup and permissions](GITHUB_CONNECTION.md)
-- A ticket on GitHub moves to **Review** when an open pull request says it closes the Issue, and is **Done** when that pull request merges. FocusFlow looks when you open the Action center. Merge on GitHub yourself. **Compare linked work** shows differences between the ticket and the Issue.
+AI is a button, not a part of the app. FocusFlow calls no model and needs no API key: it writes a note, opens the app you already have, and reads the answer back as text.
 
-**Context and settings** holds the requirements, decisions and useful files that every note of the project includes. **Read repository references** shows excerpts from committed documents; edit one and save to add it.
+1. Choose **Claude** or **ChatGPT**, and **Conversation** or **Folder**. A conversation leaves no folder or project behind. Claude opens a new one with the note filled in, or copied when it is long; for ChatGPT the note is copied. A folder lets the app write its answer back by itself.
+2. Choose the model and effort there and press send. The AI asks at most three questions, then suggests three to six stages, or at most seven steps.
+3. Copy its answer, come back and choose **Read the clipboard**, or paste it. FocusFlow reads the clipboard only when you choose this. A wrong format is read as far as possible, and the rest is shown as text.
+4. Tick what you want, change titles, and add them. Nothing is added before that, and nothing that exists is changed or deleted.
 
-FocusFlow calls no model and needs no API key. The links that open Claude and ChatGPT only fill in text, so your subscription, models and permissions stay in those apps. API keys saved by versions up to 1.1 can be deleted in **Settings > Data**.
+**What the note says** shows the note: this project, the background from its settings, and the titles of its stages and steps. Habits and other Personal records are never in it.
+
+### Settings, code and GitHub
+
+**Settings** on a project opens a window with its name, its background for notes and, only after you turn on **This project is about code**, the project folder and GitHub.
+
+- Set a step's **Work type** to **Code**. **Let Claude do it** or **Let ChatGPT do it** in its window opens Claude Code or Codex in the project folder with the step filled in: what to do, when it is done, the Issue, and the background. Choose the model and effort there and press send. The app works by the repository's own rules, on a branch, and is told not to merge.
+- **Send to GitHub** appears when the project is linked to a repository. It shows the full text of one step first and creates the Issue only after you tick the box. [GitHub setup and permissions](GITHUB_CONNECTION.md)
+- A step on GitHub moves to **Review** when an open pull request says it closes the Issue, and is **Done** when that pull request merges. FocusFlow looks when you open **All projects**. Merge on GitHub yourself.
+
+API keys saved by versions up to 1.1 can be deleted in **Settings > Data**. **Delete project** in the project's settings asks for its name and removes its stages, steps and ideas; Issues and pull requests on GitHub stay.
 
 ## Review workspaces and recovery
 

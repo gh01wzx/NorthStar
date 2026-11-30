@@ -14,8 +14,8 @@ FocusFlow runs a React renderer, a loopback HTTP service and SQLite on the same 
 | Reviews and statistics | [Review rules](../src/shared/insights.ts), [periods](../src/shared/periods.ts), [statistics](../src/shared/stats.ts), [review data](../src/tasks/insights.ts), [wording](../public/today/review-text.ts) |
 | Files for AI tools | [Folder](../src/workspace/ai-folder.ts), [instructions and reports](../public/workspace/ai-texts.ts) |
 | Backups, export, start at login and reminders | [Data care](../src/workspace/care.ts), [export](../src/database/export.ts), [reminder checks](../public/workspace/useReminders.ts) |
-| Projects and tickets put into Today | [Projects](../src/projects), [dependency rules](../src/shared/dependencies.ts), [tickets in Today](../src/projects/today.ts) |
-| Notes for an AI app | [Links and answers](../src/shared/notes.ts), [note folders](../src/workspace/notes.ts), [splitting](../src/projects/split.ts), [wording](../public/projects/note-text.ts) |
+| Projects, the step in front, and links to Personal | [Projects](../src/projects), [the path](../src/shared/path.ts), [steps in Today](../src/projects/today.ts), [habits that carry a step](../src/projects/habits.ts) |
+| Notes for an AI app | [Links and answers](../src/shared/notes.ts), [note folders](../src/workspace/notes.ts), [cutting](../src/projects/split.ts), [wording](../public/projects/note-text.ts) |
 | GitHub and linked work | [GitHub](../src/github), [publication](../src/publication), [comparison](../src/sync) |
 | Database and recovery | [Database](../src/database), [recovery instructions](DEVELOPMENT.md#backup-and-recovery) |
 
@@ -33,21 +33,23 @@ Reviews are computed from saved records when they are opened; only week notes ar
 
 The AI folder is the one automatic place where Personal data leaves the profile, and only as local files after the owner picks a folder. FocusFlow writes only inside a `FocusFlow-AI` folder it marked as its own, refuses links and folders with other files, and never writes to its `ai` subfolder. It reads back one analysis file per month and shows it as plain text.
 
-The Projects Action center derives Review, In progress and the next eligible ticket from saved ticket state. Blockers remain separate from status. The board and milestone list use the same ticket controls and validation.
+Projects calls a milestone a stage and a ticket a step; code and data keep the older names. `placeOf` derives where a project stands from saved data: the first stage without `finished_at`, its steps in order without those that were cut, the first one that can be worked on, and what is waiting. A stage is finished only by the owner. A cut step keeps the list of its parts in `ticket_ai` and waits for them through prerequisites; it is done with the last part and open again with one of them, level by level, in the same write.
 
-A ticket put into Today makes a task and a link (`ticket_tasks`), which remembers the ticket's status before and the task status it last followed. Inside every task or project transaction the store applies what changed on either side since then, so no state depends on which page was open. Only the status moves between them.
+A step put into Today makes a task and a link (`ticket_tasks`), which remembers the step's status before and the task status it last followed. Inside every task or project transaction the store applies what changed on either side since then, so no state depends on which page was open. Only the status moves between them. A habit that carries a step (`ticket_habits`) is read, never written: the amount is the sum of what was logged for it since the link, and Today names the step only while its stage is the current one. Project views carry these amounts for the owner's eyes; notes are built without them.
 
 ## Notes for an AI app
 
-FocusFlow calls no model. The renderer writes a note in the chosen language from project data only. A note for splitting is a folder of its own outside every profile (`FocusFlow-notes` beside the profile root), so the AI app that opens it sees that note and no data; its id is in `ai_notes`. The answer is read from a plain file there of limited size, or pasted. `readAnswer` takes JSON anywhere in the text or a plain list, keeps at most seven tickets, drops links outside the list or around a circle, and returns the rest as text. Applying an answer only inserts tickets and their links. Notes are removed after use, and after 30 days otherwise.
+FocusFlow calls no model. The renderer writes a note in the chosen language from project data only. A note that is answered in a file is a folder of its own outside every profile (`FocusFlow-notes` beside the profile root), so the AI app that opens it sees that note and no data; its id is in `ai_notes`. The answer is read from a plain file there of limited size, from the clipboard after a click, or pasted. `readAnswer` takes JSON anywhere in the text or a plain list, keeps at most seven entries and returns the rest as text. Applying an answer only inserts stages or steps.
 
-A code ticket is handed over in the project's folder, with the note inside the link, or as a file the link names when it would be too long for the system. The service builds links from a fixed form for Claude and ChatGPT; the desktop opens only these two forms, and only when an installed app answers to them. Neither link sends anything by itself or can choose a model. Where no app opens, the note is copied.
+An ordinary conversation needs no folder: a short note is in the link, a longer one is copied and the link opens an empty conversation. Only Claude documents such a link; for ChatGPT the note is copied. Notes are removed after use, and after 30 days otherwise.
 
-Tables of the earlier in-app planning, coding, approval and preview stay in the database, because applied migrations stay as they are. Nothing reads them, apart from the list of a ticket's smaller tickets in `ticket_ai`.
+A code step is handed over in the project's folder, with the note inside the link, or as a file the link names when it would be too long for the system. The service builds links from a fixed form for Claude and ChatGPT; the desktop opens only these forms, and only when an installed app answers to them. No link sends anything by itself or can choose a model. Where no app opens, the note is copied.
+
+Tables of the earlier in-app planning, coding, approval and preview stay in the database, because applied migrations stay as they are. Nothing reads them, apart from the list of a step's parts in `ticket_ai`.
 
 ## GitHub
 
-A ticket is sent as one Issue after the owner saw its text, with saved operation receipts. A lost reply is reconciled against remote evidence before another write. When the Action center opens, at most every five minutes for a ticket, FocusFlow looks for a pull request whose text closes the Issue. An open one moves the ticket to Review and is not kept, because anyone can open one; a merged one is linked and makes the ticket Done. GitHub credentials use desktop OS-protected storage, separate from project records.
+A step is sent as one Issue after the owner saw its text, with saved operation receipts. A lost reply is reconciled against remote evidence before another write. When All projects opens, at most every five minutes for a step, FocusFlow looks for a pull request whose text closes the Issue. An open one moves the step to Review and is not kept, because anyone can open one; a merged one is linked and makes the step Done. GitHub credentials use desktop OS-protected storage, separate from project records.
 
 ## Making changes
 

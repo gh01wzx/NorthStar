@@ -2,10 +2,11 @@ import { t } from '../../workspace/locale.ts';
 import { useLayoutEffect, useId, useRef } from 'react';
 import type { ReactNode } from 'react';
 
-export function ProjectDialog({ title, locked, onClose, children, returnFocusId, centered = false }: {
+// A window in the middle. 'settings' has sections on its left side.
+export function ProjectDialog({ title, locked = false, onClose, children, returnFocusId, kind = 'window' }: {
   returnFocusId?: string;
-  centered?: boolean;
-  title: string; locked: boolean; onClose(): void; children: ReactNode;
+  kind?: 'window' | 'settings';
+  title: string; locked?: boolean; onClose(): void; children: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
@@ -21,8 +22,8 @@ export function ProjectDialog({ title, locked, onClose, children, returnFocusId,
   }, []);
   // The heading stays in place and only the body scrolls, so the scroll bar sits inside the rounded
   // corners and the heading needs no background of its own.
-  return <dialog ref={dialog} className={centered ? "settings-dialog" : "project-dialog"} aria-labelledby={heading}
-    onCancel={event => { event.preventDefault(); if (!locked) onClose(); }}>
+  return <dialog ref={dialog} className={kind === 'settings' ? 'settings-dialog' : 'project-dialog'} aria-labelledby={heading}
+    onCancel={event => { event.preventDefault(); if (event.target === event.currentTarget && !locked) onClose(); }}>
     <header className="dialog-heading">
       <h2 id={heading}>{title}</h2>
       <button type="button" className="secondary-button" disabled={locked} onClick={onClose}

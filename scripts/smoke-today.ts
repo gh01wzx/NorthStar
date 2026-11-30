@@ -12,8 +12,7 @@ import { restoreSnapshot } from '../src/database/backup.ts';
 import { localDay, nextOccurrence } from '../src/shared/calendar.ts';
 import type { TaskView, Weekday } from '../src/shared/tasks.ts';
 import type { ProjectView } from '../src/shared/projects.ts';
-import { exerciseProjectUI } from './project-ui.ts';
-import { EDITED_PROJECT, EDITED_TICKET } from './project-edit-ui.ts';
+import { EDITED_PROJECT, exerciseProjectUI, openProject, waitForStep, workspace } from './project-ui.ts';
 import { exerciseWeekdayUI } from './weekday-ui.ts';
 import { completeManualProject, verifyCompletedManualProject } from './manual-project-ui.ts';
 import { addPersonalTask, fillTaskWindow, waitForPersonalReady } from './task-window-ui.ts';
@@ -290,23 +289,15 @@ try {
     assert.deepEqual(reopened, rolled);
     mark('manual-project-hierarchy');
     const projects = await exerciseProjectUI(page, join(artifacts, 'action-center.png'), join(artifacts, 'project-edit.png'));
-    const allProjects = await page.evaluate(async () => (await fetch('/api/project-actions')).json()) as ProjectView[];
     await page.screenshot({ path: join(artifacts, 'projects.png'), fullPage: true });
     mark('project-restart'); await closeApp(); page = await launch();
     const personalAfterProjects = await page.evaluate(async () => (await fetch('/api/tasks')).json()) as TaskView;
     // Projects adds to Personal only the task that was put into Today from a ticket.
     assert.equal(Object.keys(personalAfterProjects.tickets).length, 1);
     assert.deepEqual({ ...personalAfterProjects, tickets: {}, history: personalAfterProjects.history.filter(task => !personalAfterProjects.tickets[task.id]) }, rolled);
-    await page.getByRole('navigation', { name: 'Workspaces', exact: true })
-      .getByRole('button', { name: 'Projects', exact: true }).click();
-    await page.getByRole('navigation', { name: 'Project list', exact: true })
-      .getByRole('button', { name: EDITED_PROJECT, exact: true }).click();
-    const editedCard = page.getByRole('button', { name: 'Open ticket ' + EDITED_TICKET, exact: true });
-    await editedCard.waitFor();
-    assert.equal(await editedCard.locator('.status-pill').innerText(), 'Done');
-    const projectsAfterRestart = await page.evaluate(async () => (await fetch('/api/projects')).json()) as ProjectView;
-    assert.deepEqual(projectsAfterRestart, projects);
-    assert.deepEqual(await page.evaluate(async () => (await fetch('/api/project-actions')).json()), allProjects);
+    await workspace(page, 'Projects'); await openProject(page, EDITED_PROJECT);
+    await waitForStep(page, 'Begin with the tower');
+    assert.deepEqual(await page.evaluate(async () => (await fetch('/api/project-actions')).json()) as ProjectView[], projects);
     mark('weekly-weekday-selection');
     const selectedDays = await exerciseWeekdayUI(page, today);
     mark('weekday-selection-restart'); await closeApp(); page = await launch();
@@ -318,7 +309,7 @@ try {
   assert.ok(!resolve(profile).startsWith(dirname(executable)), 'Product data is outside installation output.');
   await writeFile(join(artifacts, 'report.json'), JSON.stringify({ status: 'verified', commit: process.env.GITHUB_SHA ?? 'unknown',
     scope: recovery ? 'Schema 3 Personal/repeating data migration and separate snapshot recovery.'
-      : manualCompletion ? 'Complete a manual project through planning, prerequisites, explicit Start, Review, Done, board and installed restart without model/GitHub writes.'
+      : manualCompletion ? 'Take a project from its stages to the finish, step by step, and restart the installed app, without an AI app or GitHub.'
       : 'Installed Personal and manual projects, weekday selection/save-failure retention, recurrence rollover, restart and request guards.',
     productDataSeparate: true, spikeUnchanged: true, rendererNodeAccess: false }, null, 2));
   console.log('TODAY_SMOKE_VERIFIED');

@@ -15,7 +15,7 @@ export function ProjectNavigation({ projects, selectedId, overview, busy, onOver
   return <div className="project-navigation">
     <nav aria-label={t("Project views")}>
       <button className={`nav-item ${overview ? 'active' : ''}`} aria-current={overview ? 'page' : undefined}
-        disabled={busy} onClick={onOverview}>{t("Action center")}</button>
+        disabled={busy} onClick={onOverview}>{t("All projects")}</button>
     </nav>
     <p className="project-nav-label">{t("YOUR PROJECTS")}</p>
     <nav aria-label={t("Project list")}>

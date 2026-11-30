@@ -9,7 +9,7 @@ import { openWorkspaceStore } from '../src/workspace/store.ts';
 import { startWorkspaceServer } from '../src/workspace/server.ts';
 import { createProjectClient } from '../src/client/projects.ts';
 import { createActionClient } from '../src/client/actions.ts';
-import { projectActions } from '../src/shared/actions.ts';
+import { placeOf } from '../src/shared/path.ts';
 import { parseProjectView } from '../src/shared/project-codec.ts';
 import { MIGRATIONS } from '../src/database/schema.ts';
 import { restoreSnapshot } from '../src/database/backup.ts';
@@ -26,13 +26,13 @@ test('unfinished prerequisites control both recommendations and the last Start c
     store.projects.setStatus(b.id, 'review'); store.projects.setStatus(c.id, 'review');
     store.projects.setStatus(a.id, 'backlog');
     store.projects.setPrerequisites(a.id, { prerequisiteIds: [b.id, c.id] });
-    assert.equal(projectActions(store.projects.actions()).next, null);
+    assert.equal(placeOf(store.projects.actions()[0]!).now, null);
     assert.throws(() => store.projects.start(a.id), /prerequisites/);
     assert.throws(() => store.projects.setStatus(a.id, 'in_progress'), /prerequisites/);
     store.projects.setStatus(b.id, 'done');
-    assert.equal(projectActions(store.projects.actions()).next, null);
+    assert.equal(placeOf(store.projects.actions()[0]!).now, null);
     store.projects.setStatus(c.id, 'done');
-    assert.equal(projectActions(store.projects.actions()).next?.ticket.id, a.id);
+    assert.equal(placeOf(store.projects.actions()[0]!).now?.id, a.id);
     assert.equal(store.projects.view().tickets.find(t => t.id === a.id)?.status, 'backlog');
     store.projects.setStatus(b.id, 'review');
     assert.throws(() => store.projects.start(a.id), /prerequisites/);
@@ -46,7 +46,7 @@ test('unfinished prerequisites control both recommendations and the last Start c
     assert.equal(store.projects.view().dependencies.length, 0);
     store.projects.setStatus(a.id, 'backlog');
     store.projects.setBlocker(a.id, { reason: 'Waiting for external feedback' });
-    assert.equal(projectActions(store.projects.actions()).next, null);
+    assert.equal(placeOf(store.projects.actions()[0]!).now, null);
   } finally { store.close(); await rm(root, { recursive: true, force: true }); }
 });
 
@@ -110,11 +110,11 @@ test('prerequisite HTTP saves, checked reads and rejected starts agree', async (
     const input = next.tickets.find(t => t.id !== chosen.id)!;
     await client.setStatus(input.id, 'review');
     await client.setPrerequisites(chosen.id, [input.id]);
-    assert.equal(projectActions(await actions.read()).next, null);
-    await assert.rejects(actions.start(chosen.id), /prerequisites/);
+    assert.equal(placeOf((await actions.read())[0]!).now, null);
+    await assert.rejects(client.setStatus(chosen.id, 'in_progress'), /prerequisites/);
     await client.setStatus(input.id, 'done');
-    assert.equal(projectActions(await actions.read()).next?.ticket.id, chosen.id);
-    assert.equal(projectActions(await actions.start(chosen.id)).active.length, 1);
+    assert.equal(placeOf((await actions.read())[0]!).now?.id, chosen.id);
+    assert.equal((await client.setStatus(chosen.id, 'in_progress')).tickets.filter(ticket => ticket.status === 'in_progress').length, 1);
     await assert.rejects(client.setPrerequisites(input.id, [chosen.id]), /cycle/);
     assert.equal((await fetch(server.origin + '/api/project-tickets/' + chosen.id + '/prerequisites', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"prerequisiteIds":[]}',

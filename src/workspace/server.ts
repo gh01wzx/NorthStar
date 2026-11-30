@@ -26,7 +26,8 @@ import { matchTaskRoute, dispatchTaskRoute } from '../tasks/routes.ts';
 import { TaskInputError } from '../tasks/validation.ts';
 import { createNotes } from './notes.ts';
 import type { NoteHooks } from './notes.ts';
-import type { SplitKind } from '../projects/split.ts';
+import { NOTE_KINDS } from '../shared/notes.ts';
+import type { NoteKind } from '../shared/notes.ts';
 
 const assets = new Map([
   ['/', ['today/index.html', 'text/html; charset=utf-8']],
@@ -66,8 +67,9 @@ export async function startWorkspaceServer(options: {
   void notes.tidy();
   const publications = createPublicationService(store.publications, store.projects, store.projectTransaction, options.github?.issues);
   const linkedWork = createLinkedWorkService(store.linkedWork, store.projectRepository, store.projectTransaction, options.github?.issues);
-  const projectView = (id?: string) => ({ ...store.projects.view(id), planned: store.planned() });
-  const projectActions = () => store.projects.actions().map(view => ({ ...view, planned: store.planned() }));
+  const beside = () => ({ planned: store.planned(), habits: store.ticketHabits.links(), habitChoices: store.ticketHabits.choices() });
+  const projectView = (id?: string) => ({ ...store.projects.view(id), ...beside() });
+  const projectActions = () => { const personal = beside(); return store.projects.actions().map(view => ({ ...view, ...personal })); };
   let ready = false;
   let projectRequests = 0;
   const local = await listenLocal(async (request, response, origin) => {
@@ -75,23 +77,28 @@ export async function startWorkspaceServer(options: {
     try {
       secureRequest(request, response, origin);
       const resource = request.url ?? '';
-      projectRequest = /^\/api\/(?:projects|milestones|project-tickets)(?:[/?]|$)/.test(resource);
+      projectRequest = /^\/api\/(?:projects|milestones|project-tickets|project-ideas)(?:[/?]|$)/.test(resource);
       if (projectRequest) projectRequests++;
-      // Splitting a project or ticket: the note for an AI app, what came back, and the tickets chosen from it.
-      const split = /^\/api\/notes\/(project|ticket)\/([a-f0-9-]{36})(?:\/(prepare|open|apply|close))?$/.exec(resource);
-      if (split && request.method === (split[3] ? 'POST' : 'GET')) {
-        const kind = split[1] as SplitKind, subject = split[2]!, action = split[3];
+      // Cutting a project, stage or step: the note for an AI app, what came back, and what was chosen from it.
+      const split = /^\/api\/notes\/([a-z]+)\/([a-f0-9-]{36})(?:\/(prepare|open|apply|close))?$/.exec(resource);
+      if (split && NOTE_KINDS.includes(split[1] as NoteKind) && request.method === (split[3] ? 'POST' : 'GET')) {
+        const kind = split[1] as NoteKind, subject = split[2]!, action = split[3];
         const input = action ? await readJson(request, origin, 262144) : undefined;
         sendJson(response, 200, action === 'prepare' ? await notes.prepare(kind, subject, input) : action === 'open' ? await notes.open(kind, subject, input)
           : action === 'apply' ? { view: projectView(await notes.apply(kind, subject, input)) } : action === 'close' ? await notes.close(kind, subject) : await notes.state(kind, subject));
         return;
       }
-      if (request.method === 'POST' && resource === '/api/notes/copy') { sendJson(response, 200, notes.copy(await readJson(request, origin, 262144))); return; }
+      const tool = /^\/api\/notes\/(copy|chat|paste)$/.exec(resource);
+      if (request.method === 'POST' && tool) {
+        const input = await readJson(request, origin, 262144);
+        sendJson(response, 200, tool[1] === 'copy' ? notes.copy(input) : tool[1] === 'chat' ? await notes.chat(input) : await notes.paste());
+        return;
+      }
       // Hands a coding ticket to the owner's AI app, in the project folder.
-      const work = /^\/api\/project-tickets\/([a-f0-9-]{36})\/(work|today)$/.exec(resource);
+      const work = /^\/api\/project-tickets\/([a-f0-9-]{36})\/(work|today|habit)$/.exec(resource);
       if (request.method === 'POST' && work) {
         const id = work[1]!, input = await readJson(request, origin, 262144) as Record<string, unknown> | null;
-        if (work[2] === 'today') { sendJson(response, 200, { view: projectView(store.putIntoToday(id)) }); return; }
+        if (work[2] !== 'work') { sendJson(response, 200, { view: projectView(work[2] === 'today' ? store.putIntoToday(id) : store.ticketHabits.set(id, input)) }); return; }
         const ticket = store.projectRepository.findTicket(id);
         if (!ticket) throw new ProjectNotFoundError('Ticket not found.');
         if (ticket.executionMode !== 'codex') throw new ProjectInputError('Choose a coding ticket.');

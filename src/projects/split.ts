@@ -1,12 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { SPLIT_LIMIT, withoutBadLinks } from '../shared/notes.ts';
+import { SPLIT_LIMIT } from '../shared/notes.ts';
+import type { NoteKind } from '../shared/notes.ts';
 import type { ProjectRepository } from './repository.ts';
 import type { ProjectTransaction } from './service.ts';
-import { entityInput, ProjectInputError, ProjectNotFoundError } from './validation.ts';
+import { entityInput, ProjectInputError, ProjectNotFoundError, ticketDetailsInput } from './validation.ts';
 
-export type SplitKind = 'project' | 'ticket';
-
-// SQL for the note a project or ticket waits on, and for the smaller tickets made from a ticket.
+// SQL for the note a project, stage or step waits on, and for the smaller steps made from one.
 export function createSplitRepository(db: DatabaseSync) {
   return {
     note(subject: string) {
@@ -29,24 +28,24 @@ export function createSplitRepository(db: DatabaseSync) {
   };
 }
 
-const text = (value: unknown, max: number) => {
-  if (value === undefined) return '';
-  if (typeof value !== 'string' || value.length > max) throw new ProjectInputError('Shorten the text of a ticket.');
-  return value.trim();
-};
-
-// Adds the tickets the owner chose from an answer. It only adds: nothing that exists is changed or
-// deleted, apart from a split ticket, which then waits for its smaller ones.
+// Adds what the owner wrote or chose from an answer: stages to a project, steps to a stage, or parts of
+// a step. It only adds: nothing that exists is changed or deleted, apart from a cut step, which then
+// waits for its parts and is done with the last one.
 export function createSplit(repository: ReturnType<typeof createSplitRepository>, projects: ProjectRepository, transaction: ProjectTransaction, nextId: () => string) {
-  function projectOf(kind: SplitKind, subject: string): string {
+  function projectOf(kind: NoteKind, subject: string): string {
     if (kind === 'project') {
       if (!projects.findProject(subject)) throw new ProjectNotFoundError('Project not found.');
       return subject;
     }
+    if (kind === 'stage') {
+      const stage = projects.findMilestone(subject);
+      if (!stage) throw new ProjectNotFoundError('Milestone not found.');
+      return stage.projectId;
+    }
     const ticket = projects.findTicket(subject);
     if (!ticket) throw new ProjectNotFoundError('Ticket not found.');
-    if (ticket.status === 'done' || ticket.status === 'review') throw new ProjectInputError('This ticket is already finished.');
-    if (ticket.coding?.issueNumber || projects.publicationLocked(subject)) throw new ProjectInputError('This ticket is already on GitHub. Split the work there, or add a new ticket.');
+    if (ticket.status === 'done' || ticket.status === 'review') throw new ProjectInputError('This step is already done.');
+    if (ticket.coding?.issueNumber || projects.publicationLocked(subject)) throw new ProjectInputError('This step is already on GitHub. Split the work there, or add a new step.');
     return ticket.projectId;
   }
   return {
@@ -54,37 +53,37 @@ export function createSplit(repository: ReturnType<typeof createSplitRepository>
     note: repository.note,
     start: (subject: string, id: string) => transaction(now => { repository.saveNote(subject, id, now.toISOString()); }),
     forget: (subject: string) => transaction(() => { repository.removeNote(subject); }),
-    apply: (kind: SplitKind, subject: string, input: unknown): string => transaction(now => {
+    apply: (kind: NoteKind, subject: string, input: unknown): string => transaction(now => {
       const projectId = projectOf(kind, subject), at = now.toISOString();
-      const fields = input && typeof input === 'object' ? input as Record<string, unknown> : {};
-      if (!Array.isArray(fields.tickets) || !fields.tickets.length || fields.tickets.length > SPLIT_LIMIT) throw new ProjectInputError('Choose one to seven tickets.');
-      const tickets = withoutBadLinks(fields.tickets.map((value: unknown) => {
-        const item = value && typeof value === 'object' ? value as Record<string, unknown> : {};
-        const { title } = entityInput({ title: item.title });
-        const after = Array.isArray(item.after) ? item.after.filter((number): number is number => Number.isInteger(number)) : [];
-        return { id: nextId(), title, description: text(item.note, 2000), acceptanceCriteria: text(item.done, 2000), coding: item.coding === true, after };
-      }));
-      const parent = kind === 'ticket' ? projects.findTicket(subject)! : null;
-      let milestoneId = parent?.milestoneId ?? (typeof fields.milestoneId === 'string' ? fields.milestoneId : '');
-      if (!milestoneId) {
-        const { title } = entityInput({ title: fields.milestone });
-        milestoneId = nextId();
-        projects.insertMilestone({ id: milestoneId, projectId, title, description: '', createdAt: at });
-      } else if (projects.findMilestone(milestoneId)?.projectId !== projectId) throw new ProjectInputError('Choose a milestone of this project.');
-      for (const ticket of tickets) projects.insertTicket({ id: ticket.id, projectId, milestoneId, title: ticket.title, description: ticket.description,
-        acceptanceCriteria: ticket.acceptanceCriteria, executionMode: ticket.coding ? 'codex' : 'manual', status: 'backlog', blockReason: '', createdAt: at, updatedAt: at });
-      // What the split ticket waited for, its smaller ones wait for too.
-      const inherited = parent ? projects.listDependencies(projectId).filter(link => link.ticketId === subject).map(link => link.prerequisiteId) : [];
-      const earlier = repository.children(subject);
-      for (const ticket of tickets) {
-        const before = [...new Set([...inherited.filter(id => !earlier.includes(id)), ...ticket.after.map(number => tickets[number - 1]!.id)])];
-        if (before.length) projects.setDependencies(ticket.id, before, at);
-      }
-      if (parent) {
-        if (parent.executionMode === 'codex') projects.setExecutionMode(subject, 'manual', at);
-        projects.setDependencies(subject, [...new Set([...inherited, ...tickets.map(ticket => ticket.id)])], at);
-        projects.setStatus(subject, 'backlog', at);
-        repository.saveChildren(subject, [...earlier, ...tickets.map(ticket => ticket.id)]);
+      const list = input && typeof input === 'object' && 'items' in input ? input.items : null;
+      if (!Array.isArray(list) || !list.length || list.length > SPLIT_LIMIT) throw new ProjectInputError('Choose one to seven of them.');
+      const items = list.map((value: unknown) => (value && typeof value === 'object' ? value : {}) as Record<string, unknown>);
+      if (kind === 'project') {
+        for (const { title, done, note } of items) {
+          projects.insertMilestone({ id: nextId(), projectId, ...entityInput({ title, description: done || note || '' }), finishedAt: null, createdAt: at });
+        }
+      } else {
+        const parent = kind === 'ticket' ? projects.findTicket(subject)! : null, milestoneId = parent?.milestoneId ?? subject;
+        const before = projects.listTickets(projectId).filter(ticket => ticket.milestoneId === milestoneId).map(ticket => ticket.id);
+        const added = items.map(item => {
+          const id = nextId(), { title, description, acceptanceCriteria, firstStep, minutes } = ticketDetailsInput({ title: item.title, description: item.note ?? '',
+            acceptanceCriteria: item.done ?? '', firstStep: item.first ?? '', minutes: item.minutes ?? null });
+          projects.insertTicket({ id, projectId, milestoneId, title, description, acceptanceCriteria, firstStep: firstStep ?? '', minutes: minutes ?? null,
+            executionMode: item.coding === true ? 'codex' : 'manual', status: 'backlog', blockReason: '', createdAt: at, updatedAt: at });
+          return id;
+        });
+        if (parent) {
+          // What the cut step waited for, its parts wait for too. They take its place in the order.
+          const earlier = repository.children(subject);
+          const inherited = projects.listDependencies(projectId).filter(link => link.ticketId === subject).map(link => link.prerequisiteId);
+          const outside = inherited.filter(id => !earlier.includes(id));
+          if (outside.length) for (const id of added) projects.setDependencies(id, outside, at);
+          projects.order(before.flatMap(id => id === subject ? [id, ...added] : [id]));
+          if (parent.executionMode === 'codex') projects.setExecutionMode(subject, 'manual', at);
+          projects.setDependencies(subject, [...new Set([...inherited, ...added])], at);
+          repository.saveChildren(subject, [...earlier, ...added]);
+          projects.setStatus(subject, 'backlog', at);
+        }
       }
       repository.removeNote(subject);
       return projectId;

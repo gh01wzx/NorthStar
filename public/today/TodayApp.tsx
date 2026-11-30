@@ -261,6 +261,10 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
     const of = view?.tickets[task.id];
     return of ? { of, open: () => onWorkspaceChange('projects', { projectId: of.projectId, ticketId: of.id }) } : undefined;
   };
+  const stepOf = (task: Task) => {
+    const of = task.recurrenceId ? view?.steps[task.recurrenceId] : undefined;
+    return of ? { of, open: () => onWorkspaceChange('projects', { projectId: of.projectId, ticketId: of.id }) } : undefined;
+  };
   function insight(task: Task) {
     const rule = ruleFor(task), minutes = amounts[task.id] ?? 0;
     return habitInsight(data?.tracks[task.recurrenceId ?? ''], { done: rule?.mode === 'minutes' ? minutes >= rule.target : false, started: minutes > 0 });
@@ -268,7 +272,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   function row(task: Task) {
     const rule = ruleFor(task);
     if (tab === 'due' && rule?.mode === 'minutes') {
-      return <ListItem key={task.id} className="habit-item"><HabitCard task={task} rule={rule} insight={insight(task)} state={personal} logged={amounts[task.id] ?? 0} week={flexible.get(task.id)}
+      return <ListItem key={task.id} className="habit-item"><HabitCard task={task} rule={rule} insight={insight(task)} state={personal} logged={amounts[task.id] ?? 0} week={flexible.get(task.id)} step={stepOf(task)}
         onEdit={edit} onRest={rest} onLogged={logged} /></ListItem>;
     }
     return <ListItem key={task.id} className="row-item">

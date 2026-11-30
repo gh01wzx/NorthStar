@@ -38,8 +38,6 @@
   --red: #ff3b30;
   --red-text: #c4170b;
   --red-soft: rgba(255, 59, 48, .1);
-  --blue-text: #0058c4;
-  --blue-soft: rgba(0, 122, 255, .1);
   /* Solid glass: mostly opaque white with a strong blur, a light top edge and a soft shadow. */
   --glass: rgba(255, 255, 255, .74);
   --glass-strong: rgba(252, 252, 254, .9);
@@ -75,9 +73,6 @@
   --danger: var(--red-text);
   --danger-soft: var(--red-soft);
   --danger-border: rgba(255, 59, 48, .3);
-  --info: var(--blue-text);
-  --info-soft: var(--blue-soft);
-  --info-border: rgba(0, 122, 255, .3);
   --shadow: var(--shadow-sm);
   font-family: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', system-ui, sans-serif;
   font-size: 14px;
@@ -357,7 +352,7 @@ html[data-size="large"] { zoom: 1.125; }
 
 .shell main { width: 100%; max-width: 1180px; min-width: 0; margin: 0 auto; padding: 30px 32px 48px; }
 .page-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin: 4px 0 18px; }
-.breadcrumb, .eyebrow { margin: 0 0 4px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+.eyebrow { margin: 0 0 4px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
 .new-button .icon { width: 16px; height: 16px; stroke-width: 2.4; }
 
 /* Personal lists */

@@ -12,13 +12,13 @@ export function createTaskService(repository: TaskRepository, transaction: TaskT
   onComplete: (task: Task, now: Date) => void = () => {},
   onCreate: (subject: string, repeating: boolean, input: unknown, now: Date) => void = () => {},
   onReopen: (task: Task, now: Date) => void = () => {},
-  tickets: () => TaskView['tickets'] = () => ({})) {
+  links: () => Pick<TaskView, 'tickets' | 'steps'> = () => ({ tickets: {}, steps: {} })) {
   const tomorrowOf = (today: string) => nextOccurrence(today, 'daily') ?? today;
   return {
     view: () => transaction(now => {
       const today = localDay(now);
       return buildTaskView(today, repository.listPendingTasks(), repository.listRecentHistory(HISTORY_LIMIT),
-        repository.listActiveRules(), { today: repository.focus(today), tomorrow: repository.focus(tomorrowOf(today)) }, tickets());
+        repository.listActiveRules(), { today: repository.focus(today), tomorrow: repository.focus(tomorrowOf(today)) }, links());
     }),
     // Replace the focus for today or tomorrow. A new choice must be an open one-off task due by that day;
     // tasks already in the list stay allowed after they are completed.

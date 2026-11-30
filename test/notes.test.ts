@@ -8,37 +8,38 @@ import { join } from 'node:path';
 import { openWorkspaceStore } from '../src/workspace/store.ts';
 import { startWorkspaceServer } from '../src/workspace/server.ts';
 import { createNotes } from '../src/workspace/notes.ts';
-import { appLink, LINK_LIMIT, readAnswer, withoutBadLinks } from '../src/shared/notes.ts';
+import { appLink, chatLink, LINK_LIMIT, readAnswer } from '../src/shared/notes.ts';
 import { parseTaskView } from '../src/shared/task-codec.ts';
 import { parseProjectView } from '../src/shared/project-codec.ts';
 import { notesDirectory } from '../src/runtime/profile.ts';
 
-const titles = (text: string) => readAnswer(text).tickets.map(ticket => ticket.title);
+const titles = (text: string) => readAnswer(text).items.map(item => item.title);
 
 test('an answer is read from JSON, from JSON inside prose, or from a plain list', () => {
-  const json = JSON.stringify({ tickets: [{ title: ' Find  a flat ', note: 'Two rooms', done: 'A viewing is booked', coding: false, after: [] }, { title: 'Book the movers', after: [1] }] });
-  const expected = [{ title: 'Find a flat', note: 'Two rooms', done: 'A viewing is booked', coding: false, after: [] }, { title: 'Book the movers', note: '', done: '', coding: false, after: [1] }];
-  for (const text of [json, '\uFEFF' + json, 'Here you go:\r\n\r\n```json\r\n' + json + '\r\n```\r\nGood luck!', 'Sure. ' + json + ' Tell me if you need more.', '```\n{"draft":1}\n```\n```json\n' + json + '\n```']) {
-    assert.deepEqual(readAnswer(text), { tickets: expected, rest: '' }, text.slice(0, 30));
+  const json = JSON.stringify({ steps: [{ title: ' Find  a flat ', note: 'Two rooms', done: 'A viewing is booked', first: ' Open the site ', minutes: 20, coding: false }, { title: 'Book the movers', minutes: 'soon' }] });
+  const expected = [{ title: 'Find a flat', note: 'Two rooms', done: 'A viewing is booked', first: 'Open the site', minutes: 20, coding: false }, { title: 'Book the movers', note: '', done: '', first: '', minutes: null, coding: false }];
+  for (const text of [json, '\uFEFF' + json, 'Here you go:\r\n\r\n```json\r\n' + json + '\r\n```\r\nGood luck!', 'Sure. ' + json + ' Tell me if you need more.', '```\n{"draft":1}\n```\n```json\n' + json + '\n```', json.replace('"steps"', '"tickets"'), json.replace('"steps"', '"stages"')]) {
+    assert.deepEqual(readAnswer(text), { items: expected, rest: '' }, text.slice(0, 30));
   }
   assert.deepEqual(titles('[{"title":"One"},{"title":"Two"}]'), ['One', 'Two']);
   assert.deepEqual(titles('["One","Two"]'), ['One', 'Two']);
-  assert.deepEqual(titles('Plan:\n1. **Find a flat**\n2) Book the movers\n- [ ] Pack\n\u2022 Say goodbye\n3\u3001\u641b\u5bb6'), ['Find a flat', 'Book the movers', 'Pack', 'Say goodbye', '\u641b\u5bb6']);
-  assert.deepEqual(readAnswer('I need to know your budget first.'), { tickets: [], rest: 'I need to know your budget first.' });
-  assert.deepEqual(readAnswer(''), { tickets: [], rest: '' });
+  assert.deepEqual(titles('My plan:\n1. **Find** a flat\n2) Book the movers\n- [ ] Tell the landlord\n\u2022 Pack'), ['Find a flat', 'Book the movers', 'Tell the landlord', 'Pack']);
+  assert.deepEqual(titles('1\u3001\u627e\u623f\n2\u3001\u642c\u5bb6'), ['\u627e\u623f', '\u642c\u5bb6']);
 });
 
 test('what cannot be used is kept as text, and a long answer is cut to seven', () => {
-  const mixed = readAnswer(JSON.stringify({ tickets: [{ title: 'Good', after: [3] }, { note: 'No title' }, { title: 'Also good', coding: 'yes', after: [1, 2, 9, 'x'] }, 7] }));
-  // The links count the list as it was sent. The circle between the two is cut once, at the first.
-  assert.deepEqual(mixed.tickets.map(ticket => [ticket.title, ticket.coding, ticket.after]), [['Good', false, []], ['Also good', false, [1]]]);
-  assert.match(mixed.rest, /No title/);
-  const many = readAnswer(JSON.stringify(Array.from({ length: 12 }, (_, index) => ({ title: 'Step ' + (index + 1), after: index ? [index] : [] }))));
-  assert.equal(many.tickets.length, 7);
-  assert.equal(many.rest, 'Step 8\nStep 9\nStep 10\nStep 11\nStep 12');
-  assert.equal(readAnswer(JSON.stringify([{ title: 'x'.repeat(900) }])).tickets[0]!.title.length, 200);
-  assert.deepEqual(withoutBadLinks([{ after: [2] }, { after: [3] }, { after: [1, 3, 2, 0, 4] }]).map(item => item.after), [[], [], [1, 2]]);
-  for (const odd of ['{"tickets":"none"}', '{"tickets":[]}', '[[["x"]]]', '{'.repeat(5000), '{"__proto__":{"tickets":[{"title":"x"}]}}']) assert.ok(Array.isArray(readAnswer(odd).tickets));
+  const mixed = readAnswer('{"steps":[{"title":"Good","minutes":601},{"note":"no title"},42,{"title":"Also good","minutes":0.6}]}');
+  assert.deepEqual(mixed.items.map(item => [item.title, item.minutes]), [['Good', null], ['Also good', 1]]);
+  assert.equal(mixed.rest, '{"note":"no title"}\n42');
+  const many = readAnswer(JSON.stringify(Array.from({ length: 9 }, (_, index) => ({ title: 'Step ' + (index + 1) }))));
+  assert.deepEqual([many.items.length, many.rest], [7, 'Step 8\nStep 9']);
+  assert.deepEqual(readAnswer('I could not do this.'), { items: [], rest: 'I could not do this.' });
+  assert.deepEqual(readAnswer(' '), { items: [], rest: '' });
+  assert.equal(titles(JSON.stringify([{ title: 'x'.repeat(500) }]))[0]!.length, 200);
+});
+
+test('a conversation has a link only where the app documents one', () => {
+  assert.deepEqual([chatLink('claude'), chatLink('claude', 'a&b'), chatLink('chatgpt'), chatLink('chatgpt', 'x')], ['claude://claude.ai/new', 'claude://claude.ai/new?q=a%26b', null, null]);
 });
 
 test('links carry only a prompt and a folder', () => {
@@ -124,48 +125,46 @@ test('only a ticket that can be worked on goes into Today, and deleting its proj
   assert.throws(() => store.makeProject(idea!.id), /no longer in Later/);
 });
 
-test('splitting a project only adds what was chosen, and a split ticket waits for its parts', async t => {
+test('cutting only adds what was chosen: stages to a project, steps to a stage, parts to a step', async t => {
   const { store, project, milestone, ticket, find } = await fixture(t);
-  const answer = readAnswer(JSON.stringify({ tickets: [{ title: 'Find a flat', done: 'Signed' }, { title: 'Book movers', note: 'Ask three', after: [1] }, { title: 'Build the checklist page', coding: true, after: [2] }] }));
-  const existing = ticket('Existing');
-  const before = find(existing.id);
-  store.split.apply('project', project.id, { milestoneId: milestone.id, tickets: answer.tickets });
+  const existing = ticket('Existing'), before = find(existing.id);
+  store.split.apply('project', project.id, { items: [{ title: 'Move', done: 'Every box is there' }, { title: 'Settle in', note: 'Slowly' }] });
   let view = store.projects.view(project.id);
-  assert.deepEqual(view.tickets.map(item => [item.title, item.executionMode, item.status]), [['Existing', 'manual', 'backlog'], ['Find a flat', 'manual', 'backlog'], ['Book movers', 'manual', 'backlog'], ['Build the checklist page', 'codex', 'backlog']]);
+  assert.deepEqual(view.milestones.slice(-2).map(item => [item.title, item.description, item.finishedAt]), [['Move', 'Every box is there', null], ['Settle in', 'Slowly', null]]);
+  store.split.apply('stage', milestone.id, { items: readAnswer(JSON.stringify({ steps: [{ title: 'Find a flat', done: 'Signed', first: 'Open the site', minutes: 20 }, { title: 'Build the checklist page', coding: true }] })).items });
+  view = store.projects.view(project.id);
+  assert.deepEqual(view.tickets.map(item => [item.title, item.executionMode, item.status]), [['Existing', 'manual', 'backlog'], ['Find a flat', 'manual', 'backlog'], ['Build the checklist page', 'codex', 'backlog']]);
   assert.deepEqual(find(existing.id), before);
   const id = (title: string) => view.tickets.find(item => item.title === title)!.id;
-  assert.deepEqual(view.dependencies.map(link => [link.ticketId, link.prerequisiteId]).sort(), [[id('Book movers'), id('Find a flat')], [id('Build the checklist page'), id('Book movers')]].sort());
-  assert.equal(find(id('Find a flat')).acceptanceCriteria, 'Signed');
-  // A ticket: its parts wait for what it waited for, and it waits for its parts.
-  store.split.apply('ticket', id('Book movers'), { tickets: [{ title: 'Call three companies' }, { title: 'Choose one', after: [1] }] });
+  assert.deepEqual([find(id('Find a flat')).acceptanceCriteria, find(id('Find a flat')).firstStep, find(id('Find a flat')).minutes], ['Signed', 'Open the site', 20]);
+  // A step: its parts wait for what it waited for, and it waits for its parts.
+  store.projects.setPrerequisites(id('Build the checklist page'), { prerequisiteIds: [id('Find a flat')] });
+  store.split.apply('ticket', id('Build the checklist page'), { items: [{ title: 'Draw it' }, { title: 'Write it' }] });
   view = store.projects.view(project.id);
   const waits = (title: string) => view.dependencies.filter(link => link.ticketId === id(title)).map(link => view.tickets.find(item => item.id === link.prerequisiteId)!.title).sort();
-  assert.deepEqual([waits('Call three companies'), waits('Choose one'), waits('Book movers')], [['Find a flat'], ['Call three companies', 'Find a flat'], ['Call three companies', 'Choose one', 'Find a flat']]);
-  assert.throws(() => store.putIntoToday(id('Book movers')), /smaller tickets/);
-  // Split again later: the new part does not wait for the old ones.
-  store.split.apply('ticket', id('Book movers'), { tickets: [{ title: 'Confirm the day' }] });
+  assert.deepEqual([waits('Draw it'), waits('Write it'), waits('Build the checklist page')], [['Find a flat'], ['Find a flat'], ['Draw it', 'Find a flat', 'Write it']]);
+  assert.throws(() => store.putIntoToday(id('Build the checklist page')), /smaller steps/);
+  // Cut again later: the new part does not wait for the old ones.
+  store.split.apply('ticket', id('Build the checklist page'), { items: [{ title: 'Print it' }] });
   view = store.projects.view(project.id);
-  assert.deepEqual(waits('Confirm the day'), ['Find a flat']);
-  for (const title of ['Find a flat', 'Call three companies', 'Choose one']) store.projects.setStatus(id(title), 'done');
-  assert.equal(find(id('Book movers')).status, 'backlog');
-  store.projects.setStatus(id('Confirm the day'), 'done');
-  assert.equal(find(id('Book movers')).status, 'review', 'All parts done, so the whole is looked at once more.');
-  assert.throws(() => store.split.apply('ticket', id('Book movers'), { tickets: [{ title: 'x' }] }), /already finished/);
+  assert.deepEqual(waits('Print it'), ['Find a flat']);
+  for (const title of ['Find a flat', 'Draw it', 'Write it', 'Print it']) store.projects.setStatus(id(title), 'done');
+  assert.equal(find(id('Build the checklist page')).status, 'done');
+  assert.throws(() => store.split.apply('ticket', id('Find a flat'), { items: [{ title: 'x' }] }), /already done/);
   // Anything invalid adds nothing.
-  const count = store.projects.view(project.id).tickets.length;
-  for (const bad of [{}, { tickets: [] }, { milestoneId: milestone.id, tickets: Array(8).fill({ title: 'x' }) }, { milestoneId: milestone.id, tickets: [{ title: 'Good' }, { title: ' ' }] },
-    { milestoneId: randomUUID(), tickets: [{ title: 'x' }] }, { milestone: '', tickets: [{ title: 'x' }] }, { milestoneId: milestone.id, tickets: [{ title: 'x', note: 'y'.repeat(2001) }] }]) {
-    assert.throws(() => store.split.apply('project', project.id, bad));
+  const count = () => [store.projects.view(project.id).tickets.length, store.projects.view(project.id).milestones.length];
+  const saved = count();
+  for (const bad of [{}, { items: [] }, { items: Array(8).fill({ title: 'x' }) }, { items: [{ title: 'Good' }, { title: ' ' }] }, { items: [null] },
+    { items: [{ title: 'x', note: 'y'.repeat(2001) }] }, { items: [{ title: 'x', minutes: 601 }] }, { items: [{ title: 'x', first: 5 }] }]) {
+    assert.throws(() => store.split.apply('stage', milestone.id, bad));
   }
-  assert.equal(store.projects.view(project.id).tickets.length, count);
-  // A project without a milestone gets one with the first tickets.
-  const empty = store.projects.addProject({ title: 'Empty' });
-  store.split.apply('project', empty.id, { milestone: 'First steps', tickets: [{ title: 'Start' }] });
-  assert.deepEqual(store.projects.view(empty.id).milestones.map(item => item.title), ['First steps']);
+  assert.throws(() => store.split.apply('project', project.id, { items: [{ title: 'Good' }, { title: '' }] }));
+  assert.throws(() => store.split.apply('stage', randomUUID(), { items: [{ title: 'x' }] }), /not found/);
+  assert.deepEqual(count(), saved);
 });
 
 test('a note is one folder with one note; the answer is read, and only FocusFlow files are removed', async t => {
-  const { root, store, project, milestone } = await fixture(t), directory = join(root, 'notes');
+  const { root, store, project } = await fixture(t), directory = join(root, 'notes');
   const links: string[] = [], copied: string[] = [];
   let installed = true;
   const notes = createNotes(directory, store.split, { openLink: async url => { links.push(url); return installed; }, copy: text => { copied.push(text); } });
@@ -183,10 +182,10 @@ test('a note is one folder with one note; the answer is read, and only FocusFlow
   const second = await notes.prepare('project', project.id, { text: '# Note 2' });
   assert.deepEqual((await readdir(directory)).sort(), [first.note!.id, second.note!.id].sort());
   assert.deepEqual(await readdir(first.note!.folder), ['mine.txt']);
-  await writeFile(join(second.note!.folder, 'answer.json'), '{"tickets":[{"title":"From the file"}]}');
+  await writeFile(join(second.note!.folder, 'answer.json'), '{"steps":[{"title":"From the file"}]}');
   const answered = await notes.state('project', project.id);
-  assert.deepEqual(answered.answer!.tickets.map(item => item.title), ['From the file']);
-  assert.equal(await notes.apply('project', project.id, { milestoneId: milestone.id, tickets: answered.answer!.tickets }), project.id);
+  assert.deepEqual(answered.answer!.items.map(item => item.title), ['From the file']);
+  assert.equal(await notes.apply('project', project.id, { items: answered.answer!.items }), project.id);
   assert.deepEqual([await notes.state('project', project.id), (await readdir(directory))], [{ note: null, answer: null }, [first.note!.id]]);
   // A folder in place of the answer, or a huge one, is not read.
   const third = await notes.prepare('project', project.id, { text: '# Note 3' });
@@ -207,6 +206,19 @@ test('a note is one folder with one note; the answer is read, and only FocusFlow
   await assert.rejects(notes.hand('claude', '', 'x', 'y'), /project folder/);
   await assert.rejects(notes.hand('other', root, 'x', 'y'), /AI app/);
   assert.deepEqual([notes.copy({ text: 'Copy me' }), copied], [{ copied: true }, ['Copy me']]);
+  // A conversation: a short note is filled in, a longer one is copied. Only Claude has such a link.
+  links.length = 0; copied.length = 0;
+  assert.deepEqual(await notes.chat({ app: 'claude', text: 'Short' }), { opened: true, filled: true, copied: false });
+  assert.deepEqual(await notes.chat({ app: 'claude', text: long }), { opened: true, filled: false, copied: true });
+  assert.deepEqual(await notes.chat({ app: 'chatgpt', text: 'Short' }), { opened: false, filled: false, copied: true });
+  assert.deepEqual([links, copied], [['claude://claude.ai/new?q=Short', 'claude://claude.ai/new'], [long, 'Short']]);
+  installed = false;
+  assert.deepEqual(await notes.chat({ app: 'claude', text: 'Short' }), { opened: false, filled: false, copied: true });
+  await assert.rejects(notes.chat({ app: 'other', text: 'x' }), /AI app/);
+  await assert.rejects(notes.chat({ app: 'claude', text: '' }), /prepared/);
+  // The clipboard is read when asked, and only so much of it.
+  assert.deepEqual(await createNotes(directory, store.split, { paste: async () => 'x'.repeat(300_000) }).paste(), { text: 'x'.repeat(200_000) });
+  assert.deepEqual(await notes.paste(), { text: '' });
   // Old notes go; newer ones and other folders stay.
   const old = new Date(Date.now() - 40 * 86_400_000), stale = join(directory, randomUUID());
   await mkdir(stale); await writeFile(join(stale, 'NOTE.md'), 'old'); await utimes(stale, old, old);
@@ -234,7 +246,7 @@ test('the routes check their input, open nothing by themselves and refuse other 
   assert.equal((await call('notes/project/' + project + '/prepare', { text: '' })).status, 400);
   assert.equal((await call('notes/other/' + project)).status, 404);
   assert.equal((await call('notes/project/' + project + '/prepare', { text: '# Note' })).status, 200);
-  const applied = await call('notes/project/' + project + '/apply', { milestoneId: milestone, tickets: [{ title: 'Small' }] });
+  const applied = await call('notes/stage/' + milestone + '/apply', { items: [{ title: 'Small' }] });
   assert.deepEqual(parseProjectView(applied.body.view).tickets.map(item => item.title), ['Write the code', 'Small']);
   // Work needs a project folder, and never starts without the owner's click.
   assert.match(String((await call('project-tickets/' + ticket + '/work', { app: 'claude', text: 'Do', prompt: 'Read {path}' })).body.error), /project folder/);
@@ -252,8 +264,8 @@ test('the routes check their input, open nothing by themselves and refuse other 
   const today = await call('project-tickets/' + small + '/today', {});
   assert.deepEqual(parseProjectView(today.body.view).planned, { [small]: '2026-11-04' });
   assert.deepEqual(Object.values(parseTaskView((await call('tasks')).body).tickets), [{ id: small, projectId: project, project: 'Plan' }]);
-  for (const actions of [await call('project-actions'), await call('project-actions/check', {}), await call('project-tickets/' + ticket + '/start', {})]) {
-    if (actions.status === 200) assert.deepEqual(parseProjectView((actions.body as unknown as unknown[])[0]).planned, { [small]: '2026-11-04' });
+  for (const actions of [await call('project-actions'), await call('project-actions/check', {})]) {
+    assert.deepEqual(parseProjectView((actions.body as unknown as unknown[])[0]).planned, { [small]: '2026-11-04' });
   }
   for (const gone of ['ai', 'ai/connections', 'projects/' + project + '/plan-draft', 'project-tickets/' + ticket + '/coding/run', 'project-tickets/' + ticket + '/preview']) assert.equal((await call(gone)).status, 404, gone);
   // Ideas and the AI folder.

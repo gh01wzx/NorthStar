@@ -1,4 +1,4 @@
-import type { Frequency, Task, TaskView } from '../../src/shared/tasks.ts';
+import type { Frequency, HabitStep, Task, TaskView } from '../../src/shared/tasks.ts';
 import type { HabitPlan } from '../../src/shared/personal.ts';
 import { occurrenceEnd } from '../../src/shared/weekdays.ts';
 import { cueLine } from '../../src/shared/habits.ts';
@@ -12,6 +12,10 @@ export const startText = (plan: Pick<HabitPlan, 'cue' | 'starter'> | undefined) 
   plan ? [plan.cue && afterCue(plan.cue), plan.starter].filter(Boolean).join(' → ') : '';
 // Time and place, without the cue.
 export const whenText = (plan: Pick<HabitPlan, 'time' | 'place'> | undefined) => plan ? [plan.time, plan.place].filter(Boolean).join(' · ') : '';
+
+// How much a habit has carried a step so far.
+export const habitAmount = ({ unit, amount, target }: Pick<HabitStep, 'unit' | 'amount' | 'target'>) =>
+  t(unit === 'count' ? (target === null ? '{0} times' : '{0} of {1} times') : target === null ? '{0} min' : '{0} of {1} min', amount, target ?? 0);
 
 export type Tab = 'due' | 'upcoming' | 'history';
 // Mirrors the server rule: a repeating occurrence can be reopened only during its period.

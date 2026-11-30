@@ -1,4 +1,5 @@
 import { exerciseSettings } from './settings-ui.ts';
+import { closeWindow, openWindow, waitForStep } from './project-ui.ts';
 import { addPersonalTask, waitForPersonalReady } from './task-window-ui.ts';
 import { exerciseGitHubUI } from './github-ui.ts';
 import { _electron as electron } from 'playwright-core';
@@ -14,7 +15,7 @@ import { SCHEMA_VERSION } from '../src/database/schema.ts';
 import { openWorkspaceStore } from '../src/workspace/store.ts';
 import { localDay } from '../src/shared/calendar.ts';
 import type { TaskView } from '../src/shared/tasks.ts';
-import { TICKET_STATUSES, TICKET_STATUS_LABELS } from '../src/shared/projects.ts';
+import { TICKET_STATUSES } from '../src/shared/projects.ts';
 
 assert.ok(process.argv[2], 'Provide the installed FocusFlow executable.');
 const executable = resolve(process.argv[2]);
@@ -113,14 +114,10 @@ try {
   await review.page.getByRole('navigation', { name: 'Project list', exact: true })
     .getByRole('button', { name: 'Review project', exact: true }).click();
   await review.page.getByRole('heading', { name: 'Review project', exact: true }).waitFor();
-  await review.page.getByRole('button', { name: 'Status board', exact: true }).click();
-  const board = review.page.getByRole('region', { name: 'Project status board', exact: true });
-  await board.waitFor();
-  for (const status of TICKET_STATUSES) {
-    assert.equal(await board.getByRole('region', { name: TICKET_STATUS_LABELS[status], exact: true })
-      .getByRole('button', { name: /^Open ticket / }).count(), 1);
-  }
-  assert.equal(await board.getByRole('button', { name: /^Open ticket / }).count(), 4);
+  await waitForStep(review.page, 'Check backlog');
+  const map = await openWindow(review.page, 'The whole path', 'The whole path');
+  assert.equal(await map.locator('.map-step').count(), TICKET_STATUSES.length);
+  await closeWindow(review.page, 'The whole path');
   await review.page.getByRole('note').filter({ hasText: 'Review pr-72' }).waitFor();
   await review.page.screenshot({ path: join(artifacts, 'review-projects.png'), fullPage: true });
   mark('github-os-storage-and-simulated-confirmation');

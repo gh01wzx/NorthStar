@@ -7,7 +7,7 @@ Source: the owner's Personal & Projects Tracker brief v0.1 and later approvals. 
 - Windows first with macOS source support, personal use, single user, local data, no Tracker account.
 - Run from source with Start-FocusFlow.cmd on Windows or Start-FocusFlow.command on macOS. Personal data uses a stable profile; --review NAME opens a separate workspace that starts empty.
 - Low effort daily use: open easily, show the next action, reveal detail when needed.
-- Personal opens Today. Projects opens an action center with Review, work in progress and the next eligible Ticket.
+- Personal opens Today. Projects opens with the one step in front of each project.
 - Source and published development records are public; personal data and credentials remain private.
 - The interface supports English and Simplified Chinese. Source and docs use English. User-entered data keeps its language.
 
@@ -35,25 +35,28 @@ These choices follow findings about what people tend to prefer across cultures. 
 
 ## Projects
 
-- Project > Milestone > Ticket; checklists/acceptance criteria, no unlimited nesting.
-- Ticket fields: title, description, status, acceptance criteria, milestone, work type (anything or code) and optional dependencies.
-- States: Backlog, In Progress, Review, Done. Blocked is an independent notice: unfinished prerequisites link to their tickets; a manual reason can be added and cleared explicitly. Only unblocked Backlog work is eligible to start.
-- Tickets that are not code have no GitHub or coding controls.
-- Projects and Personal connect by hand only: a ticket can be put into Today, and an idea can become a project. A ticket and the task made from it share their status and nothing else (owner decision, 2026-12-01).
-- Full hierarchy and Kanban remain available behind the simpler action center.
+Projects is project management for people; AI helps, and code is one kind of project (owner decision, 2026-12-01). It answers one question: which small step now?
+
+- Project > Stage > Step (milestone and ticket in code and data). A step can be cut into smaller ones; no unlimited nesting.
+- Stages are in order and one is worked on at a time. Later stages and their steps stay out of sight, because seeing everything is pressure. They are hidden, never locked: the whole path is one click away.
+- Only the current stage is cut. A step says what to do, the first move, when it is done and about how long it takes; more than 30 minutes asks to be cut. Progress counts the current stage only.
+- Finishing brings the next step forward at once. A stage ends when the owner goes on. An idea can be noted for a later stage and shows up when it comes.
+- Status, waiting and order are in the step's window and the whole path, not on the page. Settings open in a window. Code and GitHub show only in a project about code.
+- Projects and Personal connect by hand: a step can be put into Today, an idea for later can become a project, and a habit can carry a step. A step and the task made from it share their status; a habit lends a step its logged amount. Nothing else moves between them.
 
 ## AI and GitHub
 
 FocusFlow is not an AI app. It uses no API and no key: it hands a note to the AI desktop app the owner already pays for, and reads back text (owner decision, 2026-12-01). This replaced the in-app planning, coding runs, previews and reviews of earlier versions.
 
 1. The owner starts everything with a click and presses send in the AI app, where the model, effort, permissions and limits are chosen.
-2. **Split** is the main use, for any project. The AI asks at most three questions and suggests at most seven short tickets that can start now. The owner chooses which to add. AI can only add; it never changes or deletes.
-3. **Let AI do it** is for code tickets: the owner's app opens in the project folder with the ticket filled in. Branches, checks and pull requests follow the repository's own rules.
-4. A ticket reaches GitHub only when the owner sends that ticket and has seen its full text.
-5. Only an observed PR merge makes a ticket on GitHub Done. Other tickets are Done when the owner says so.
-6. Notes hold one project and nothing of Personal. Answers are text: what cannot be read is shown and never acted on.
+2. Everything works without AI. Its main use is thinking a project through, for any project: at most three questions, then three to six stages or at most seven steps. The owner chooses which to add. AI can only add; it never changes or deletes.
+   An ordinary conversation is the default, because it leaves nothing to clean up; a folder is for projects about code.
+3. **Let AI do it** is for code steps: the owner's app opens in the project folder with the step filled in. Branches, checks and pull requests follow the repository's own rules.
+4. A step reaches GitHub only when the owner sends that step and has seen its full text.
+5. Only an observed PR merge makes a step on GitHub Done. Other steps are Done when the owner says so.
+6. Notes hold one project and nothing of Personal, not even the habit that carries a step. Answers are text: what cannot be read is shown and never acted on.
 
-Never press send for the owner, drive another app's window, start the next ticket automatically or use a subscription in the background.
+Never press send for the owner, drive another app's window, start the next step automatically or use a subscription in the background.
 
 ## Personal-use delivery and quality
 
@@ -66,7 +69,7 @@ The owner requested implementation first and unified manual acceptance later. Lo
 ## MVP acceptance
 
 - Personal works across days and restarts: recurring instances reset correctly, temporary tasks remain pending and data persists.
-- A project can be split, advanced and completed through the action center and Today.
-- FocusFlow improves itself: a ticket is sent to GitHub, handed to the owner's AI app, and Done after its merge is observed. Reopening the same personal profile retains tasks.
+- A project can be thought through, cut, advanced and completed, step by step, with or without AI.
+- FocusFlow improves itself: a step is sent to GitHub, handed to the owner's AI app, and Done after its merge is observed. Reopening the same personal profile retains tasks.
 
 Mobile/cloud sync, Tracker accounts, multiple users, unattended execution/merge/deploy, complex calendars and unlimited nesting are out of scope. Simple habit reminders from the tray are in scope (owner decision, 2026-11-22): at a habit's planned time until it is checked in, and one evening note for habits still open.

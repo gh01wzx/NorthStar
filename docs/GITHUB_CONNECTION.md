@@ -16,7 +16,7 @@ Repository metadata read access is sufficient for connection. Sending a ticket n
 
 1. Use the source desktop build and a separate review profile: `.\Start-FocusFlow.cmd --review github-connection` on Windows or `./Start-FocusFlow.command --review github-connection` on Mac.
 2. At GitHub App settings, register an App you control, enable Device Flow, and select read-only Repository metadata. Do not add repository content or Issue write permissions for this step. Install it on selected repositories you intend to inspect.
-3. In Projects, open a project, expand **GitHub connection**, expand **Connection settings**, paste the App client ID and choose **Authorize GitHub**.
+3. In Projects, open a project, choose **Settings**, turn on **This project is about code**, open **Code and GitHub**, choose **Connection settings**, paste the App client ID and choose **Authorize GitHub**.
 4. Open the official device page and enter the displayed code. Inspect the App name, permissions and repository selection before approving. Return to FocusFlow.
 5. Check the account and repositories. The first 100 accessible repositories are offered; another accessible repository can be entered as owner/name.
 6. Inspect the repository. Confirm its full name and Public/Private label, select the confirmation card, then choose Connect repository.
@@ -24,7 +24,7 @@ Repository metadata read access is sufficient for connection. Sending a ticket n
 
 Registering an App and live account authorization are owner actions, not automated test steps. No live authorization was performed during implementation.
 
-Alternatively, expand Connection settings, follow the official fine-grained token link, choose only the intended repository and permissions, paste the token into the password field and confirm encrypted local storage. Submit clears the input; the token is not returned in status responses and is never part of a note. A refused new token does not invalidate a different existing saved connection. Keep token creation/revocation under your own account control.
+Alternatively, open Connection settings, follow the official fine-grained token link, choose only the intended repository and permissions, paste the token into the password field and confirm encrypted local storage. Submit clears the input; the token is not returned in status responses and is never part of a note. A refused new token does not invalidate a different existing saved connection. Keep token creation/revocation under your own account control.
 
 ## Storage and failures
 
@@ -32,7 +32,7 @@ The desktop uses Electron's asynchronous safeStorage API with Windows DPAPI or t
 
 Device codes are memory-only. The encrypted vault retains supported device-flow refresh tokens and rotates them with the access token. An older connection may require one authorization to acquire a refresh token. Revoked access and failed renewal require explicit authorization. Local disconnect clears credentials and keeps project links for reconnection. GitHub App settings handle remote revocation separately.
 
-The connection panel separates the account, repository selection and expandable connection settings. Setup is expanded when disconnected and collapsed after connection. All actions use the shared button styles; repository confirmation uses an explicit toggle card.
+The section in the project's settings window separates the account, repository selection and connection settings. Setup shows when disconnected and behind a button after connection. All actions use the shared button styles; repository confirmation uses an explicit toggle card.
 
 The browser-only app keeps projects available but cannot connect GitHub. No automatic sign-in, App registration, account scope change or external test write runs on launch. Network failures, rejected permissions and rate limits provide readable messages. The user may cancel locally; an already issued device code remains governed by GitHub's expiry.
 

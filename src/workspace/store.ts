@@ -19,6 +19,7 @@ import type { ProjectTransaction } from '../projects/service.ts';
 import { createPublicationRepository } from '../publication/repository.ts';
 import { createLinkedWorkRepository } from '../sync/repository.ts';
 import { createTicketToday, createTicketTodayRepository } from '../projects/today.ts';
+import { createTicketHabitRepository, createTicketHabits } from '../projects/habits.ts';
 import { createSplit, createSplitRepository } from '../projects/split.ts';
 import { createSomeday, createSomedayRepository } from '../tasks/someday.ts';
 import { createGoalRepository, createGoals } from '../tasks/goals.ts';
@@ -47,6 +48,7 @@ export async function openWorkspaceStore(path: string, clock: () => Date = () =>
     });
     const projectRepository = createProjectRepository(db);
     const ticketToday = createTicketToday(createTicketTodayRepository(db), projectRepository);
+    const ticketHabits = createTicketHabits(createTicketHabitRepository(db), projectRepository, projectTransaction);
     // Whatever changed a task or a ticket, the other one follows in the same transaction.
     function followTickets(now: Date) {
       ticketToday.follow(now, taskId => {
@@ -56,7 +58,8 @@ export async function openWorkspaceStore(path: string, clock: () => Date = () =>
         repository.resolveTask(taskId, 'completed', now.toISOString());
       });
     }
-    const tasks = createTaskService(repository, taskTransaction, randomUUID, personal.complete, personal.createRule, personal.reopen, ticketToday.labels);
+    const tasks = createTaskService(repository, taskTransaction, randomUUID, personal.complete, personal.createRule, personal.reopen,
+      () => ({ tickets: ticketToday.labels(), steps: ticketHabits.steps() }));
     const projects = createProjectService(projectRepository, projectTransaction, randomUUID);
     const someday = createSomeday(createSomedayRepository(db), tasks.add, randomUUID, clock);
     return {
@@ -65,7 +68,7 @@ export async function openWorkspaceStore(path: string, clock: () => Date = () =>
       // An idea that is too big for one task becomes a project.
       makeProject: (ideaId: string) => projectTransaction(now => someday.toProject(ideaId, title => {
         const id = randomUUID();
-        projectRepository.insertProject({ id, title, description: '', createdAt: now.toISOString() });
+        projectRepository.insertProject({ id, title, description: '', coding: false, createdAt: now.toISOString() });
         return id;
       })),
       // Puts a ticket into Today as a one-off task, by hand.
@@ -75,6 +78,7 @@ export async function openWorkspaceStore(path: string, clock: () => Date = () =>
         return ticket.projectId;
       },
       planned: ticketToday.planned,
+      ticketHabits,
       goals: createGoals(createGoalRepository(db), randomUUID, clock, localDay),
       personal,
       insights: createInsights(createInsightRepository(db), taskTransaction),

@@ -45,11 +45,11 @@ export function createTicketToday(repository: ReturnType<typeof createTicketToda
     check(ticketId: string) {
       const ticket = projects.findTicket(ticketId);
       if (!ticket) throw new ProjectNotFoundError('Ticket not found.');
-      if (ticket.status === 'done') throw new ProjectInputError('This ticket is already done.');
-      if (repository.openTask(ticketId)) throw new ProjectInputError('This ticket is already planned in Personal.');
-      if (projects.isBreakdown(ticketId)) throw new ProjectInputError('Put one of its smaller tickets into Today.');
+      if (ticket.status === 'done') throw new ProjectInputError('This step is already done.');
+      if (repository.openTask(ticketId)) throw new ProjectInputError('This step is already planned in Personal.');
+      if (projects.isBreakdown(ticketId)) throw new ProjectInputError('Put one of its smaller steps into Today.');
       if (isTicketBlocked(ticket, projects.listTickets(ticket.projectId), projects.listDependencies(ticket.projectId))) {
-        throw new ProjectInputError('Finish what this ticket waits for first.');
+        throw new ProjectInputError('Finish what this step waits for first.');
       }
       return ticket;
     },

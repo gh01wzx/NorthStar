@@ -1,5 +1,5 @@
 import { isTicketStatus } from '../shared/projects.ts';
-import type { EntityDraft, TicketDraft, TicketDetailsDraft, TicketStatus } from '../shared/projects.ts';
+import type { EntityDraft, ProjectDraft, TicketDraft, TicketDetailsDraft, TicketStatus } from '../shared/projects.ts';
 
 export class ProjectInputError extends Error {}
 export class ProjectNotFoundError extends Error {}
@@ -18,6 +18,16 @@ export function entityInput(input: unknown): EntityDraft {
   }
   return { title: value.title.trim(), description };
 }
+export function projectInput(input: unknown): ProjectDraft {
+  const { coding } = record(input);
+  if (coding !== undefined && typeof coding !== 'boolean') throw new ProjectInputError('Choose whether this project is about code.');
+  return { ...entityInput(input), ...(coding === undefined ? {} : { coding }) };
+}
+export function ideaInput(input: unknown): { text: string; milestoneId: string | null } {
+  const { text, milestoneId } = record(input);
+  if (typeof text !== 'string' || !text.trim() || text.trim().length > 1000) throw new ProjectInputError('Write the idea in 1 to 1000 characters.');
+  return { text: text.trim(), milestoneId: typeof milestoneId === 'string' && milestoneId ? milestoneId : null };
+}
 export function parentId(input: unknown, field: 'projectId' | 'milestoneId'): string {
   const id = record(input)[field];
   if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id)) {
@@ -34,7 +44,13 @@ export function ticketDetailsInput(input: unknown): TicketDetailsDraft {
   if (typeof acceptanceCriteria !== 'string' || acceptanceCriteria.length > 2000) {
     throw new ProjectInputError('Keep acceptance criteria within 2000 characters.');
   }
+  const { firstStep, minutes } = value;
+  if (firstStep !== undefined && (typeof firstStep !== 'string' || firstStep.length > 500)) throw new ProjectInputError('Keep the first move within 500 characters.');
+  if (minutes !== undefined && minutes !== null && (!Number.isInteger(minutes) || Number(minutes) < 1 || Number(minutes) > 600)) {
+    throw new ProjectInputError('Choose 1 to 600 minutes.');
+  }
   return { ...entityInput(input), acceptanceCriteria,
+    ...(firstStep === undefined ? {} : { firstStep: firstStep.trim() }), ...(minutes === undefined ? {} : { minutes: minutes as number | null }),
     ...(value.executionMode === undefined ? {} : { executionMode: value.executionMode as 'manual' | 'codex' }) };
 }
 export function ticketInput(input: unknown): TicketDraft {

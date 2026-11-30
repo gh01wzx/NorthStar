@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { AI_APPS } from '../../src/shared/notes.ts';
 import type { AiApp } from '../../src/shared/notes.ts';
 import { copyText } from '../../src/client/notes.ts';
+import type { Handed } from '../../src/client/notes.ts';
 
 // Names of products stay as they are in every language.
 const appName: Record<AiApp, string> = { claude: 'Claude', chatgpt: 'ChatGPT' };
@@ -11,19 +12,20 @@ function saved(): AiApp {
   try { return localStorage.getItem(KEY) === 'chatgpt' ? 'chatgpt' : 'claude'; } catch { return 'claude'; }
 }
 
-// Hands a note to one of the owner's AI apps. The app opens with the note filled in and waits for the
-// owner, who chooses the model and effort there. Where no app opens, the same text is copied instead.
+// Hands a note to one of the owner's AI apps. The app waits for the owner, who chooses the model and
+// effort there. Where no app opens, the same text is copied instead.
 export function AiAppChoice({ text, disabled, label, onOpen, children }: {
   // What to copy, and what the preview shows.
-  text: string; disabled: boolean; label(app: string): string;
-  // Returns whether the app opened, or throws an error to show.
-  onOpen(app: AiApp): Promise<boolean>;
+  text: string; disabled: boolean; label(app: string, id: AiApp): string;
+  onOpen(app: AiApp): Promise<Handed>;
+  // Further choices beside the app.
   children?: React.ReactNode;
 }) {
   const [app, setApp] = useState(saved);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [preview, setPreview] = useState(false);
   function choose(next: AiApp) {
     setApp(next); setMessage(''); setError('');
     try { localStorage.setItem(KEY, next); } catch { /* It still works for now. */ }
@@ -34,19 +36,28 @@ export function AiAppChoice({ text, disabled, label, onOpen, children }: {
   }
   const copied = async () => await copyText(text).catch(() => false) || navigator.clipboard.writeText(text).then(() => true, () => false);
   const copy = async (before: string) => before + (await copied() ? t('The note is copied. Paste it into any AI app.') : t('Select the note below and copy it.'));
+  async function open() {
+    const name = appName[app], handed = await onOpen(app);
+    if (handed === 'filled') return t('{0} is open with the note filled in. Choose the model and effort there, then press send.', name);
+    if (handed === 'paste') return t('{0} is open and the note is copied. Paste it there, choose the model and effort, then press send.', name);
+    if (handed === 'copy') return t('The note is copied. Start a new conversation in {0} and paste it.', name);
+    setPreview(true);
+    return copy(t('{0} could not be opened on this computer.', name) + ' ');
+  }
   return <div className="ai-app">
-    <div className="segments" role="group" aria-label={t("AI app")}>
-      {AI_APPS.map(item => <button key={item} type="button" aria-pressed={app === item} disabled={busy} onClick={() => choose(item)}>{appName[item]}</button>)}
+    <div className="ai-app-choices">
+      <div className="segments" role="group" aria-label={t("AI app")}>
+        {AI_APPS.map(item => <button key={item} type="button" aria-pressed={app === item} disabled={busy} onClick={() => choose(item)}>{appName[item]}</button>)}
+      </div>
+      {children}
     </div>
     <div className="care-actions">
-      <button type="button" className="primary" disabled={disabled || busy} onClick={() => void run(async () => await onOpen(app)
-        ? t('{0} is open with the note filled in. Choose the model and effort there, then press send.', appName[app])
-        : copy(t('{0} could not be opened on this computer.', appName[app]) + ' '))}>{label(appName[app])}</button>
+      <button type="button" className="primary" disabled={disabled || busy} onClick={() => void run(open)}>{label(appName[app], app)}</button>
       <button type="button" className="secondary-button" disabled={disabled || busy} onClick={() => void run(() => copy(''))}>{t("Copy the note")}</button>
-      {children}
+      <button type="button" className="text-button" aria-expanded={preview} onClick={() => setPreview(!preview)}>{t("What the note says")}</button>
     </div>
     {message && <p role="status" className="review-note">{message}</p>}
     {error && <p role="alert" className="error">{t(error)}</p>}
-    <details className="note-preview"><summary>{t("What the note says")}</summary><pre>{text}</pre></details>
+    {preview && <pre className="note-preview">{text}</pre>}
   </div>;
 }

@@ -7,6 +7,6 @@ export function CodingNotice({ ticket }: { ticket: ProjectTicket }) {
   if (!linked || !issue) return null;
   return <div className="coding-notice">
     <a href={'https://github.com/' + linked.fullName + '/issues/' + issue} target="_blank" rel="noreferrer">{linked.fullName} #{issue}</a>
-    <p>{t("A pull request that closes this Issue moves the ticket to Review. It is done when that pull request merges.")}</p>
+    <p>{t("A pull request that closes this Issue moves the step to Review. It is done when that pull request merges.")}</p>
   </div>;
 }

@@ -1,9 +1,9 @@
 import { lstat, mkdir, readFile, readdir, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { ANSWER_LIMIT, appLink, isAiApp, LINK_LIMIT, readAnswer } from '../shared/notes.ts';
-import type { NoteState } from '../shared/notes.ts';
-import type { Split, SplitKind } from '../projects/split.ts';
+import { ANSWER_LIMIT, appLink, chatLink, isAiApp, LINK_LIMIT, readAnswer } from '../shared/notes.ts';
+import type { NoteKind, NoteState } from '../shared/notes.ts';
+import type { Split } from '../projects/split.ts';
 import { ProjectInputError } from '../projects/validation.ts';
 
 const NOTE = 'NOTE.md', ANSWERS = ['answer.json', 'answer.md'];
@@ -15,6 +15,8 @@ export interface NoteHooks {
   // False when no app on this computer opens such links.
   openLink?(url: string): Promise<boolean>;
   copy?(text: string): void;
+  // What the clipboard holds. Read only when the owner asks for it.
+  paste?(): string | Promise<string>;
   // The folder of a project's code. Null when the window was closed without a choice.
   chooseProjectFolder?(): Promise<string | null>;
 }
@@ -42,7 +44,7 @@ export function createNotes(directory: string, split: Split, hooks: NoteHooks = 
     for (const name of [NOTE, ...ANSWERS]) await rm(join(folderOf(id), name), { force: true }).catch(() => {});
     await rmdir(folderOf(id)).catch(() => {});
   }
-  async function state(kind: SplitKind, subject: string): Promise<NoteState> {
+  async function state(kind: NoteKind, subject: string): Promise<NoteState> {
     split.projectOf(kind, subject);
     const note = split.note(subject);
     if (!note) return { note: null, answer: null };
@@ -60,7 +62,7 @@ export function createNotes(directory: string, split: Split, hooks: NoteHooks = 
   return {
     state,
     // Writes the note. A note already waiting for an answer is replaced.
-    async prepare(kind: SplitKind, subject: string, input: unknown) {
+    async prepare(kind: NoteKind, subject: string, input: unknown) {
       split.projectOf(kind, subject);
       const note = text(fields(input).text, 60_000, 'The note could not be prepared.');
       const before = split.note(subject), id = randomUUID();
@@ -69,18 +71,18 @@ export function createNotes(directory: string, split: Split, hooks: NoteHooks = 
       if (before) await discard(before.id);
       return state(kind, subject);
     },
-    async open(kind: SplitKind, subject: string, input: unknown) {
+    async open(kind: NoteKind, subject: string, input: unknown) {
       split.projectOf(kind, subject);
       const note = split.note(subject), value = fields(input);
       if (!note) throw new ProjectInputError('Prepare the note first.');
       return { opened: await open(value.app, text(value.prompt, 1000, 'The note could not be prepared.'), folderOf(note.id)) };
     },
-    async apply(kind: SplitKind, subject: string, input: unknown) {
+    async apply(kind: NoteKind, subject: string, input: unknown) {
       const note = split.note(subject), projectId = split.apply(kind, subject, input);
       if (note) await discard(note.id);
       return projectId;
     },
-    async close(kind: SplitKind, subject: string) {
+    async close(kind: NoteKind, subject: string) {
       split.projectOf(kind, subject);
       const note = split.note(subject);
       split.forget(subject);
@@ -105,6 +107,17 @@ export function createNotes(directory: string, split: Split, hooks: NoteHooks = 
       if (!hooks.chooseProjectFolder) throw new ProjectInputError('Type the folder in Context and settings.');
       return hooks.chooseProjectFolder();
     },
+    // An ordinary conversation. A short note is filled in; a longer one is copied, for the owner to paste.
+    async chat(input: unknown) {
+      const { app, text: given } = fields(input), note = text(given, 60_000, 'The note could not be prepared.');
+      if (!isAiApp(app)) throw new ProjectInputError('Choose an AI app.');
+      const filled = chatLink(app, note);
+      if (filled && filled.length <= LINK_LIMIT && await hooks.openLink?.(filled)) return { opened: true, filled: true, copied: false };
+      hooks.copy?.(note);
+      const empty = chatLink(app);
+      return { opened: !!empty && !!await hooks.openLink?.(empty), filled: false, copied: !!hooks.copy };
+    },
+    paste: async () => ({ text: (await hooks.paste?.() ?? '').slice(0, ANSWER_LIMIT) }),
     copy(input: unknown) {
       const value = text(fields(input).text, 60_000, 'There is nothing to copy.');
       hooks.copy?.(value);

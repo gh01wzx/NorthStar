@@ -131,10 +131,11 @@ async function startDesktop(): Promise<void> {
           reveal: path => shell.showItemInFolder(path),
           // Only the two AI apps' own links, and only when an app on this computer opens them.
           async openLink(url) {
-            if (!/^(?:claude:\/\/code\/new|codex:\/\/threads\/new)\?/.test(url) || !app.getApplicationNameForProtocol(url)) return false;
+            if (!/^(?:claude:\/\/code\/new\?|claude:\/\/claude\.ai\/new(?:\?q=|$)|codex:\/\/threads\/new\?)/.test(url) || !app.getApplicationNameForProtocol(url)) return false;
             try { await shell.openExternal(url); return true; } catch { return false; }
           },
           copy: text => clipboard.writeText(text),
+          paste: () => clipboard.readText(),
           chooseProjectFolder: () => pickFolder('Project folder'),
           // Versions up to 1.1 could save API keys and a Codex sign-in. They are not used any more.
           savedKeys: {

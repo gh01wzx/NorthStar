@@ -1,12 +1,84 @@
 import type { Project, Milestone, ProjectTicket, ProjectView } from '../shared/projects.ts';
 import type { ProjectRepository } from './repository.ts';
-import { entityInput, parentId, ticketInput, ticketDetailsInput, prerequisiteInput, blockerInput, ticketStatus, ProjectNotFoundError, ProjectInputError } from './validation.ts';
+import { entityInput, ideaInput, parentId, projectInput, ticketInput, ticketDetailsInput, prerequisiteInput, blockerInput, ticketStatus, ProjectNotFoundError, ProjectInputError } from './validation.ts';
 import { canStartTicket, reachesTicket, unfinishedPrerequisites } from '../shared/dependencies.ts';
 
 export type ProjectTransaction = <T>(operation: (now: Date) => T) => T;
 
 export function createProjectService(repository: ProjectRepository, transaction: ProjectTransaction, nextId: () => string) {
+  const content = (id: string) => ({
+    milestones: repository.listMilestones(id), tickets: repository.listTickets(id), dependencies: repository.listDependencies(id),
+    ideas: repository.listIdeas(id), parts: repository.listParts(id),
+  });
+  function milestoneOf(id: string) {
+    const milestone = repository.findMilestone(id);
+    if (!milestone) throw new ProjectNotFoundError('Milestone not found.');
+    return milestone;
+  }
+  // What is on GitHub, or may be, is never removed here.
+  const removable = (id: string) => !repository.findTicket(id)?.coding?.issueNumber && !repository.publicationLocked(id);
   return {
+    // One place earlier or later on the path.
+    moveMilestone: (id: string, input: unknown): string => transaction(() => {
+      const { projectId } = milestoneOf(id), ids = repository.listMilestones(projectId).map(item => item.id);
+      const by = input && typeof input === 'object' && 'by' in input ? input.by : 0;
+      const from = ids.indexOf(id), to = by === 1 || by === -1 ? from + by : from;
+      if (to !== from && to >= 0 && to < ids.length) { ids.splice(to, 0, ...ids.splice(from, 1)); repository.orderMilestones(ids); }
+      return projectId;
+    }),
+    // The owner closes a stage; finished steps alone do not, so there is time to look at what was done.
+    finishMilestone: (id: string, input: unknown): string => transaction(now => {
+      const { projectId } = milestoneOf(id);
+      repository.finishMilestone(id, input && typeof input === 'object' && 'finished' in input && input.finished === true ? now.toISOString() : null);
+      return projectId;
+    }),
+    removeMilestone: (id: string): string => transaction(now => {
+      const { projectId } = milestoneOf(id), tickets = repository.listTickets(projectId).filter(ticket => ticket.milestoneId === id);
+      if (!tickets.every(ticket => removable(ticket.id))) throw new ProjectInputError('This stage has steps on GitHub, so it stays.');
+      for (const ticket of tickets) repository.deleteTicket(ticket.id, now.toISOString());
+      repository.deleteMilestone(id);
+      return projectId;
+    }),
+    // To the front or the end of its stage.
+    moveTicket: (id: string, input: unknown): string => transaction(() => {
+      const ticket = repository.findTicket(id);
+      if (!ticket) throw new ProjectNotFoundError('Ticket not found.');
+      const others = repository.listTickets(ticket.projectId).filter(item => item.milestoneId === ticket.milestoneId && item.id !== id).map(item => item.id);
+      repository.order(input && typeof input === 'object' && 'to' in input && input.to === 'last' ? [...others, id] : [id, ...others]);
+      return ticket.projectId;
+    }),
+    removeTicket: (id: string): string => transaction(now => {
+      const ticket = repository.findTicket(id);
+      if (!ticket) throw new ProjectNotFoundError('Ticket not found.');
+      if (!removable(id)) throw new ProjectInputError('This step is on GitHub, so it stays.');
+      repository.deleteTicket(id, now.toISOString());
+      return ticket.projectId;
+    }),
+    addIdea: (projectId: string, input: unknown): string => transaction(now => {
+      const { text, milestoneId } = ideaInput(input);
+      if (!repository.findProject(projectId)) throw new ProjectNotFoundError('Project not found.');
+      if (milestoneId && repository.findMilestone(milestoneId)?.projectId !== projectId) throw new ProjectInputError('Choose a stage of this project.');
+      repository.insertIdea(projectId, { id: nextId(), milestoneId, text, createdAt: now.toISOString() });
+      return projectId;
+    }),
+    removeIdea: (id: string): string => transaction(() => {
+      const idea = repository.findIdea(id);
+      if (!idea) throw new ProjectNotFoundError('This idea is gone.');
+      repository.deleteIdea(id);
+      return idea.projectId;
+    }),
+    // An idea becomes a step of the stage that is being worked on.
+    useIdea: (id: string): string => transaction(now => {
+      const idea = repository.findIdea(id);
+      if (!idea) throw new ProjectNotFoundError('This idea is gone.');
+      const stage = repository.listMilestones(idea.projectId).find(item => !item.finishedAt);
+      if (!stage) throw new ProjectInputError('Add a stage first.');
+      const at = now.toISOString(), title = idea.text.replace(/\s+/g, ' ');
+      repository.insertTicket({ id: nextId(), projectId: idea.projectId, milestoneId: stage.id, title: title.slice(0, 300), description: title.length > 300 ? idea.text : '',
+        acceptanceCriteria: '', firstStep: '', minutes: null, status: 'backlog', blockReason: '', executionMode: 'manual', createdAt: at, updatedAt: at });
+      repository.deleteIdea(id);
+      return idea.projectId;
+    }),
     deleteProject: (id: string, input: unknown): void => transaction(() => {
       const project = repository.findProject(id);
       if (!project) throw new ProjectNotFoundError('Project not found.');
@@ -25,9 +97,9 @@ export function createProjectService(repository: ProjectRepository, transaction:
       }
     }),
     editProject: (id: string, input: unknown): string => transaction(() => {
-      const value = entityInput(input);
-      if (!repository.findProject(id)) throw new ProjectNotFoundError('Project not found.');
-      repository.editProject(id, value);
+      const value = projectInput(input), project = repository.findProject(id);
+      if (!project) throw new ProjectNotFoundError('Project not found.');
+      repository.editProject(id, { coding: project.coding, ...value });
       return id;
     }),
     editMilestone: (id: string, input: unknown): string => transaction(() => {
@@ -53,13 +125,12 @@ export function createProjectService(repository: ProjectRepository, transaction:
     }),
     actions: (): ProjectView[] => transaction(() => repository.listProjects().map(project => ({
       projects: [project], selectedProjectId: project.id,
-      milestones: repository.listMilestones(project.id), tickets: repository.listTickets(project.id),
-      dependencies: repository.listDependencies(project.id),
+      ...content(project.id),
     }))),
     start: (id: string): void => transaction(now => {
       const ticket = repository.findTicket(id);
       if (!ticket) throw new ProjectNotFoundError('Ticket not found.');
-      if (repository.isBreakdown(id)) throw new ProjectInputError('Complete the child tickets, then review the original requirements.');
+      if (repository.isBreakdown(id)) throw new ProjectInputError('This step was cut. It is done with its last part.');
       if (ticket.status !== 'backlog') throw new ProjectInputError('This ticket is no longer in Backlog. Refresh before choosing another task.');
       if (ticket.blockReason) throw new ProjectInputError('Clear this ticket\'s blocker before starting it.');
       if (!canStartTicket(ticket, repository.listTickets(ticket.projectId), repository.listDependencies(ticket.projectId))) {
@@ -69,7 +140,7 @@ export function createProjectService(repository: ProjectRepository, transaction:
     }),
     setPrerequisites: (id: string, input: unknown): string => transaction(now => {
       if (repository.publicationLocked(id)) throw new ProjectInputError('Reconcile published prerequisites explicitly instead of replacing them locally.');
-      if (repository.isBreakdown(id)) throw new ProjectInputError('The breakdown uses its approved child tickets as prerequisites.');
+      if (repository.isBreakdown(id)) throw new ProjectInputError('This step was cut. It waits for its parts.');
       const ids = prerequisiteInput(input);
       const ticket = repository.findTicket(id);
       if (!ticket) throw new ProjectNotFoundError('Ticket not found.');
@@ -99,20 +170,18 @@ export function createProjectService(repository: ProjectRepository, transaction:
       if (id !== undefined && !selected) throw new ProjectNotFoundError('Project not found.');
       return {
         projects, selectedProjectId: selected?.id ?? null,
-        milestones: selected ? repository.listMilestones(selected.id) : [],
-        tickets: selected ? repository.listTickets(selected.id) : [],
-        dependencies: selected ? repository.listDependencies(selected.id) : [],
+        ...(selected ? content(selected.id) : { milestones: [], tickets: [], dependencies: [], ideas: [], parts: {} }),
       };
     }),
     addProject: (input: unknown): Project => transaction(now => {
-      const value = { id: nextId(), ...entityInput(input), createdAt: now.toISOString() };
+      const value = { id: nextId(), coding: false, ...projectInput(input), createdAt: now.toISOString() };
       repository.insertProject(value);
       return value;
     }),
     addMilestone: (input: unknown): Milestone => transaction(now => {
       const projectId = parentId(input, 'projectId');
       if (!repository.findProject(projectId)) throw new ProjectNotFoundError('Project not found.');
-      const value = { id: nextId(), projectId, ...entityInput(input), createdAt: now.toISOString() };
+      const value = { id: nextId(), projectId, ...entityInput(input), finishedAt: null, createdAt: now.toISOString() };
       repository.insertMilestone(value);
       return value;
     }),
@@ -121,7 +190,7 @@ export function createProjectService(repository: ProjectRepository, transaction:
       const milestone = repository.findMilestone(draft.milestoneId);
       if (!milestone) throw new ProjectNotFoundError('Milestone not found.');
       const value: ProjectTicket = { id: nextId(), projectId: milestone.projectId,
-        ...draft, status: 'backlog', blockReason: '', executionMode: draft.executionMode ?? 'manual',
+        ...draft, firstStep: draft.firstStep ?? '', minutes: draft.minutes ?? null, status: 'backlog', blockReason: '', executionMode: draft.executionMode ?? 'manual',
         createdAt: now.toISOString(), updatedAt: now.toISOString() };
       repository.insertTicket(value);
       return repository.findTicket(value.id)!;
@@ -130,8 +199,8 @@ export function createProjectService(repository: ProjectRepository, transaction:
       const status = ticketStatus(input);
       const ticket = repository.findTicket(id);
       if (!ticket) throw new ProjectNotFoundError('Ticket not found.');
-      if (repository.isBreakdown(id) && status !== ticket.status && (ticket.status !== 'review' || status !== 'done')) {
-        throw new ProjectInputError('Finish the child tickets and review their combined result.');
+      if (repository.isBreakdown(id) && status !== ticket.status) {
+        throw new ProjectInputError('This step was cut. It is done with its last part.');
       }
       if (status === 'done' && status !== ticket.status && ticket.coding?.issueNumber && !repository.merged(id)) {
         throw new ProjectInputError('This ticket is on GitHub, so it is done when its pull request merges.');

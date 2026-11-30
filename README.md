@@ -1,6 +1,6 @@
 # FocusFlow
 
-FocusFlow is a local Windows and macOS app for personal tasks, habits and project work. Use it without an account. Hand a note to the Claude or ChatGPT app you already have when you want a project split into small tickets, a code ticket done or your habits analyzed.
+FocusFlow is a local Windows and macOS app for personal tasks, habits and project work. Use it without an account. A project is a path of stages that shows one small step at a time. When you want help thinking it through, hand a note to the Claude or ChatGPT app you already have.
 
 ## Download
 
@@ -33,15 +33,15 @@ Closing the window keeps FocusFlow running in the Windows notification area or t
 
 Everyday data stays outside the checkout, in `~/Library/Application Support/FocusFlow/desktop` on Mac and `%LOCALAPPDATA%\FocusFlow\desktop` on Windows. New profiles start empty. **Settings > Data** opens, moves, exports or imports your data file.
 
-Personal opens on **Today**. Add a one-off task, a repeating task or a habit, track points and redeem your own rewards. Keep planned tasks and undated ideas in **Later** and set up to three **Goals** each quarter. **Reviews** shows what you achieved by month and year. FocusFlow backs up your data once a day and can export it as JSON or CSV. In **Projects**, the Action center lists tickets to review, work in progress and the next eligible ticket. Open a project for its milestones and status board, split it into small tickets, and put one into Today.
+Personal opens on **Today**. Add a one-off task, a repeating task or a habit, track points and redeem your own rewards. Keep planned tasks and undated ideas in **Later** and set up to three **Goals** each quarter. **Reviews** shows what you achieved by month and year. FocusFlow backs up your data once a day and can export it as JSON or CSV. In **Projects**, write down the stages of something big, cut only the stage you are in, and do the one small step in front of you. A step can go into Today, and a habit such as reading can carry it.
 
 To try a change with separate data, run `./Start-FocusFlow.command --review my-review` on Mac or `.\Start-FocusFlow.cmd --review my-review` on Windows. A new review workspace starts empty. Opening the same name with the same database format retains its changes.
 
 ## Your AI app and GitHub
 
-FocusFlow needs no API key and calls no model. It opens the Claude or ChatGPT app on your computer with a note filled in; you choose the model there and press send. To send a ticket to GitHub, link a repository through **GitHub connection** in the project. In **Settings**, choose English or Simplified Chinese, the startup workspace and the interface size.
+FocusFlow needs no API key and calls no model. It opens the Claude or ChatGPT app on your computer with a note filled in; you choose the model there and press send. For a project about code, link a repository in the project's settings to send a step to GitHub. In **Settings**, choose English or Simplified Chinese, the startup workspace and the interface size.
 
-FocusFlow keeps its task database on this computer. A note goes to an AI app, and a ticket to GitHub, only when you choose it, and you can read the text first. **Settings > Data** can also write your records to a folder you choose, for an AI tool you run yourself; this is off by default.
+FocusFlow keeps its task database on this computer. A note goes to an AI app, and a step to GitHub, only when you choose it, and you can read the text first. **Settings > Data** can also write your records to a folder you choose, for an AI tool you run yourself; this is off by default.
 
 ## More information
 
