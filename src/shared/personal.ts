@@ -64,6 +64,9 @@ export interface ActivityEntry {
   rate: number;
   amount: number;
   reference: string | null;
+  // When a timed session began and ended. Other records only know when they were saved.
+  startedAt?: string | null;
+  endedAt?: string | null;
 }
 
 export interface PersonalPreferences {

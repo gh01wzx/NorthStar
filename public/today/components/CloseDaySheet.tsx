@@ -9,6 +9,8 @@ import { nextOccurrence } from '../../../src/shared/calendar.ts';
 import { dateText } from '../view-options.ts';
 import { ListItem } from './Animated.tsx';
 import { CloseIcon, MoonIcon, PlayIcon, StarIcon } from './Icons.tsx';
+import { DayAchievements } from './Achievements.tsx';
+import type { DayReview } from '../../../src/shared/insights.ts';
 
 // Close the day appears from this local time until the day is closed.
 export const EVENING = '18:00';
@@ -20,6 +22,8 @@ interface CloseDayProps {
   minutes: Record<string, number>;
   busy: boolean;
   insightFor(task: Task): HabitInsight;
+  // What today achieved. It comes first, before anything still open.
+  day: DayReview | null;
   // Each save returns an error message, or an empty string after saving.
   onCancel(task: Task): Promise<string>;
   onMove(task: Task, date: string): Promise<string>;
@@ -57,7 +61,7 @@ export function CloseDaySheet(props: CloseDayProps) {
   </dialog>;
 }
 
-function CloseDayBody({ view, rules, minutes, busy, insightFor, onCancel, onMove, onFocus, onStartTwoMinutes, onFinish, onClose }: CloseDayProps) {
+function CloseDayBody({ view, rules, minutes, busy, insightFor, day, onCancel, onMove, onFocus, onStartTwoMinutes, onFinish, onClose }: CloseDayProps) {
   const [error, setError] = useState('');
   // The task whose date field is open, and the date chosen there.
   const [picking, setPicking] = useState<{ id: string; date: string } | null>(null);
@@ -100,6 +104,7 @@ function CloseDayBody({ view, rules, minutes, busy, insightFor, onCancel, onMove
       <button type="button" className="icon-button" aria-label={t("Close")} disabled={busy} onClick={onClose}><CloseIcon /></button>
     </header>
     <div className="sheet-body">
+      <DayAchievements review={day} />
       <section className="sheet-group" aria-labelledby="close-habits">
         <h3 id="close-habits"><span className="law">1</span>{t("Habits still open")}</h3>
         {habits.length === 0 ? <p className="group-note">{t("Every habit got some attention today.")}</p> : <ul className="close-list">

@@ -4,6 +4,7 @@ import { addDays, localDay, validDate } from '../shared/calendar.ts';
 import { occurrenceEnd } from '../shared/weekdays.ts';
 import { goalBonus, tierLevel, tiersOf } from '../shared/habits.ts';
 import { HISTORY_WEEKS } from '../shared/history.ts';
+import { planOn, versionsBySubject } from '../shared/insights.ts';
 import type { DayMark, HabitHistoryView } from '../shared/history.ts';
 import { PLAN_LIMITS, personalDefaults } from '../shared/personal.ts';
 import { HABIT_FREQUENCIES } from '../shared/tasks.ts';
@@ -65,6 +66,15 @@ function goalInput(value: unknown, saved: string | null | undefined, active: (id
   if (value === null || value === '') return null;
   if (typeof value !== 'string' || !active(value)) throw new TaskInputError('Choose a current goal.');
   return value;
+}
+
+// A timed session: its start is known, and it ended after the confirmed minutes, but not later
+// than now. A timer left running keeps its true start, so only the confirmed time counts.
+function sessionTimes(value: unknown, minutes: number, now: Date): { startedAt?: string; endedAt?: string } {
+  if (value === undefined || value === null) return {};
+  const start = typeof value === 'string' ? Date.parse(value) : NaN;
+  if (!Number.isFinite(start) || start > now.getTime() || start < now.getTime() - 48 * 3_600_000) throw new TaskInputError('Start the timer again.');
+  return { startedAt: new Date(start).toISOString(), endedAt: new Date(Math.min(start + minutes * 60_000, now.getTime())).toISOString() };
 }
 
 // Days a week for a flexible weekly habit. Left out keeps the saved value; null clears it.
@@ -177,7 +187,7 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
         const target = mode === 'minutes' ? integer(value.target, 1, 1440, 'Enter a target from 1 to 1440.') : 0;
         repository.saveRule({ subject, mode, unit, rate: integer(value.rate, 0, 100000, 'Enter a valid point value.'),
           target, ...tierInput(value, previous, mode, target), goalId: goalInput(value.goalId, previous?.goalId, repository.activeGoal), timesPerWeek: times,
-          ...planInput(value) });
+          ...planInput(value) }, now);
       } else if (action === 'reward') {
         const id = operationId(value.id), previous = repository.reward(id);
         const title = string(value.title, 160, 'Keep the reward name within 160 characters.');
@@ -230,7 +240,7 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
           const before = rule.timesPerWeek ? repository.minutesOn(task.id, day) : repository.minutes(task.id);
           award = minutes * rule.rate;
           record(now, { id, kind: 'earn', subject: task.id, title: task.title, minutes,
-            rate: rule.rate, unit: rule.unit ?? 'minutes', amount: award, reference: null });
+            rate: rule.rate, unit: rule.unit ?? 'minutes', amount: award, reference: null, ...sessionTimes(value.startedAt, minutes, now) });
           // Reaching a habit's goal earns a small bonus once. It is saved as its own entry with no
           // minutes and no rate, so Points history shows it apart and it can be undone on its own.
           const bonus = goalBonus(rule);
@@ -293,6 +303,7 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
       const habits = repository.habitSchedules().map(schedule => ({ id: schedule.id, title: schedule.title, stoppedAt: schedule.stoppedAt,
         days: {} as Record<string, DayMark>, schedule }));
       const byId = new Map(habits.map(habit => [habit.id, habit]));
+      const versions = versionsBySubject(repository.planVersions());
       for (const { habit, day, status } of repository.occurrenceStatuses(from)) {
         const entry = byId.get(habit);
         if (!entry || day > today) continue;
@@ -303,7 +314,9 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
       for (const { habit, day, amount } of repository.dailyAmounts(from)) {
         const entry = byId.get(habit);
         if (!entry || amount <= 0) continue;
-        const level = entry.schedule.mode === 'minutes' ? tierLevel(amount, tiersOf(entry.schedule)) : 3;
+        // The plan of that day decides, so a later target does not change how the day went.
+        const plan = planOn(versions.get(habit), day) ?? entry.schedule;
+        const level = plan.mode === 'minutes' ? tierLevel(amount, tiersOf(plan)) : 3;
         entry.days[day] = (['low', 'check', 'maintain', 'goal'] as const)[level];
       }
       return { from, today, habits: habits.map(habit => ({ id: habit.id, title: habit.title, stoppedAt: habit.stoppedAt, days: habit.days })) };
@@ -330,7 +343,7 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
   }
   return { preferences, view: () => transaction(view), history, reminders, mutate, complete, reopen,
     // Runs inside the task transaction, so an invalid plan also discards the new task.
-    createRule(subject: string, repeating: boolean, input: unknown) {
+    createRule(subject: string, repeating: boolean, input: unknown, now: Date) {
       const value = fields(input);
       const mode = value.mode ?? (value.habit === true ? 'minutes' : 'complete');
       if (mode !== 'minutes' && mode !== 'complete' || mode === 'minutes' && !repeating) {
@@ -345,7 +358,7 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
       repository.saveRule({ subject, mode, unit,
         rate: plan.rate === undefined ? (timed ? 100 : 500) : integer(plan.rate, 0, 100000, 'Enter a valid point value.'),
         target, ...tierInput(plan, undefined, mode, target), goalId: goalInput(plan.goalId, null, repository.activeGoal),
-        timesPerWeek: plan.timesPerWeek === undefined || plan.timesPerWeek === null ? null : integer(plan.timesPerWeek, 1, 7, 'Choose 1 to 7 days a week.'), ...planInput(plan) });
+        timesPerWeek: plan.timesPerWeek === undefined || plan.timesPerWeek === null ? null : integer(plan.timesPerWeek, 1, 7, 'Choose 1 to 7 days a week.'), ...planInput(plan) }, now);
     },
     reachedTarget(task: NonNullable<ReturnType<TaskRepository['findTask']>>) {
       const rule = taskRule(task);

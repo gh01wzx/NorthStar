@@ -1,5 +1,5 @@
 export const APPLICATION_ID = 0x46464c57;
-export const SCHEMA_VERSION = 33;
+export const SCHEMA_VERSION = 34;
 // Schema 1 is an explicit synthetic prior product schema, not a historic release.
 export const MIGRATIONS = [
   { version: 1, sql: `PRAGMA application_id=${APPLICATION_ID};
@@ -285,4 +285,23 @@ export const MIGRATIONS = [
   { version: 33, sql: `CREATE INDEX personal_entries_day ON personal_entries(day);
     CREATE INDEX personal_entries_logged ON personal_entries(logged_at);
     CREATE INDEX personal_entries_reference ON personal_entries(reference);` },
+  // What the reviews need: each plan as it was on its day, so a new target never rewrites the past;
+  // when a timed session began and ended; a line about the week; and changes being tried out.
+  { version: 34, sql: `CREATE TABLE personal_plan_versions (
+    id INTEGER PRIMARY KEY, subject TEXT NOT NULL, saved_at TEXT NOT NULL, day TEXT NOT NULL,
+    mode TEXT NOT NULL, unit TEXT NOT NULL, target INTEGER NOT NULL, start_amount INTEGER, maintain_amount INTEGER,
+    times_per_week INTEGER, plan_time TEXT NOT NULL, source TEXT NOT NULL CHECK(source IN ('start','backup','saved'))
+  );
+  CREATE INDEX personal_plan_versions_subject ON personal_plan_versions(subject,day,id);
+  INSERT INTO personal_plan_versions(subject,saved_at,day,mode,unit,target,start_amount,maintain_amount,times_per_week,plan_time,source)
+    SELECT subject,strftime('%Y-%m-%dT%H:%M:%fZ','now'),date('now','localtime'),mode,unit,target,start_amount,maintain_amount,times_per_week,plan_time,'start' FROM personal_scoring;
+  ALTER TABLE personal_entries ADD COLUMN started_at TEXT;
+  ALTER TABLE personal_entries ADD COLUMN ended_at TEXT;
+  CREATE TABLE personal_week_notes (week TEXT PRIMARY KEY, note TEXT NOT NULL CHECK(length(note) BETWEEN 1 AND 500), saved_at TEXT NOT NULL);
+  CREATE TABLE personal_experiments (
+    id TEXT PRIMARY KEY, subject TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('time','smaller','weekday','own')),
+    note TEXT NOT NULL CHECK(length(note)<=300), start_day TEXT NOT NULL, end_day TEXT NOT NULL,
+    baseline_done INTEGER NOT NULL, baseline_total INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','stopped')), created_at TEXT NOT NULL
+  );` },
 ] as const;

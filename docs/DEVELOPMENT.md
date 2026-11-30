@@ -63,6 +63,8 @@ The selected profile also keeps `coding-workspaces\TICKET_ID`, run records, prev
 
 Migrations take a verified snapshot of recognised existing data before changing its schema. FocusFlow also makes verified `daily-` snapshots, either once each local day (a few seconds after opening, or hourly while it stays open) or each time the app quits, and keeps the newest 30. Backups are stored beside the database in `backups`; a folder chosen in **Settings > Data** receives a copy of each one. Exports go to `exports` in the profile folder. Append migrations without changing already-applied SQL.
 
+After migration 34, the first open reads old plans once from the local backups to fill the plan versions. It opens them with SQLite's `immutable=1`, because an ordinary read-only open of a WAL-mode file can write `-wal` and `-shm` files beside it. Open backups the same way in any tool. Exported AI folders are owner data: keep them out of the repository and out of test fixtures.
+
 Close the app and retain the original database and any WAL/SHM sidecars. Keep a snapshot and its matching `.db.json` manifest together. Restore to a **new** destination:
 
 ~~~powershell

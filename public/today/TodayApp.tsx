@@ -27,13 +27,18 @@ import { Celebration } from './components/Celebration.tsx';
 import type { Moment } from './components/Celebration.tsx';
 import { WeeklyReview, WeekPrompt, weekOf } from './components/WeeklyReview.tsx';
 import { ListItem } from './components/Animated.tsx';
-import { CalendarIcon, CheckIcon, FlagIcon, GiftIcon, HistoryIcon, InboxIcon, PlusIcon, SparkIcon, SunIcon } from './components/Icons.tsx';
+import { CalendarIcon, ChartIcon, CheckIcon, FlagIcon, GiftIcon, HistoryIcon, InboxIcon, PlusIcon, SparkIcon, SunIcon } from './components/Icons.tsx';
 import { FoldCard } from './components/FoldCard.tsx';
 import { PauseBanner } from './components/PauseControl.tsx';
 import { SomedayList, useSomeday } from './components/SomedayList.tsx';
 import { GoalsView, useGoals } from './components/GoalsView.tsx';
 import { HabitHistory } from './components/HabitHistory.tsx';
-import { readClosed, readFolded, readReviewed, readTimer, writeClosed, writeFolded, writeReviewed, writeTimer } from './local-state.ts';
+import { useDayReview } from './components/Achievements.tsx';
+import { MonthPrompt, ReviewsView } from './components/ReviewsView.tsx';
+import { useAiFolder } from './useAiFolder.ts';
+import { median } from '../../src/shared/stats.ts';
+import { monthStart, shiftMonth } from '../../src/shared/insights.ts';
+import { readClosed, readFolded, readReviewed, readReviewedMonth, readTimer, writeClosed, writeFolded, writeReviewed, writeReviewedMonth, writeTimer } from './local-state.ts';
 import type { Timer } from './local-state.ts';
 import { reportInterfaceReady } from '../../src/client/build.ts';
 
@@ -45,7 +50,10 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   const goals = useGoals();
   const someday = useSomeday((title, date) => { state.announce(t('Planned “{0}” for {1}.', title, dateText(date))); void refresh(); });
   // Rewards, Someday and Goals replace the task views while open.
-  const [panel, setPanel] = useState<'rewards' | 'someday' | 'goals' | null>(null);
+  const [panel, setPanel] = useState<'rewards' | 'someday' | 'goals' | 'reviews' | null>(null);
+  // The month the reviews open with, and the last month whose prompt was answered.
+  const [reviewMonth, setReviewMonth] = useState('');
+  const [reviewedMonth, setReviewedMonth] = useState(readReviewedMonth);
   const rewards = panel === 'rewards';
   const setRewards = (open: boolean) => setPanel(open ? 'rewards' : null);
   const [sheet, setSheet] = useState<SheetRequest | null>(null);
@@ -88,6 +96,9 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   const today = view?.today ?? '';
   const rules = useMemo(() => new Map<string, ScoringRule>(data?.rules.map(rule => [rule.subject, rule])), [data]);
   const ruleFor = (task: Task) => rules.get(task.recurrenceId ?? task.id);
+  // What today achieved changes with every task view and every saved log.
+  const day = useDayReview(useMemo(() => view && data ? { view, data } : null, [view, data]));
+  useAiFolder(view?.today);
   const completedToday = useMemo(() => view?.history.filter(task => doneToday(task, view.today, view.recurrences)) ?? [], [view]);
   // Amounts toward today's tiers. A flexible weekly habit counts today alone, and shows its goal as met
   // once the week has enough days; others count their whole occurrence.
@@ -154,6 +165,22 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   const week = today ? weekOf(today) : '';
   // The weekly prompt waits until at least one habit has enough days to say something useful.
   const reviewDue = reviewedWeek !== week && reviews.some(review => review.suggestion.kind !== 'new');
+  // In the first week of a month, the month that ended, if anything was recorded in it.
+  const lastMonth = today ? shiftMonth(today.slice(0, 7), -1) : '';
+  const monthDue = !!today && Number(today.slice(8)) <= 7 && reviewedMonth !== lastMonth
+    && !!view?.recurrences.some(rule => rule.startDate < monthStart(today.slice(0, 7)));
+  function openReviews(month: string) {
+    setReviewMonth(month); setPanel('reviews');
+    if (month === lastMonth) answerMonth();
+  }
+  function answerMonth() { setReviewedMonth(lastMonth); writeReviewedMonth(lastMonth); }
+  // The usual length of a session: the middle of the last week's days, or the target without any.
+  // A timer counts as forgotten only well beyond the target too, so a long good session is kept.
+  function usual(task: Task) {
+    const days = Object.values(data?.week.minutes[task.recurrenceId ?? ''] ?? {}).filter(value => value > 0);
+    const target = ruleFor(task)?.target ?? 2, minutes = Math.max(1, Math.round(days.length ? median(days) : target));
+    return { minutes, longest: Math.max(minutes, target) * 2 + 30 };
+  }
 
   useEffect(() => {
     const id = setInterval(() => setMinute(new Date().toTimeString().slice(0, 5)), 60_000);
@@ -183,10 +210,11 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
     if (saved && vote(task)) state.announce(t(isHabit(task) ? 'Habit completed.' : 'Task completed.') + vote(task));
     return saved;
   }
-  async function log(task: Task, minutes: number) {
+  async function log(task: Task, minutes: number, startedAt?: string) {
     if (!data) return false;
     const first = (amounts[task.id] ?? 0) === 0;
-    const saved = await personal.mutate('log', { id: crypto.randomUUID(), day: data.day, subject: task.id, minutes, unit: ruleFor(task)?.unit }, ruleFor(task)?.target);
+    const saved = await personal.mutate('log', { id: crypto.randomUUID(), day: data.day, subject: task.id, minutes, unit: ruleFor(task)?.unit,
+      ...(startedAt ? { startedAt } : {}) }, ruleFor(task)?.target);
     if (saved) logged(task, minutes, first);
     return saved;
   }
@@ -293,6 +321,10 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
             disabled={saving} onClick={() => setRewards(true)}>
             <span className="nav-symbol" aria-hidden="true"><GiftIcon /></span>{t("Rewards")}
           </button>
+          <button className={`nav-item ${panel === 'reviews' ? 'active' : ''}`} aria-current={panel === 'reviews' ? 'page' : undefined}
+            disabled={saving || !view} onClick={() => openReviews(today.slice(0, 7))}>
+            <span className="nav-symbol" aria-hidden="true"><ChartIcon /></span>{t("Reviews")}
+          </button>
         </nav>
     }>
       <main className="today-main">
@@ -303,7 +335,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
                 weekday: 'long', month: 'long', day: 'numeric',
               }).format(new Date(view.today + 'T12:00:00')) : t('Personal tasks')}
             </p>
-            <h1>{rewards ? t('Rewards') : panel === 'someday' ? t('Someday') : panel === 'goals' ? t('Goals') : t(labels[tab])}</h1>
+            <h1>{rewards ? t('Rewards') : panel === 'someday' ? t('Someday') : panel === 'goals' ? t('Goals') : panel === 'reviews' ? t('Reviews') : t(labels[tab])}</h1>
           </div>
           {!panel && <div className="header-actions">
             <button className="secondary-button new-button" disabled={!view || saving}
@@ -317,6 +349,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
         </div>}
         {rewards ? <RewardShop state={personal} /> : panel === 'someday' ? <SomedayList state={someday} today={today} disabled={saving} />
           : panel === 'goals' ? <GoalsView state={goals} disabled={saving} />
+          : panel === 'reviews' && view ? <ReviewsView key={reviewMonth} today={today} initial={reviewMonth} />
           : <div className={tab === 'due' ? 'personal-grid' : 'personal-single'}>
           <div className="today-lists">
             {error && (
@@ -333,14 +366,15 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
             {tab === 'due' && view && <QuickAdd disabled={saving}
               onAdd={title => state.add({ title, plannedDate: view.today, frequency: 'none' })}
               onMore={title => setSheet({ mode: 'create', id: crypto.randomUUID(), title })} />}
-            {tab === 'due' && view && reviewDue && <WeekPrompt busy={saving}
+            {tab === 'due' && view && monthDue && <MonthPrompt month={lastMonth} busy={saving} onOpen={() => openReviews(lastMonth)} onDismiss={answerMonth} />}
+            {tab === 'due' && view && !monthDue && reviewDue && <WeekPrompt busy={saving}
               onOpen={() => setReviewing(true)} onDismiss={() => finishReview(false)} />}
-            {/* One prompt at a time: the weekly review first, then closing the day. */}
-            {tab === 'due' && view && !reviewDue && minute >= EVENING && closedDay !== today && <EveningPrompt busy={saving}
+            {/* One prompt at a time: the month, then the week, then closing the day. */}
+            {tab === 'due' && view && !monthDue && !reviewDue && minute >= EVENING && closedDay !== today && <EveningPrompt busy={saving}
               onOpen={() => setClosing(true)} onDismiss={() => closeDay(false)} />}
             {tab === 'due' && view && data && <NowCard items={timers} due={view.due} rules={rules} progress={amounts} busy={saving}
               timer={timer} onTimer={setTimer}
-              onComplete={complete} onLog={log} />}
+              onComplete={complete} onLog={log} usual={usual} />}
             <div className="feedback-row">
               <p className="feedback" role="status" aria-live="polite">
                 {t(message) || (!view && !error ? t('Loading your tasks.') : '')}
@@ -401,7 +435,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
             })}
             {tab === 'history' && <ActivityHistory state={personal} />}
           </div>
-          {tab === 'due' && progress && <ProgressPanel state={personal} habits={progress.habits} tasks={progress.tasks}
+          {tab === 'due' && progress && <ProgressPanel state={personal} habits={progress.habits} tasks={progress.tasks} day={day}
             onOpenRewards={() => setRewards(true)} onCloseDay={() => setClosing(true)} onReview={() => setReviewing(true)} />}
         </div>}
         {/* Before the task window, so the review closes before a window it opens takes focus. */}
@@ -416,7 +450,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
           onClose={() => setSheet(null)} />
         <Celebration moment={moment} sound={{ on: settings.sound, volume: settings.volume }} onEnd={() => setMoment(null)}
           reduced={reduced} />
-        {view && <CloseDaySheet open={closing} view={view} rules={rules} minutes={amounts} busy={saving} insightFor={insight}
+        {view && <CloseDaySheet open={closing} view={view} rules={rules} minutes={amounts} busy={saving} insightFor={insight} day={day}
           onCancel={task => state.settle(task.id, 'cancelled', true)}
           onMove={(task, date) => state.reschedule(task.id, date, true)}
           onFocus={(day, ids) => state.setFocus(day, ids, true)}

@@ -119,7 +119,9 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
     await backup();
   }
   function save(change: Partial<{ backupFolder: string; reminders: boolean; backupMode: BackupMode }>) {
-    store.saveCareSettings({ ...settings(), ...change });
+    // Other settings are kept in the same record.
+    const saved = store.careSettings();
+    store.saveCareSettings({ ...(saved && typeof saved === 'object' ? saved : {}), ...settings(), ...change });
   }
   const stamp = () => {
     const now = clock();

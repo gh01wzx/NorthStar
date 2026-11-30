@@ -1,9 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { localDay } from '../shared/calendar.ts';
 import { identityKey, outcomeOf } from '../shared/habits.ts';
+import type { PlanVersion } from '../shared/insights.ts';
 import type { ActivityEntry, Outcome, Reward, ScoringRule } from '../shared/personal.ts';
 import type { TaskStatus } from '../shared/tasks.ts';
 
-const entryColumns = 'id,kind,subject,title,day,logged_at AS loggedAt,minutes,rate,amount,reference,unit';
+const entryColumns = 'id,kind,subject,title,day,logged_at AS loggedAt,minutes,rate,amount,reference,unit,started_at AS startedAt,ended_at AS endedAt';
 const ruleColumns = 'subject,mode,rate,target,cue,identity,plan_time AS time,place,starter,bundle,unit,start_amount AS start,maintain_amount AS maintain,goal_id AS goalId,times_per_week AS timesPerWeek';
 const rewardColumns = 'r.id,r.title,r.cost,r.note,r.once_only AS onceOnly,r.archived';
 const activeRedemption = `p.kind='redeem' AND p.subject=r.id AND NOT EXISTS (
@@ -66,6 +68,9 @@ export function createPersonalRepository(db: DatabaseSync) {
     GROUP BY s.identity`);
   const identityList = db.prepare("SELECT DISTINCT identity FROM personal_scoring WHERE identity<>'' ORDER BY identity COLLATE NOCASE, identity");
   const storedPreferences = db.prepare("SELECT value FROM personal_preferences WHERE key='settings'");
+  const versionColumns = ['mode', 'unit', 'target', 'start_amount', 'maintain_amount', 'times_per_week', 'plan_time'] as const;
+  const latestVersion = db.prepare(`SELECT ${versionColumns.join(',')} FROM personal_plan_versions WHERE subject=? ORDER BY day DESC,saved_at DESC,id DESC LIMIT 1`);
+  const insertVersion = db.prepare(`INSERT INTO personal_plan_versions(subject,saved_at,day,${versionColumns.join(',')},source) VALUES (?,?,?,?,?,?,?,?,?,?,'saved')`);
   function reward(row: Record<string, unknown>): Reward {
     return { id: String(row.id), title: String(row.title), cost: Number(row.cost), note: String(row.note),
       onceOnly: !!row.onceOnly, archived: !!row.archived, used: !!row.used };
@@ -83,7 +88,13 @@ export function createPersonalRepository(db: DatabaseSync) {
       return [...names.values()];
     },
     rules() { return currentRules.all() as unknown as ScoringRule[]; },
-    saveRule(rule: ScoringRule) {
+    // The plan as saved now, and as a version of its own when the amounts or the time changed.
+    saveRule(rule: ScoringRule, now: Date) {
+      const version = [rule.mode, rule.unit ?? 'minutes', rule.target, rule.start ?? null, rule.maintain ?? null, rule.timesPerWeek ?? null, rule.time];
+      const last = latestVersion.get(rule.subject);
+      if (!last || versionColumns.some((column, index) => last[column] !== version[index])) {
+        insertVersion.run(rule.subject, now.toISOString(), localDay(now), ...version);
+      }
       upsertRule.run(rule.subject, rule.mode, rule.rate, rule.target, rule.cue, rule.identity, rule.time, rule.place,
         rule.starter, rule.bundle, rule.unit ?? 'minutes', rule.start ?? null, rule.maintain ?? null, rule.goalId ?? null, rule.timesPerWeek ?? null);
     },
@@ -111,9 +122,9 @@ export function createPersonalRepository(db: DatabaseSync) {
       return completionCredit.get(subject) as ActivityEntry | undefined;
     },
     insert(entry: ActivityEntry, now: Date) {
-      db.prepare('INSERT INTO personal_entries(id,kind,subject,title,day,logged_at,time_zone,offset_minutes,minutes,rate,amount,reference,unit) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      db.prepare('INSERT INTO personal_entries(id,kind,subject,title,day,logged_at,time_zone,offset_minutes,minutes,rate,amount,reference,unit,started_at,ended_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
         .run(entry.id, entry.kind, entry.subject, entry.title, entry.day, entry.loggedAt,
-          Intl.DateTimeFormat().resolvedOptions().timeZone, now.getTimezoneOffset(), entry.minutes, entry.rate, entry.amount, entry.reference, entry.unit ?? 'minutes');
+          Intl.DateTimeFormat().resolvedOptions().timeZone, now.getTimezoneOffset(), entry.minutes, entry.rate, entry.amount, entry.reference, entry.unit ?? 'minutes', entry.startedAt ?? null, entry.endedAt ?? null);
     },
     moveActivity(entry: ActivityEntry, day: string, subject: string, operation: string) {
       db.prepare('UPDATE personal_entries SET day=?,subject=? WHERE id=? OR reference=?').run(day, subject, entry.id, entry.id);
@@ -176,6 +187,11 @@ export function createPersonalRepository(db: DatabaseSync) {
     occurrenceStatuses(from: string) {
       return db.prepare('SELECT recurrence_id AS habit, planned_date AS day, status FROM visible_tasks WHERE recurrence_id IS NOT NULL AND planned_date>=?')
         .all(from).map(row => ({ habit: String(row.habit), day: String(row.day), status: String(row.status) }));
+    },
+    // Each plan as it was: versions of the amounts, oldest first.
+    planVersions() {
+      return db.prepare('SELECT subject,day,mode,unit,target,start_amount AS start,maintain_amount AS maintain,times_per_week AS timesPerWeek,plan_time AS time FROM personal_plan_versions ORDER BY subject,day,saved_at,id')
+        .all() as unknown as PlanVersion[];
     },
     // Habit schedules that are not deleted, stopped ones included, with their scoring.
     habitSchedules() {

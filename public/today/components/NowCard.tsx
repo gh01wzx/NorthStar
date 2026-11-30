@@ -1,7 +1,7 @@
 import { isHabit } from '../../../src/shared/tasks.ts';
 import { t } from '../../workspace/locale.ts';
 import { useEffect, useRef, useState } from 'react';
-import type { PointerEvent } from 'react';
+import type { FormEvent, PointerEvent, ReactNode } from 'react';
 import { motion } from 'motion/react';
 import type { ScoringRule } from '../../../src/shared/personal.ts';
 import type { Task } from '../../../src/shared/tasks.ts';
@@ -9,6 +9,7 @@ import { nextTier, tiersOf } from '../../../src/shared/habits.ts';
 import { startText, whenText } from '../view-options.ts';
 import { spring } from './Animated.tsx';
 import { PlayIcon } from './Icons.tsx';
+import { amountText, clockText } from '../review-text.ts';
 import type { Timer } from '../local-state.ts';
 
 const START_SECONDS = 120;
@@ -25,7 +26,9 @@ interface NowProps {
   onTimer(timer: Timer | null): void;
   // Each returns whether the save succeeded.
   onComplete(task: Task): Promise<boolean>;
-  onLog(task: Task, amount: number): Promise<boolean>;
+  onLog(task: Task, amount: number, startedAt?: string): Promise<boolean>;
+  // What a session of this habit usually takes, to notice a timer that was forgotten.
+  usual(task: Task): { minutes: number; longest: number };
 }
 
 // A row of today's timed habits to swipe through. Two minutes is the way in: start, keep going
@@ -88,6 +91,7 @@ function TimerCarousel({ items, rules, progress, busy, onTimer }: NowProps) {
         return <article key={task.id} className="now-card glass" aria-roledescription="slide"
           aria-label={t('{0} of {1}: {2}', position + 1, items.length, task.title)} aria-hidden={position !== current || undefined}>
           <div className="now-main">
+            <p className="now-heading">{t("Two-minute habits")}</p>
             <p className="eyebrow">{later ? t('Next at ') + rule!.time : t('Next')}
               {rule ? ' · ' + t('{0} / {1} min', progress[task.id] ?? 0, rule.target) : ''}</p>
             <h2 className="now-title"><span className="sr-only">{t("Next:")} </span>{task.title}</h2>
@@ -113,7 +117,7 @@ function TimerCarousel({ items, rules, progress, busy, onTimer }: NowProps) {
   </section>;
 }
 
-function RunningCard({ task, timer, rules, progress, busy, onTimer, onComplete, onLog }: NowProps & { task: Task; timer: Timer }) {
+function RunningCard({ task, timer, rules, progress, busy, onTimer, onComplete, onLog, usual }: NowProps & { task: Task; timer: Timer }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => { setNow(Date.now()); }, [timer.startedAt]);
   useEffect(() => {
@@ -132,20 +136,37 @@ function RunningCard({ task, timer, rules, progress, busy, onTimer, onComplete, 
   const loggedMinutes = Math.min(1440, Math.max(1, Math.round(elapsed / 60)));
   const start = startText(rule), where = whenText(rule);
   const cancel = () => onTimer(null);
-  // Stop records the session: minutes for a timed habit, one count for a counted one, or done.
+  const began = new Date(timer.startedAt), startClock = clockText(began.getHours() * 60 + began.getMinutes());
+  const [confirm, setConfirm] = useState<{ minutes: string; ran: number; forgotten: boolean } | null>(null);
+  // Stop records the session: one count for a counted habit, or done. A timed habit first asks how
+  // long it was, because the timer is easily forgotten. Its start stays true either way.
   async function stop() {
-    const saved = counted ? await onLog(task, 1) : minutesHabit ? await onLog(task, loggedMinutes) : await onComplete(task);
+    if (minutesHabit) {
+      const normal = usual(task), forgotten = loggedMinutes > normal.longest;
+      setConfirm({ minutes: String(forgotten ? normal.minutes : loggedMinutes), ran: Math.round(elapsed / 60), forgotten });
+      return;
+    }
+    const saved = counted ? await onLog(task, 1) : await onComplete(task);
     if (saved) cancel();
+  }
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    const minutes = Number(confirm?.minutes);
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) return;
+    // Beyond two days the start no longer says when the session was.
+    const known = Date.now() - timer.startedAt < 47 * 3_600_000;
+    if (await onLog(task, minutes, known ? began.toISOString() : undefined)) { setConfirm(null); cancel(); }
   }
   return <section className="now-card glass running" aria-label={t("Next")}>
     <div className="now-main">
-      <p className="eyebrow">{t('In progress')}</p>
+      <p className="now-heading">{t("Two-minute habits")}</p>
+      <p className="eyebrow">{t('In progress')} · {t('started at {0}', startClock)}</p>
       <h2 className="now-title"><span className="sr-only">{t("Next:")} </span>{task.title}</h2>
       {start && <p className="cue">{start}</p>}
       {where && <p className="starter">{where}</p>}
       <div className="now-actions">
         <button className="primary" disabled={busy} aria-label={t("Stop and record {0}", task.title)} onClick={() => void stop()}>
-          {counted ? t('Stop · log 1 count') : minutesHabit ? t("Stop · log {0} min", loggedMinutes)
+          {counted ? t('Stop · log 1 count') : minutesHabit ? t("Stop")
             : t(isHabit(task) ? 'Stop · check in' : 'Stop · done')}</button>
         <button className="text-button" disabled={busy} onClick={cancel}>{t("Cancel timer")}</button>
       </div>
@@ -159,5 +180,31 @@ function RunningCard({ task, timer, rules, progress, busy, onTimer, onComplete, 
       <strong>{clock(elapsed)}</strong>
       <span>{elapsed < START_SECONDS ? t('Just two minutes') : t('You showed up. Keep going as long as you like.')}</span>
     </div>
+    {confirm && <StopDialog onClose={() => setConfirm(null)} title={task.title}>
+      <form onSubmit={event => void save(event)}>
+        <p className="group-note">{t('Started at {0}.', startClock)}{confirm.forgotten ? ' ' + t('The timer ran for {0}; you usually do about {1}. Change it if needed.', amountText('minutes', confirm.ran), amountText('minutes', usual(task).minutes)) : ''}</p>
+        <label className="stop-amount">{t('How many minutes did you do?')}
+          <input type="number" min="1" max="1440" step="1" required autoFocus value={confirm.minutes} disabled={busy} onFocus={event => event.target.select()}
+            onChange={event => setConfirm({ ...confirm, minutes: event.target.value })} /></label>
+        <div className="log-actions">
+          <button type="button" className="secondary-button" disabled={busy} onClick={() => setConfirm(null)}>{t('Keep timing')}</button>
+          <button className="primary" disabled={busy}>{t('Confirm')}</button>
+        </div>
+      </form>
+    </StopDialog>}
   </section>;
+}
+
+// A small window to confirm how long a timed session was. Esc goes back to timing.
+function StopDialog({ title, onClose, children }: { title: string; onClose(): void; children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
+  return <dialog ref={dialog} className="sheet stop-dialog" aria-labelledby="stop-title" onCancel={event => { event.preventDefault(); onClose(); }}>
+    <h2 id="stop-title">{title}</h2>
+    {children}
+  </dialog>;
 }

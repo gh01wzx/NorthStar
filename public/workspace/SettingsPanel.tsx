@@ -3,6 +3,7 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import type { InterfaceSettings } from '../../src/shared/interface.ts';
 import { ProjectDialog } from '../projects/components/ProjectDialog.tsx';
 import { InterfaceContext } from './interface-context.ts';
+import { AiFolderSettings } from './AiFolderSettings.tsx';
 import { DataSettings, ReminderSettings, useCare } from './DataSettings.tsx';
 
 type Section = 'general' | 'reminders' | 'data';
@@ -85,7 +86,7 @@ function SettingsBody() {
     </div>
     <div className="settings-pane" id="settings-pane" role="tabpanel" aria-labelledby={'settings-tab-' + section}>
       {section === 'general' ? <GeneralSettings settings={context.settings} save={context.save} />
-        : section === 'reminders' ? <ReminderSettings care={care} /> : <DataSettings care={care} />}
+        : section === 'reminders' ? <ReminderSettings care={care} /> : <><DataSettings care={care} /><AiFolderSettings /></>}
     </div>
   </div>;
 }

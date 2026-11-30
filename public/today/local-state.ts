@@ -36,6 +36,14 @@ export function readReviewed(): string {
 }
 export const writeReviewed = (week: string) => write(REVIEWED_KEY, week);
 
+// The last month whose review was opened or put off, so its prompt shows once.
+const MONTH_KEY = 'focusflow.reviewedMonth';
+export function readReviewedMonth(): string {
+  const value = read(MONTH_KEY);
+  return typeof value === 'string' ? value : '';
+}
+export const writeReviewedMonth = (month: string) => write(MONTH_KEY, month);
+
 // Cards folded or opened with a click, by view and card, so they stay that way after a restart.
 const FOLDED_KEY = 'focusflow.folded';
 export function readFolded(): Record<string, boolean> {

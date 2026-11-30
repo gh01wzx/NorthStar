@@ -10,7 +10,7 @@ export type TaskTransaction = <T>(operation: (now: Date) => T) => T;
 
 export function createTaskService(repository: TaskRepository, transaction: TaskTransaction, nextId: () => string,
   onComplete: (task: Task, now: Date) => void = () => {},
-  onCreate: (subject: string, repeating: boolean, input: unknown) => void = () => {},
+  onCreate: (subject: string, repeating: boolean, input: unknown, now: Date) => void = () => {},
   onReopen: (task: Task, now: Date) => void = () => {}) {
   const tomorrowOf = (today: string) => nextOccurrence(today, 'daily') ?? today;
   return {
@@ -58,7 +58,7 @@ export function createTaskService(repository: TaskRepository, transaction: TaskT
         createdAt: now.toISOString(), resolvedAt: null, recurrenceId: null, frequency: null,
       };
       repository.insertTask(task);
-      onCreate(task.id, false, input);
+      onCreate(task.id, false, input, now);
       afterAdd(task);
       return task;
     }),
@@ -89,7 +89,7 @@ export function createTaskService(repository: TaskRepository, transaction: TaskT
         id: nextId(), title, plannedDate: firstDate, status: 'pending', createdAt: now.toISOString(),
         resolvedAt: null, recurrenceId: rule.id, frequency,
       });
-      onCreate(rule.id, true, input);
+      onCreate(rule.id, true, input, now);
       return rule;
     }),
     // A graduated or stopped schedule starts again today, or on its next chosen weekday.

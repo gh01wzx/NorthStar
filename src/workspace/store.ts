@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { createSnapshot } from '../database/backup.ts';
 import { exportPointRows, exportTables, exportTaskRows } from '../database/export.ts';
+import { recoverPlanVersions } from '../database/plan-recovery.ts';
 import { openDatabase, inTransaction } from '../database/connection.ts';
 import { createTaskRepository } from '../tasks/repository.ts';
 import { reconcileRecurrences } from '../tasks/recurrence.ts';
@@ -22,11 +23,13 @@ import { createLinkedWorkRepository } from '../sync/repository.ts';
 import { createExecutionRepository } from '../execution/repository.ts';
 import { createSomeday, createSomedayRepository } from '../tasks/someday.ts';
 import { createGoalRepository, createGoals } from '../tasks/goals.ts';
+import { createInsightRepository, createInsights } from '../tasks/insights.ts';
 import { localDay } from '../shared/calendar.ts';
 
 export async function openWorkspaceStore(path: string, clock: () => Date = () => new Date()) {
   const db = await openDatabase(path);
   try {
+    recoverPlanVersions(db, join(dirname(path), 'backups'));
     const repository = createTaskRepository(db);
     const taskTransaction: TaskTransaction = operation => inTransaction(db, () => {
       const now = clock();
@@ -45,6 +48,7 @@ export async function openWorkspaceStore(path: string, clock: () => Date = () =>
       someday: createSomeday(createSomedayRepository(db), tasks.add, randomUUID, clock),
       goals: createGoals(createGoalRepository(db), randomUUID, clock, localDay),
       personal,
+      insights: createInsights(createInsightRepository(db), taskTransaction, randomUUID),
       interfaceSettings() {
         const row = db.prepare("SELECT value FROM personal_preferences WHERE key='interface'").get();
         const { sound, volume, reducedMotion } = personal.preferences();

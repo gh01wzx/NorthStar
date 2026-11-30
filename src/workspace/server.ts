@@ -38,6 +38,7 @@ import { openWorkspaceStore } from './store.ts';
 import { CareInputError, createDataCare } from './care.ts';
 import type { DesktopHooks } from './care.ts';
 import { dispatchCareRoute, matchCareRoute } from './care-routes.ts';
+import { createAiFolder } from './ai-folder.ts';
 import { matchTaskRoute, dispatchTaskRoute } from '../tasks/routes.ts';
 import { TaskInputError } from '../tasks/validation.ts';
 import { createWorkspaceService } from '../execution/workspaces.ts';
@@ -76,6 +77,10 @@ export async function startWorkspaceServer(options: {
   // Daily backups stay with the data; exports go to the profile folder.
   const care = createDataCare(store, { data: options.dataDirectory, exports: join(profileDirectory, 'exports') }, options.desktop, options.clock);
   care.schedule();
+  const aiFolder = createAiFolder(store.insights, { read: store.careSettings, save: change => {
+    const saved = store.careSettings();
+    store.saveCareSettings({ ...(saved && typeof saved === 'object' ? saved : {}), ...change });
+  } }, options.desktop?.chooseFolder, options.desktop?.reveal, options.clock);
   const trace = (stage: ShutdownStage) => { options.onShutdown?.(stage); };
   const taskApi = { ...store.tasks, snapshot: store.snapshot };
   const workspaces = createWorkspaceService(store.execution, store.projectRepository, join(profileDirectory, 'coding-workspaces'));
@@ -346,6 +351,30 @@ export async function startWorkspaceServer(options: {
         const input = request.method === 'GET' ? undefined : await readJson(request, origin, 4096);
         sendJson(response, 200, await dispatchCareRoute(careRoute, input, care)); return;
       }
+      // Reviews of a day, the week, a month or a year, a line about a week, and changes being tried.
+      const insight = /^\/api\/insights\/(day|week|month|year)(?:\/([0-9-]{4,10}))?$/.exec(resource);
+      if (request.method === 'GET' && insight) {
+        const value = insight[2];
+        sendJson(response, 200, insight[1] === 'day' ? store.insights.day(value) : insight[1] === 'week' ? store.insights.week()
+          : insight[1] === 'month' ? store.insights.month(value) : store.insights.year(value));
+        return;
+      }
+      const trying = /^\/api\/insights\/(?:(note)|(experiment)(?:\/([a-f0-9-]{36})\/stop)?)$/.exec(resource);
+      if (request.method === 'POST' && trying) {
+        const input = await readJson(request, origin, 4096);
+        sendJson(response, 200, trying[1] ? store.insights.note(input) : trying[3] ? store.insights.stopExperiment(trying[3]) : store.insights.experiment(input));
+        return;
+      }
+      // Files for an AI tool the owner runs. Nothing is sent from here.
+      const folder = /^\/api\/ai-folder(?:\/(choose|clear|open|titles|write|analysis|report)(?:\/(\d{4}-\d{2}))?)?$/.exec(resource);
+      if (folder && (request.method === 'GET' ? !folder[1] || /^(?:analysis|report)$/.test(folder[1]) : request.method === 'POST' && folder[1] && !/^(?:analysis|report)$/.test(folder[1]))) {
+        if (request.method === 'GET') { sendJson(response, 200, folder[1] === 'report' ? aiFolder.report(folder[2]) : folder[1] ? await aiFolder.analysis(folder[2]) : aiFolder.status()); return; }
+        const input = await readJson(request, origin, folder[1] === 'write' ? 2_000_000 : 1024);
+        const value = input && typeof input === 'object' ? input as Record<string, unknown> : {};
+        sendJson(response, 200, folder[1] === 'choose' ? await aiFolder.choose() : folder[1] === 'clear' ? aiFolder.clear() : folder[1] === 'open' ? aiFolder.open()
+          : folder[1] === 'titles' ? aiFolder.hideTitles(value.hide) : await aiFolder.write(input));
+        return;
+      }
       // Quarterly goals: list, add, and close or carry on at the quarterly review.
       const goal = /^\/api\/goals(?:\/([a-f0-9-]{36})\/(done|drop|carry))?$/.exec(resource);
       if (goal && (request.method === 'GET' ? !goal[1] : request.method === 'POST')) {
@@ -423,6 +452,7 @@ export async function startWorkspaceServer(options: {
     approvals.close();
     const results = await Promise.allSettled([
       care.close(),
+      aiFolder.close(),
       coding.close(),
       previews.close(),
       delivery.close(),

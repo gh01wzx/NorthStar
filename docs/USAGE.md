@@ -29,7 +29,9 @@ Only the title is required; a new habit also needs its two-minute version, which
 
 ### Timer cards
 
-The cards at the top hold today's timed habits that have not reached their goal yet, such as reading or meditation. Swipe, drag or use the arrows to move between them. Planned times that have arrived come first, then habits without a time, then later times; a habit you already started today moves to the end. **Start 2 minutes** is the way in: the timer keeps counting quietly for as long as you go, nothing interrupts you at two minutes, and it keeps running while you switch views. **Stop** adds the elapsed minutes to that habit, and **Cancel timer** discards it. To record without the timer, use **Log minutes** on the habit in the list.
+The cards at the top hold today's timed habits that have not reached their goal yet, such as reading or meditation. Swipe, drag or use the arrows to move between them. Planned times that have arrived come first, then habits without a time, then later times; a habit you already started today moves to the end. **Start 2 minutes** is the way in: the timer keeps counting quietly for as long as you go, nothing interrupts you at two minutes, and it keeps running while you switch views. **Stop** asks how many minutes you did: change the number if you forgot the timer, then **Confirm**, or choose **Keep timing**. When the timer ran far longer than usual, it suggests your usual time. **Cancel timer** discards it. To record without the timer, use **Record** on the habit in the list.
+
+FocusFlow keeps when each activity started. The timer knows it; for amounts you record yourself, it counts back from the time you saved them.
 
 ### Record and track
 
@@ -56,11 +58,24 @@ Choose the star on up to three one-off tasks to make them today's **Focus**. The
 
 ### Close the day
 
-From 6 PM, Today offers **Close the day**, about a minute of evening review, once any weekly review prompt is done; the panel beside Today opens it at any time. For habits with nothing logged today, **2 min now** starts the timer at the top of Today and **Rest today** records a planned rest day. One-off tasks still open can move to **Tomorrow** or another date, or be dropped; open repeating tasks can skip the current occurrence. Then pick up to three tasks as tomorrow's focus and read a tip for preparing tomorrow's first planned habit. **Done for today** or **Not tonight** hides the evening prompt until the next day.
+From 6 PM, Today offers **Close the day**, about a minute of evening review, once any weekly review prompt is done; the panel beside Today opens it at any time. For habits with nothing logged today, **2 min now** starts the timer at the top of Today and **Rest today** records a planned rest day. **What you did today** shows each amount with its running total, such as all your meditation minutes so far, and the best true thing about the day. One-off tasks still open can move to **Tomorrow** or another date, or be dropped; open repeating tasks can skip the current occurrence. Then pick up to three tasks as tomorrow's focus and read a tip for preparing tomorrow's first planned habit. **Done for today** or **Not tonight** hides the evening prompt until the next day.
 
 ### Weekly review
 
-Once a habit has about a week of records, Today offers a **Weekly review** each week; the panel opens it at any time. It shows how often you showed up in the last seven days compared with the week before, the votes for each identity, and one suggestion per habit. After two steady weeks (85% or more) it suggests a slightly higher daily target for a timed habit, or stacking a new habit right after a steady one. After a week under half it suggests an easier target, a smaller start or a different cue. A habit steady for 66 days or more can **Graduate**: it leaves Today and keeps its history. More than three habits at once gets a gentle note. **Done for this week** or **Not this week** hides the prompt until next Monday.
+Once a habit has about a week of records, Today offers a **Weekly review** each week; the panel opens it at any time. It starts with what you achieved: your time and active days, the steadiest and most improved habit, comebacks after a miss and milestones. One optional line keeps what shaped the week. Then it shows how often you showed up in the last seven days compared with the week before, the votes for each identity, and one suggestion per habit. After two steady weeks (85% or more) it suggests a slightly higher daily target for a timed habit, or stacking a new habit right after a steady one. After a week under half it suggests an easier target, a smaller start or a different cue. A habit steady for 66 days or more can **Graduate**: it leaves Today and keeps its history. More than three habits at once gets a gentle note. **Done for this week** or **Not this week** hides the prompt until next Monday.
+
+### Reviews
+
+Every day, the panel beside Today shows the best true thing about the day and what each habit adds up to so far. **Reviews** in the sidebar holds the longer view. In the first week of a month, Today offers a review of the month before, if anything was recorded in it.
+
+- **What you achieved** comes first: your time, active days, comebacks, longest run, milestones and the total of each habit since the start.
+- **The numbers** compare the month with the month before, the average of the last three and twelve months, the same month a year before, and its place among all your months. **Showed up** counts any amount that reached the check-in step; a day below the goal is not a missed day. Rest and paused days are left out. A running month counts through yesterday and is compared with the same number of days.
+- **Change** says up or down only when the difference is more than usual ups and downs. Otherwise it says so, or that there are too few records.
+- **Patterns** describes your usual times and the gap between showing up and the goal. Weekdays, trends and habits that go together wait until there are about two months of records. A **Candidate** beat chance after correcting for everything tested; a **Confirmed** one showed up again in the newest eight weeks. Habits that go together do not show which causes which.
+- **One thing to try** suggests one change, or takes one of your own, and compares four weeks of it with the eight weeks before. You change the plan yourself.
+- **Year** lists the months of a year with its totals, and compares it with the year before once there is one.
+
+Changing a plan never changes how past days are counted: each day keeps the plan it had. Plans replaced before FocusFlow kept them are read back once from your backups, where they can be found.
 
 ### Edit, delete and schedules
 
@@ -87,6 +102,18 @@ Your tasks, habits and settings are one file, `tracker.db`. **Settings > Data** 
 - **Export:** a **data file** is one complete `.focusflow` copy you can import again; **JSON** saves everything as text; **CSV** saves tasks and points as tables for a spreadsheet.
 
 To restore a backup by hand, follow the recovery steps in the development guide.
+
+### Files for AI analysis
+
+**Settings > Data > Files for AI analysis** is off until you choose a folder. FocusFlow then keeps a `FocusFlow-AI` folder inside it with your records as tables (`data`), the last twelve monthly reports (`reports`), and fixed instructions (`ASK.md`, `SCHEMA.md`). It is updated once a day while FocusFlow is open, or with **Update now**.
+
+- **Claude Code or Codex:** open the folder. Both read their own pointer file there; ask for this month's analysis.
+- **Another local app that opens folders:** open the folder and ask it to follow `ASK.md`.
+- **An app that takes a file only:** give it `ONE-FILE.md`, which holds everything in one file.
+
+The instructions ask for an analysis in `ai/YYYY-MM.md`. FocusFlow shows it below that month's review as plain text and never acts on it. It never changes or deletes anything in `ai`.
+
+FocusFlow itself sends nothing and starts no AI. The AI you open there sends what it reads to its own provider, and a folder in a cloud drive is synced. **Hide titles, notes and goals** replaces them with codes such as A01. **Stop writing** leaves the files where they are; delete the folder yourself when you no longer want it.
 
 ## Projects
 

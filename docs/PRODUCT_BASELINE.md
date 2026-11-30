@@ -29,6 +29,8 @@ These choices follow findings about what people tend to prefer across cultures. 
 - Daily and weekly recurrence; repeating tasks can also repeat monthly, quarterly or yearly.
 - Missed recurring periods remain recorded without accumulating overdue instances.
 - Recurrence editing, timezone and week-boundary defaults need explicit design/tests.
+- Day, week, month and year reviews lead with what was achieved and never shame a bad day. Showing up, maintaining and reaching the goal are separate; below the goal is not "not done". A change is named only when it is more than chance, ranges come with rates, and no review claims a cause (owner decision, 2026-11-30).
+- Analysis by AI happens outside FocusFlow: it only writes files to a folder the owner picks, off by default (owner decision, 2026-11-30).
 
 ## Projects
 
@@ -64,4 +66,4 @@ The owner requested implementation first and unified manual acceptance later. Lo
 - A manual project can be planned, advanced and completed through the action center.
 - Tracker improves itself through approved planning, Issue creation, user-started coding, PR review/revision and observed merge synchronization. Reopening the same personal profile retains tasks; no formal update or distribution step is required.
 
-Mobile/cloud sync, Tracker accounts, multiple users, unattended execution/merge/deploy, advanced statistics, complex calendars and unlimited nesting are out of scope. Simple habit reminders from the tray are in scope (owner decision, 2026-11-22): at a habit's planned time until it is checked in, and one evening note for habits still open.
+Mobile/cloud sync, Tracker accounts, multiple users, unattended execution/merge/deploy, complex calendars and unlimited nesting are out of scope. Simple habit reminders from the tray are in scope (owner decision, 2026-11-22): at a habit's planned time until it is checked in, and one evening note for habits still open.

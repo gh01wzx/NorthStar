@@ -33,7 +33,7 @@ Closing the window keeps FocusFlow running in the Windows notification area or t
 
 Everyday data stays outside the checkout, in `~/Library/Application Support/FocusFlow/desktop` on Mac and `%LOCALAPPDATA%\FocusFlow\desktop` on Windows. New profiles start empty. **Settings > Data** opens, moves, exports or imports your data file.
 
-Personal opens on **Today**. Add a one-off task, a repeating task or a habit, track points and redeem your own rewards. Keep undated ideas in **Someday** and set up to three **Goals** each quarter. FocusFlow backs up your data once a day and can export it as JSON or CSV. In **Projects**, the Action center lists tickets to review, work in progress and the next eligible ticket. Open a project for its milestones and status board.
+Personal opens on **Today**. Add a one-off task, a repeating task or a habit, track points and redeem your own rewards. Keep undated ideas in **Someday** and set up to three **Goals** each quarter. **Reviews** shows what you achieved by day, week, month and year, and what really changed. FocusFlow backs up your data once a day and can export it as JSON or CSV. In **Projects**, the Action center lists tickets to review, work in progress and the next eligible ticket. Open a project for its milestones and status board.
 
 To try a change with separate data, run `./Start-FocusFlow.command --review my-review` on Mac or `.\Start-FocusFlow.cmd --review my-review` on Windows. A new review workspace starts empty. Opening the same name with the same database format retains its changes.
 
@@ -41,7 +41,7 @@ To try a change with separate data, run `./Start-FocusFlow.command --review my-r
 
 Open **AI connection** above **Settings** to connect an OpenAI, Claude, DeepSeek or compatible API. Codex also supports ChatGPT sign-in after `npm run ai:install`. In **Settings**, choose English or Simplified Chinese, the startup workspace and the interface size. Link a repository through **GitHub connection** in the relevant project.
 
-FocusFlow keeps its task database on this computer. A model call or a GitHub publication sends the material shown in its approval flow. Store connections in the app and keep credentials and personal data outside the checkout.
+FocusFlow keeps its task database on this computer. A model call or a GitHub publication sends the material shown in its approval flow. Store connections in the app and keep credentials and personal data outside the checkout. **Settings > Data** can also write your records to a folder you choose, for an AI tool you run yourself; this is off by default.
 
 ## More information
 

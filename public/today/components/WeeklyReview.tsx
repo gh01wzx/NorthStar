@@ -7,6 +7,7 @@ import { HABIT_LIMIT, identityKey } from '../../../src/shared/habits.ts';
 import type { HabitReview, Progress } from '../../../src/shared/habits.ts';
 import { readReviewChanges, writeReviewChanges } from '../local-state.ts';
 import { ListItem } from './Animated.tsx';
+import { WeekAchievements } from './Achievements.tsx';
 import { CloseIcon, PencilIcon, SparkIcon } from './Icons.tsx';
 
 const outcomeText: Record<Outcome, string> = { done: 'done', started: 'showed up', missed: 'missed', rest: 'rest day' };
@@ -118,6 +119,7 @@ function ReviewBody({ today, reviews, votes, busy, onTarget, onGraduate, onEditP
       <button type="button" className="icon-button" aria-label={t("Close")} disabled={busy} onClick={onClose}><CloseIcon /></button>
     </header>
     <div className="sheet-body">
+      <WeekAchievements />
       <section className="sheet-preview review-summary" aria-label={t("Last seven days")}>
         <p className="preview-title">{total ? t("You showed up {0} of {1} times.", shown, total) : t('No habit was scheduled in the last seven days.')}</p>
         {total > 0 && earlier > 0 && change !== 0 && <p>{t(change > 0 ? "{0} more than the week before." : "{0} fewer than the week before.", Math.abs(change))}</p>}

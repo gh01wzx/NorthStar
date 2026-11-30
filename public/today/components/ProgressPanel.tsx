@@ -5,6 +5,8 @@ import type { Progress } from '../../../src/shared/habits.ts';
 import type { PersonalController } from '../usePersonal.ts';
 import { AnimatedNumber, spring } from './Animated.tsx';
 import { MoonIcon, SparkIcon, StarIcon } from './Icons.tsx';
+import { DayLine } from './Achievements.tsx';
+import type { DayReview } from '../../../src/shared/insights.ts';
 import { PauseControl } from './PauseControl.tsx';
 
 const ratio = (progress: Progress) => progress.total ? Math.min(1, progress.done / progress.total) : 0;
@@ -34,8 +36,8 @@ function ProgressRing({ category, progress }: { category: 'habits' | 'tasks'; pr
   </div>;
 }
 
-export function ProgressPanel({ state, habits, tasks, onOpenRewards, onCloseDay, onReview }: {
-  state: PersonalController; habits: Progress; tasks: Progress; onOpenRewards(): void; onCloseDay(): void; onReview(): void;
+export function ProgressPanel({ state, habits, tasks, day, onOpenRewards, onCloseDay, onReview }: {
+  state: PersonalController; habits: Progress; tasks: Progress; day: DayReview | null; onOpenRewards(): void; onCloseDay(): void; onReview(): void;
 }) {
   const data = state.data;
   if (!data) return <aside className="progress-panel glass" aria-label={t("Today's progress")}><p className="feedback">{t("Loading points.")}</p></aside>;
@@ -58,6 +60,7 @@ export function ProgressPanel({ state, habits, tasks, onOpenRewards, onCloseDay,
           transition={{ duration: 1.6, times: [0, 0.18, 0.7, 1] }}>+{points(award.points)}</motion.span>}
       </AnimatePresence>
     </div>
+    <DayLine review={day} onOpen={onCloseDay} />
     <ol className="week-bars" aria-label={t("Points over the last seven days")}>
       {data.week.days.map(day => {
         const value = data.week.points[day] ?? 0;
