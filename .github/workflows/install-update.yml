@@ -21,13 +21,15 @@ jobs:
         run: node -e "const fs=require('node:fs');const exe=require('electron');if(!fs.existsSync(exe))throw new Error('Missing runtime')"
       - run: npm run package:windows
       - name: Build candidate with the same code and a test-only version
-        run: npm exec -- electron-builder --win --x64 --publish never --config electron-builder.json --config.extraMetadata.version=1.0.2 --config.directories.output=.phase0/update-candidate
+        run: |
+          $version = [version](Get-Content package.json -Raw | ConvertFrom-Json).version
+          npm exec -- electron-builder --win --x64 --publish never --config electron-builder.json "--config.extraMetadata.version=$($version.Major).$($version.Minor).$($version.Build + 1)" --config.directories.output=.phase0/update-candidate
       - name: Install, replace, recover separately and return to baseline
         timeout-minutes: 8
         shell: pwsh
         run: |
-          $baseline = Get-Item -LiteralPath release/FocusFlow-1.0.1-x64.exe
-          $candidate = Get-Item -LiteralPath .phase0/update-candidate/FocusFlow-1.0.2-x64.exe
+          $baseline = Get-Item -Path release/FocusFlow-*-x64.exe
+          $candidate = Get-Item -Path .phase0/update-candidate/FocusFlow-*-x64.exe
           node dist/scripts/smoke-install-update.js $baseline.FullName $candidate.FullName
           exit $LASTEXITCODE
       - name: Print replacement results in the run log
