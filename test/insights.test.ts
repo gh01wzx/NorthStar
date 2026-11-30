@@ -10,7 +10,7 @@ import { startWorkspaceServer } from '../src/workspace/server.ts';
 import { createAiFolder } from '../src/workspace/ai-folder.ts';
 import { recoverPlanVersions } from '../src/database/plan-recovery.ts';
 import { addDays } from '../src/shared/calendar.ts';
-import { dayReview, experimentOutcome, monthReview, openBook, planOn, sessions, weekReview } from '../src/shared/insights.ts';
+import { dayReview, monthReview, openBook, planOn, sessions, weekReview } from '../src/shared/insights.ts';
 import type { Activity, InsightData, Log, Occurrence, PlanVersion } from '../src/shared/insights.ts';
 
 async function folder(t: test.TestContext) {
@@ -27,7 +27,7 @@ const habit = (id: string, change: Partial<Activity> = {}): Activity => ({ id, t
   mode: 'minutes', unit: 'minutes', target: 10, start: 2, maintain: 5, timesPerWeek: null, time: '', ...change });
 const version = (subject: string, day: string, target: number): PlanVersion => ({ subject, day, mode: 'minutes', unit: 'minutes', target, start: 2, maintain: null, timesPerWeek: null, time: '' });
 function data(change: Partial<InsightData>): InsightData {
-  return { today: '2026-03-01', activities: [habit('a')], occurrences: [], logs: [], versions: [], notes: {}, experiments: [], tasksDone: {}, ...change };
+  return { today: '2026-03-01', activities: [habit('a')], occurrences: [], logs: [], versions: [], notes: {}, tasksDone: {}, ...change };
 }
 const log = (activity: string, day: string, amount: number, change: Partial<Log> = {}): Log => ({ activity, occurrence: activity + day, day, amount, loggedAt: day + 'T10:00:00.000Z', offset: 0, startedAt: null, endedAt: null, moved: false, ...change });
 const due = (activity: string, day: string, status: Occurrence['status']): Occurrence => ({ id: activity + day, activity, day, status });
@@ -68,20 +68,22 @@ test('start times are worked out, taps together are one session, and impossible 
 test('every day has something true to say, and a quiet day is never blamed', () => {
   const days = Array.from({ length: 7 }, (_, index) => addDays('2026-02-01', index));
   const base = { occurrences: days.map(day => due('a', day, 'completed')), logs: days.map(day => log('a', day, 10)) };
-  const seventh = dayReview(openBook(data(base)), '2026-02-07');
-  assert.deepEqual(seventh.items.map(item => [item.amount, item.totalAmount, item.totalDays, item.level]), [[10, 70, 7, 3]]);
-  assert.equal(seventh.highlights[0]?.kind, 'days');
-  const hour = dayReview(openBook(data(base)), '2026-02-06');
-  assert.deepEqual(hour.highlights[0], { kind: 'milestone', activity: 'a', title: 'Habit a', unit: 'minutes', value: 60 });
-  const quiet = dayReview(openBook(data(base)), '2026-02-20');
-  assert.deepEqual(quiet.highlights, [{ kind: 'kept', value: 7 }]);
-  assert.deepEqual([quiet.totalMinutes, quiet.totalDays], [70, 7]);
-  assert.deepEqual(dayReview(openBook(data({})), '2026-02-20').highlights, [{ kind: 'kept', value: 0 }]);
+  assert.equal(dayReview(openBook(data(base)), '2026-02-07').highlight.kind, 'days');
+  const total = (value: number) => ({ kind: 'total', activity: 'a', title: 'Habit a', unit: 'minutes', value });
+  assert.deepEqual(dayReview(openBook(data(base)), '2026-02-07').soFar, total(70));
+  // A milestone already says the total, so it is not said twice.
+  assert.deepEqual(dayReview(openBook(data(base)), '2026-02-06'), { day: '2026-02-06', highlight: { kind: 'milestone', activity: 'a', title: 'Habit a', unit: 'minutes', value: 60 }, soFar: null });
+  // A quiet day still stands on everything before it.
+  assert.deepEqual(dayReview(openBook(data(base)), '2026-02-20'), { day: '2026-02-20', highlight: { kind: 'kept', value: 7 }, soFar: total(70) });
+  assert.deepEqual(dayReview(openBook(data({})), '2026-02-20'), { day: '2026-02-20', highlight: { kind: 'kept', value: 0 }, soFar: null });
   // Coming back after two misses outranks a personal best.
   const back = dayReview(openBook(data({ occurrences: [...base.occurrences, due('a', '2026-02-08', 'missed'), due('a', '2026-02-09', 'missed'), due('a', '2026-02-10', 'pending')],
     logs: [...base.logs, log('a', '2026-02-10', 12)] })), '2026-02-10');
-  assert.deepEqual(back.highlights.map(item => item.kind), ['comeback', 'best', 'total']);
-  assert.equal(back.highlights[0]?.value, 2);
+  assert.deepEqual([back.highlight.kind, back.highlight.value], ['comeback', 2]);
+  // The total named changes from day to day, over every current habit.
+  const three = openBook(data({ activities: ['a', 'b', 'c'].map(id => habit(id)), logs: ['a', 'b', 'c'].map(id => log(id, '2026-02-01', 5)) }));
+  const named = [3, 4, 5].map(day => dayReview(three, '2026-02-0' + day).soFar?.value && dayReview(three, '2026-02-0' + day).soFar);
+  assert.equal(new Set(named.map(item => (item as { activity: string }).activity)).size, 3);
 });
 
 test('a running month is compared with the same number of days, and chance is not called a change', () => {
@@ -107,19 +109,14 @@ test('a running month is compared with the same number of days, and chance is no
   assert.equal(monthReview(openBook(data({ occurrences, logs })), '2026-03').rows.find(item => item.activity === null)?.now.due ?? 0, 0);
 });
 
-test('a change is judged against the eight weeks before it, and stays open until it is clear', () => {
-  const experiment = { id: 'e', activity: 'a', kind: 'own' as const, note: 'Earlier', startDay: '2026-02-01', endDay: '2026-02-28', baselineDone: 28, baselineTotal: 56, stopped: false };
-  const run = (count: number, done: (index: number) => boolean) => {
-    const days = Array.from({ length: count }, (_, index) => addDays('2026-02-01', index));
-    const today = addDays('2026-02-01', count);
-    const book = openBook(data({ today, experiments: [experiment], occurrences: days.map((day, index) => due('a', day, done(index) ? 'completed' : 'missed')) }));
-    return experimentOutcome(book, experiment, today);
-  };
-  assert.equal(run(5, () => true).verdict, 'early');
-  assert.equal(run(28, () => true).verdict, 'helped');
-  assert.equal(run(28, () => false).verdict, 'worse');
-  assert.equal(run(28, index => index % 2 === 0).verdict, 'unclear');
-  assert.deepEqual([run(10, index => index % 2 === 0).verdict, run(10, () => true).daysLeft], ['early', 18]);
+test('stopping a habit that never worked is not called doing better', () => {
+  const days = (from: string, count: number) => Array.from({ length: count }, (_, index) => addDays(from, index));
+  const steady = [...days('2026-01-01', 31), ...days('2026-02-01', 28)];
+  const occurrences = [...steady.map((day, index) => due('a', day, index % 5 ? 'completed' : 'missed')), ...days('2026-01-01', 31).map(day => due('b', day, 'missed'))];
+  const rows = monthReview(openBook(data({ activities: [habit('a'), habit('b', { stopped: true })], occurrences })), '2026-02').rows;
+  const all = rows.find(row => row.activity === null)!;
+  assert.deepEqual([all.now.due, all.change], [28, 'steady']);
+  assert.ok(all.previous!.rate! > 0.7, 'The month before counts the habit that both months had.');
 });
 
 test('the week leads with what went well', () => {
@@ -152,8 +149,10 @@ test('a new target never rewrites how past days went, and a timed session keeps 
   store.personal.mutate('rule', { subject: rule.id, ...plan, target: 30, place: 'Desk' });
   assert.equal(store.personal.history().habits[0]!.days['2026-11-04'], 'goal');
   assert.deepEqual(store.insights.book().plans.map(row => [row.day, row.target, row.source]), [['2026-11-04', 10, 'saved'], ['2026-11-05', 30, 'saved']]);
-  assert.equal(store.insights.day('2026-11-04').items[0]?.level, 3);
-  assert.throws(() => store.insights.day('2026-11-06'), /earlier/);
+  // Half a year of marks can end on an earlier day, and never after today.
+  assert.deepEqual(store.personal.history('2026-11-03').habits[0]!.days, {});
+  assert.deepEqual([store.personal.history('2026-11-04').to, store.personal.history('2027-01-01').to], ['2026-11-04', '2026-11-05']);
+  assert.equal(store.insights.day().highlight.kind, 'kept');
   assert.throws(() => store.insights.month('2026-12'), /begun/);
   assert.throws(() => store.insights.year(2027), /begun/);
   assert.throws(() => store.insights.note({ week: '2026-11-03', note: 'x' }), /week/);
@@ -161,12 +160,6 @@ test('a new target never rewrites how past days went, and a timed session keeps 
   assert.deepEqual(store.insights.month('2026-11').notes, [{ week: '2026-11-02', note: 'Travelled' }]);
   store.insights.note({ week: '2026-11-02', note: '' });
   assert.deepEqual(store.insights.month('2026-11').notes, []);
-  const { id } = store.insights.experiment({ activity: rule.id, kind: 'own', note: 'Read in bed' });
-  assert.throws(() => store.insights.experiment({ activity: rule.id, kind: 'own', note: 'Again' }), /already/);
-  assert.throws(() => store.insights.experiment({ activity: randomUUID(), kind: 'own', note: 'x' }), /current habit/);
-  assert.equal(store.insights.month('2026-11').outcomes[0]?.verdict, 'early');
-  store.insights.stopExperiment(id);
-  assert.deepEqual(store.insights.month('2026-11').outcomes, [], 'Dropped on its first day, it leaves no trace.');
 });
 
 test('old plans are found again in backups, without touching the backups', async t => {
@@ -234,6 +227,7 @@ test('the AI folder is off until chosen, writes only its own files and hides wor
   await assert.rejects(ai.analysis('../../x'), /month/);
   for (const bad of [{}, { ...texts, reports: [{ month: '../evil', text: 'x' }] }, { ...texts, ask: '' }]) await assert.rejects(Promise.resolve().then(() => ai.write(bad)), /prepared/);
   now = new Date(2026, 10, 5, 9);
+  await writeFile(join(home, 'data', 'experiments.csv'), 'Secret plan');
   // A report from before titles were hidden, older than the ones written again, goes; other files stay.
   await writeFile(join(home, 'reports', '2024-01.md'), 'Secret habit'); await writeFile(join(home, 'reports', 'notes.txt'), 'mine');
   ai.hideTitles(true);
@@ -243,6 +237,7 @@ test('the AI folder is off until chosen, writes only its own files and hides wor
     assert.doesNotMatch(await readFile(join(home, part, name), 'utf8'), /Secret/, part + '/' + name);
   }
   assert.ok(!(await readdir(join(home, 'reports'))).includes('2024-01.md'));
+  assert.ok(!(await readdir(join(home, 'data'))).includes('experiments.csv'), 'A table from an earlier build goes.');
   assert.ok((await readdir(join(home, 'reports'))).includes('notes.txt'));
   ai.clear();
   assert.equal(ai.status().folder, '');
@@ -264,13 +259,11 @@ test('the review routes answer, check their input and refuse other origins', asy
   const send = async (reply: Promise<Response>) => { const response = await reply; await response.text(); return response; };
   const get = (path: string) => send(fetch(server.origin + '/api/' + path));
   const post = (path: string, body: unknown, origin = server.origin) => send(fetch(server.origin + '/api/' + path, { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }));
-  for (const path of ['insights/day', 'insights/day/2026-11-03', 'insights/week', 'insights/month/2026-11', 'insights/year/2026', 'ai-folder', 'ai-folder/report/2026-11', 'ai-folder/analysis/2026-11']) assert.equal((await get(path)).status, 200, path);
-  for (const path of ['insights/month/2026-12', 'insights/month/2026-13', 'insights/year/2030', 'insights/day/2026-11-05']) assert.equal((await get(path)).status, 400, path);
+  for (const path of ['insights/day', 'insights/week', 'habits/history', 'habits/history/2026-11-03', 'insights/month/2026-11', 'insights/year/2026', 'ai-folder', 'ai-folder/report/2026-11', 'ai-folder/analysis/2026-11']) assert.equal((await get(path)).status, 200, path);
+  for (const path of ['insights/month/2026-12', 'insights/month/2026-13', 'insights/year/2030']) assert.equal((await get(path)).status, 400, path);
   assert.equal((await post('insights/note', { week: '2026-11-02', note: 'Fine' })).status, 200);
   assert.equal((await post('insights/note', { week: '2026-11-02', note: 'x'.repeat(501) })).status, 400);
   assert.equal((await post('insights/note', { week: '2026-11-02', note: 'Other' }, 'https://other.example')).status, 403);
-  assert.equal((await post('insights/experiment', { activity: randomUUID(), kind: 'own', note: 'x' })).status, 400);
-  assert.equal((await post('insights/experiment/' + randomUUID() + '/stop', {})).status, 200);
   assert.equal((await post('ai-folder/write', texts)).status, 400);
   assert.equal((await post('ai-folder/write', texts, 'https://other.example')).status, 403);
   assert.equal((await post('insights/day', {})).status, 404);

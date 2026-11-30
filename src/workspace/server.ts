@@ -351,19 +351,15 @@ export async function startWorkspaceServer(options: {
         const input = request.method === 'GET' ? undefined : await readJson(request, origin, 4096);
         sendJson(response, 200, await dispatchCareRoute(careRoute, input, care)); return;
       }
-      // Reviews of a day, the week, a month or a year, a line about a week, and changes being tried.
-      const insight = /^\/api\/insights\/(day|week|month|year)(?:\/([0-9-]{4,10}))?$/.exec(resource);
+      // Reviews of today, the week, a month or a year, and a line about a week.
+      const insight = /^\/api\/insights\/(?:(day|week)|(month|year)\/([0-9-]{4,7}))$/.exec(resource);
       if (request.method === 'GET' && insight) {
-        const value = insight[2];
-        sendJson(response, 200, insight[1] === 'day' ? store.insights.day(value) : insight[1] === 'week' ? store.insights.week()
-          : insight[1] === 'month' ? store.insights.month(value) : store.insights.year(value));
+        sendJson(response, 200, insight[1] === 'day' ? store.insights.day() : insight[1] === 'week' ? store.insights.week()
+          : insight[2] === 'month' ? store.insights.month(insight[3]) : store.insights.year(insight[3]));
         return;
       }
-      const trying = /^\/api\/insights\/(?:(note)|(experiment)(?:\/([a-f0-9-]{36})\/stop)?)$/.exec(resource);
-      if (request.method === 'POST' && trying) {
-        const input = await readJson(request, origin, 4096);
-        sendJson(response, 200, trying[1] ? store.insights.note(input) : trying[3] ? store.insights.stopExperiment(trying[3]) : store.insights.experiment(input));
-        return;
+      if (request.method === 'POST' && resource === '/api/insights/note') {
+        sendJson(response, 200, store.insights.note(await readJson(request, origin, 4096))); return;
       }
       // Files for an AI tool the owner runs. Nothing is sent from here.
       const folder = /^\/api\/ai-folder(?:\/(choose|clear|open|titles|write|analysis|report)(?:\/(\d{4}-\d{2}))?)?$/.exec(resource);
@@ -402,8 +398,9 @@ export async function startWorkspaceServer(options: {
         options.desktop?.notify?.(title, body);
         sendJson(response, 200, { shown: !!options.desktop?.notify }); return;
       }
-      if (request.method === 'GET' && resource === '/api/habits/history') {
-        sendJson(response, 200, store.personal.history()); return;
+      const marks = /^\/api\/habits\/history(?:\/(\d{4}-\d{2}-\d{2}))?$/.exec(resource);
+      if (request.method === 'GET' && marks) {
+        sendJson(response, 200, store.personal.history(marks[1])); return;
       }
       if (request.method === 'GET' && resource === '/api/personal') {
         sendJson(response, 200, store.personal.view()); return;

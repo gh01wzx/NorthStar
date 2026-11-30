@@ -65,14 +65,14 @@ export function createAiFolder(insights: Insights, settings: { read(): unknown; 
         minutes: item.minutes, source: item.timed ? 'timer' : 'worked out', trusted: item.trusted ? 'yes' : 'no' })), ['day', 'id', 'start', 'minutes', 'source', 'trusted']],
       'plans.csv': [plans.map(item => ({ ...item, id: code.get(String(item.activity)) })), ['id', 'day', 'mode', 'unit', 'target', 'checkIn', 'maintain', 'timesPerWeek', 'planTime', 'source']],
       'pauses.csv': [pauses, ['fromDay', 'toDay']],
-      'experiments.csv': [book.data.experiments.map(item => ({ ...item, id: code.get(item.activity) ?? '', note: hide ? '' : item.note, stopped: item.stopped ? 'yes' : 'no' })),
-        ['id', 'kind', 'note', 'startDay', 'endDay', 'baselineDone', 'baselineTotal', 'stopped']],
       'notes.csv': [hide ? [] : Object.entries(book.data.notes).sort().map(([week, note]) => ({ week, note })), ['week', 'note']],
       'goals.csv': [hide ? [] : goals, ['title', 'quarter', 'status']],
     };
     await put(join(folder, MARK), 'FocusFlow writes this folder. Only the ai folder is yours and your AI tool\'s.\n');
     const csv = Object.entries(tables).map(([file, [rows, columns]]) => [file, toCsv(rows, columns)] as const);
     for (const [file, text] of csv) await put(join(folder, 'data', file), text);
+    // An earlier build wrote this table; its notes should not stay behind.
+    await rm(join(folder, 'data', 'experiments.csv'), { force: true });
     for (const [file, text] of [['ASK.md', texts.ask], ['SCHEMA.md', texts.schema], ['CLAUDE.md', texts.pointer], ['AGENTS.md', texts.pointer]] as const) await put(join(folder, file), text);
     for (const report of texts.reports) await put(join(folder, 'reports', report.month + '.md'), report.text);
     // A report written before titles were hidden, and too old to be written again, still names them.

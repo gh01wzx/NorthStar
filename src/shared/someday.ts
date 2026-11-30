@@ -8,7 +8,7 @@ export interface SomedayItem {
 export function parseSomedayItems(value: unknown): SomedayItem[] {
   if (!Array.isArray(value) || !value.every(item => item && typeof item === 'object'
     && typeof item.id === 'string' && typeof item.title === 'string' && typeof item.createdAt === 'string')) {
-    throw new Error('Could not read the Someday list.');
+    throw new Error('Could not read your ideas for later.');
   }
   return value as SomedayItem[];
 }

@@ -296,30 +296,31 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
   }
   // About half a year of marks per habit. A day takes its occurrence's outcome and then the tier its
   // logged amount reached; a day with a log below the check-in still shows that you started.
-  function history(): HabitHistoryView {
+  // Half a year of marks up to a day, by default today.
+  function history(until?: string): HabitHistoryView {
     return transaction(now => {
-      const today = localDay(now);
-      const from = addDays(today, -(HISTORY_WEEKS * 7 - 1));
+      const today = localDay(now), to = validDate(until) && until < today ? until : today;
+      const from = addDays(to, -(HISTORY_WEEKS * 7 - 1));
       const habits = repository.habitSchedules().map(schedule => ({ id: schedule.id, title: schedule.title, stoppedAt: schedule.stoppedAt,
         days: {} as Record<string, DayMark>, schedule }));
       const byId = new Map(habits.map(habit => [habit.id, habit]));
       const versions = versionsBySubject(repository.planVersions());
       for (const { habit, day, status } of repository.occurrenceStatuses(from)) {
         const entry = byId.get(habit);
-        if (!entry || day > today) continue;
+        if (!entry || day > to) continue;
         if (status === 'cancelled') entry.days[day] = 'rest';
         else if (status === 'missed') entry.days[day] = 'missed';
         else if (status === 'completed' && entry.schedule.mode === 'complete') entry.days[day] = 'goal';
       }
       for (const { habit, day, amount } of repository.dailyAmounts(from)) {
         const entry = byId.get(habit);
-        if (!entry || amount <= 0) continue;
+        if (!entry || amount <= 0 || day > to) continue;
         // The plan of that day decides, so a later target does not change how the day went.
         const plan = planOn(versions.get(habit), day) ?? entry.schedule;
         const level = plan.mode === 'minutes' ? tierLevel(amount, tiersOf(plan)) : 3;
         entry.days[day] = (['low', 'check', 'maintain', 'goal'] as const)[level];
       }
-      return { from, today, habits: habits.map(habit => ({ id: habit.id, title: habit.title, stoppedAt: habit.stoppedAt, days: habit.days })) };
+      return { from, to, habits: habits.map(habit => ({ id: habit.id, title: habit.title, stoppedAt: habit.stoppedAt, days: habit.days })) };
     });
   }
   // Today's habits for reminders. A habit stays open until today's check-in, or for a flexible

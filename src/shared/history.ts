@@ -7,11 +7,11 @@ export interface HabitHistory {
   stoppedAt: string | null;
   days: Record<string, DayMark>;
 }
-export interface HabitHistoryView { from: string; today: string; habits: HabitHistory[] }
+export interface HabitHistoryView { from: string; to: string; habits: HabitHistory[] }
 export const HISTORY_WEEKS = 26;
 
 export function parseHabitHistory(value: unknown): HabitHistoryView {
   const record = value && typeof value === 'object' ? value as Record<string, unknown> : {};
-  if (typeof record.from !== 'string' || typeof record.today !== 'string' || !Array.isArray(record.habits)) throw new Error('Could not read habit history.');
+  if (typeof record.from !== 'string' || typeof record.to !== 'string' || !Array.isArray(record.habits)) throw new Error('Could not read habit history.');
   return record as unknown as HabitHistoryView;
 }

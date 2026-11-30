@@ -61,7 +61,7 @@ function simulated(days: number, rate: (habit: number, day: string, done: boolea
       if (did) logs.push({ activity: activity.id, occurrence: id, day, amount: 10, loggedAt: day + 'T09:00:00.000Z', offset: 0, startedAt: null, endedAt: null, moved: false });
     }
   }
-  return { today: addDays(start, days), activities, occurrences, logs, versions: [], notes: {}, experiments: [], tasksDone: {} };
+  return { today: addDays(start, days), activities, occurrences, logs, versions: [], notes: {}, tasksDone: {} };
 }
 const tested = (data: InsightData) => patterns(openBook(data), addDays(data.today, -1)).findings.filter(item => item.state !== 'described');
 

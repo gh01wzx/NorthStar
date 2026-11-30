@@ -48,7 +48,7 @@ export async function openWorkspaceStore(path: string, clock: () => Date = () =>
       someday: createSomeday(createSomedayRepository(db), tasks.add, randomUUID, clock),
       goals: createGoals(createGoalRepository(db), randomUUID, clock, localDay),
       personal,
-      insights: createInsights(createInsightRepository(db), taskTransaction, randomUUID),
+      insights: createInsights(createInsightRepository(db), taskTransaction),
       interfaceSettings() {
         const row = db.prepare("SELECT value FROM personal_preferences WHERE key='interface'").get();
         const { sound, volume, reducedMotion } = personal.preferences();

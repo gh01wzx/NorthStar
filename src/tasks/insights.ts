@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { addDays, localDay, validDate } from '../shared/calendar.ts';
-import { baseline, dayReview, mondayOf, monthReview, openBook, TRY_DAYS, weekReview, withoutWords, yearReview } from '../shared/insights.ts';
-import type { Activity, Book, Experiment, ExperimentKind, InsightData, Log, Occurrence, PlanVersion } from '../shared/insights.ts';
+import { localDay, validDate } from '../shared/calendar.ts';
+import { dayReview, mondayOf, monthReview, openBook, weekReview, withoutWords, yearReview } from '../shared/insights.ts';
+import type { Activity, Book, InsightData, Log, Occurrence, PlanVersion } from '../shared/insights.ts';
 import type { TaskTransaction } from './service.ts';
 import { TaskInputError } from './validation.ts';
 
@@ -31,23 +31,12 @@ export function createInsightRepository(db: DatabaseSync) {
         tasksDone[day] = (tasksDone[day] ?? 0) + 1;
       }
       return { today, activities, occurrences, logs, versions, tasksDone,
-        notes: Object.fromEntries(db.prepare('SELECT week,note FROM personal_week_notes').all().map(row => [String(row.week), String(row.note)])),
-        experiments: db.prepare(`SELECT id,subject AS activity,kind,note,start_day AS startDay,end_day AS endDay,baseline_done AS baselineDone,baseline_total AS baselineTotal,status='stopped' AS stopped
-          FROM personal_experiments ORDER BY created_at`).all().map(row => ({ ...row, stopped: row.stopped === 1 }) as unknown as Experiment) };
+        notes: Object.fromEntries(db.prepare('SELECT week,note FROM personal_week_notes').all().map(row => [String(row.week), String(row.note)])) };
     },
     saveNote(week: string, note: string, at: string) {
       if (!note) db.prepare('DELETE FROM personal_week_notes WHERE week=?').run(week);
       else db.prepare('INSERT INTO personal_week_notes VALUES (?,?,?) ON CONFLICT(week) DO UPDATE SET note=excluded.note,saved_at=excluded.saved_at').run(week, note, at);
     },
-    insertExperiment(item: Omit<Experiment, 'stopped'>, at: string) {
-      db.prepare('INSERT INTO personal_experiments(id,subject,kind,note,start_day,end_day,baseline_done,baseline_total,created_at) VALUES (?,?,?,?,?,?,?,?,?)')
-        .run(item.id, item.activity, item.kind, item.note, item.startDay, item.endDay, item.baselineDone, item.baselineTotal, at);
-    },
-    // A change dropped today was tried until yesterday.
-    stopExperiment(id: string, day: string) {
-      db.prepare("UPDATE personal_experiments SET status='stopped',end_day=MAX(start_day,MIN(end_day,?)) WHERE id=? AND status='active'").run(day, id);
-    },
-    removeExperiment(id: string, today: string) { db.prepare('DELETE FROM personal_experiments WHERE id=? AND start_day>=?').run(id, today); },
     // Every saved row an outside reader needs, for the AI folder.
     planRows() {
       return db.prepare(`SELECT v.subject AS activity,v.day,v.mode,v.unit,v.target,v.start_amount AS checkIn,v.maintain_amount AS maintain,v.times_per_week AS timesPerWeek,v.plan_time AS planTime,v.source
@@ -58,21 +47,17 @@ export function createInsightRepository(db: DatabaseSync) {
   };
 }
 
-const kinds: readonly ExperimentKind[] = ['time', 'smaller', 'weekday', 'own'];
-export function createInsights(repository: ReturnType<typeof createInsightRepository>, transaction: TaskTransaction, nextId: () => string) {
-  const read = <T>(work: (book: Book, today: string, now: Date) => T) => transaction(now => {
+export function createInsights(repository: ReturnType<typeof createInsightRepository>, transaction: TaskTransaction) {
+  const read = <T>(work: (book: Book, today: string) => T) => transaction(now => {
     const today = localDay(now);
-    return work(openBook(repository.data(today)), today, now);
+    return work(openBook(repository.data(today)), today);
   });
   const month = (value: unknown, today: string) => {
     if (typeof value !== 'string' || !/^\d{4}-(?:0[1-9]|1[0-2])$/.test(value) || value > today.slice(0, 7)) throw new TaskInputError('Choose a month that has begun.');
     return value;
   };
   return {
-    day: (value?: unknown) => read((book, today) => {
-      if (value !== undefined && (!validDate(value) || value > today)) throw new TaskInputError('Choose today or an earlier day.');
-      return dayReview(book, (value as string | undefined) ?? today);
-    }),
+    day: () => read((book, today) => dayReview(book, today)),
     week: () => read((book, today) => weekReview(book, today)),
     // Without words, titles become codes and notes are left out.
     month: (value: unknown, wordless = false) => read((book, today) => monthReview(wordless ? openBook(withoutWords(book.data)) : book, month(value, today))),
@@ -87,26 +72,6 @@ export function createInsights(repository: ReturnType<typeof createInsightReposi
       if (typeof note !== 'string' || note.trim().length > 500) throw new TaskInputError('Keep the note within 500 characters.');
       repository.saveNote(week, note.trim(), now.toISOString());
       return { saved: true };
-    }),
-    // Tries one change for four weeks, against the eight weeks before it.
-    experiment: (input: unknown) => read((book, today, now) => {
-      const { activity, kind, note } = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
-      const found = typeof activity === 'string' ? book.byId.get(activity) : undefined;
-      if (!found || !found.habit || found.stopped) throw new TaskInputError('Choose a current habit.');
-      if (!kinds.includes(kind as ExperimentKind)) throw new TaskInputError('Choose what to try.');
-      if (typeof note !== 'string' || note.trim().length > 300 || kind === 'own' && !note.trim()) throw new TaskInputError('Write what you will try, within 300 characters.');
-      if (book.data.experiments.some(item => !item.stopped && item.endDay >= today && item.activity === activity)) throw new TaskInputError('This habit already has a change being tried.');
-      const before = baseline(book, found.id, today);
-      const item = { id: nextId(), activity: found.id, kind: kind as ExperimentKind, note: note.trim(), startDay: today, endDay: addDays(today, TRY_DAYS - 1), baselineDone: before.done, baselineTotal: before.total };
-      repository.insertExperiment(item, now.toISOString());
-      return { id: item.id };
-    }),
-    // Dropping a change on its first day leaves no trace of it.
-    stopExperiment: (id: string) => transaction(now => {
-      const today = localDay(now);
-      repository.removeExperiment(id, today);
-      repository.stopExperiment(id, addDays(today, -1));
-      return { stopped: true };
     }),
     // What the AI folder is written from.
     book: () => read(book => ({ book, plans: repository.planRows(), pauses: repository.pauseRows(), goals: repository.goalRows() })),

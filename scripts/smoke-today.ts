@@ -1,5 +1,5 @@
 import { _electron as electron } from 'playwright-core';
-import type { ElectronApplication } from 'playwright-core';
+import type { ElectronApplication, Page } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -64,6 +64,11 @@ async function closeApp() {
     }
     throw error;
   } finally { if (timer) clearTimeout(timer); }
+}
+// Reviews keeps past tasks in a line that opens, and remembers it.
+async function openPast(page: Page) {
+  const past = page.getByRole('button', { name: /^Past tasks/ });
+  if (await past.getAttribute('aria-expanded') === 'false') await past.click();
 }
 async function launch() {
   application = await electron.launch({ executablePath: executable, env: environment, timeout: 30_000 });
@@ -209,17 +214,19 @@ try {
     await add('Follow up on yesterday', shift(-1));
     await page.getByText('Overdue', { exact: true }).waitFor();
     await add('Plan tomorrow', shift(1));
-    await page.getByRole('heading', { name: 'Upcoming', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Later', exact: true }).waitFor();
     await page.getByRole('navigation', { name: 'Personal views', exact: true }).getByRole('button', { name: /^.?Today/ }).click();
     assert.equal(await page.getByText('Plan tomorrow', { exact: true }).count(), 0);
     await page.screenshot({ path: join(artifacts, 'today.png'), fullPage: true });
     await add('\u4fdd\u7559\u539f\u6587 <img src=x onerror=alert(1)>');
     assert.equal(await page.locator('img').count(), 0);
-    await page.getByRole('navigation', { name: 'Personal views', exact: true }).getByRole('button', { name: /History/ }).click();
-    // History lists the task and, for a completed one, its points entry, so look for the task row.
+    await page.getByRole('navigation', { name: 'Personal views', exact: true }).getByRole('button', { name: /Reviews/ }).click();
+    await openPast(page);
     await page.locator('.task-title').getByText('Finish a small task', { exact: true }).waitFor();
     await page.locator('.task-title').getByText('An optional task', { exact: true }).waitFor();
     mark('repeating-task-controls');
+    // Reviews only looks back, so new tasks are added from Today.
+    await page.getByRole('navigation', { name: 'Personal views', exact: true }).getByRole('button', { name: /^.?Today/ }).click();
     // A repeating task records counts toward its target with Record; one count meets the default target.
     await add('Daily check-in', today, 'daily');
     await page.getByRole('button', { name: 'Record Daily check-in', exact: true }).click();
@@ -234,7 +241,7 @@ try {
     await add('Daily unfinished', today, 'daily');
     await add('Future repeat', shift(1), 'weekly');
     // A repeating plan ends from its editor. Deleting it hides its open occurrence and keeps past records.
-    await page.getByRole('navigation', { name: 'Personal views' }).getByRole('button', { name: /Upcoming/ }).click();
+    await page.getByRole('navigation', { name: 'Personal views' }).getByRole('button', { name: /Later/ }).click();
     await page.getByRole('button', { name: 'Edit plan for Future repeat', exact: true }).click();
     await page.getByRole('button', { name: 'Delete plan', exact: true }).click();
     await page.getByRole('button', { name: 'Confirm deletion', exact: true }).click();
@@ -272,8 +279,11 @@ try {
     assert.equal(rolled.history.find(task => task.title === 'Daily unfinished')?.status, 'missed');
     assert.equal(rolled.history.find(task => task.title === 'Daily check-in')?.status, 'completed');
     assert.equal(rolled.history.find(task => task.title === 'Weekly review')?.status, 'cancelled');
-    await page.getByRole('navigation', { name: 'Personal views', exact: true }).getByRole('button', { name: /History/ }).click();
-    await page.getByText('Missed', { exact: true }).waitFor();
+    await page.getByRole('navigation', { name: 'Personal views', exact: true }).getByRole('button', { name: /Reviews/ }).click();
+    await openPast(page);
+    // Past tasks list what was done or cancelled; a missed repeat is only counted.
+    await page.locator('.task-title').getByText('Daily check-in', { exact: true }).waitFor();
+    assert.equal(await page.locator('.task-title').getByText('Daily unfinished', { exact: true }).count(), 0);
     await page.screenshot({ path: join(artifacts, 'recurrence-history.png'), fullPage: true });
     mark('repeat-rollover-restart'); await closeApp(); page = await launch();
     const reopened = await page.evaluate(async () => (await fetch('/api/tasks')).json()) as TaskView;

@@ -1,17 +1,20 @@
 import { t } from '../../workspace/locale.ts';
 import { useEffect, useState } from 'react';
-import { readAnalysis, readMonth, readYear, startExperiment, stopExperiment } from '../../../src/client/insights.ts';
+import type { ReactNode } from 'react';
+import { readAnalysis, readMonth, readYear } from '../../../src/client/insights.ts';
+import { readHabitHistory } from '../../../src/client/personal.ts';
 import { shiftMonth } from '../../../src/shared/insights.ts';
-import type { Achievements, ExperimentKind, MonthReview, YearReview } from '../../../src/shared/insights.ts';
-import { wilson } from '../../../src/shared/stats.ts';
-import { amountText, changeText, comparedText, conclusion, dayText, differenceText, findingRange, findingText, highlightText, monthText, outcomeText, percent, proposalText, rangeText, rateText, stateText } from '../review-text.ts';
-import { SparkIcon } from './Icons.tsx';
+import type { Achievements, MonthReview, YearReview } from '../../../src/shared/insights.ts';
+import type { HabitHistoryView } from '../../../src/shared/history.ts';
+import { amountText, dayText, findingText, habitNotes, monthLead, monthText, percent, timesText } from '../review-text.ts';
+import { Heatmap, HeatmapLegend, StoppedHabits } from './HabitHistory.tsx';
+import { ChevronIcon, SparkIcon } from './Icons.tsx';
 
 // A short prompt on Today in the first week of a month, about the month that ended.
 export function MonthPrompt({ month, busy, onOpen, onDismiss }: { month: string; busy: boolean; onOpen(): void; onDismiss(): void }) {
   return <section className="evening-prompt week-prompt glass" aria-label={t("New month")}>
     <span className="evening-icon"><SparkIcon /></span>
-    <p><strong>{t("New month")}</strong> {t("See what you achieved in {0}, and what really changed.", monthText(month))}</p>
+    <p><strong>{t("New month")}</strong> {t("See what you achieved in {0}.", monthText(month))}</p>
     <div className="evening-actions">
       <button className="primary" disabled={busy} onClick={onOpen}>{t("Review month")}</button>
       <button className="text-button" disabled={busy} onClick={onDismiss}>{t("Not this month")}</button>
@@ -19,170 +22,146 @@ export function MonthPrompt({ month, busy, onOpen, onDismiss }: { month: string;
   </section>;
 }
 
-function Achieved({ value, period }: { value: Achievements; period: string }) {
-  return <section className="review-card glass achievements" aria-labelledby={period + '-achieved'}>
-    <h2 id={period + '-achieved'}>{t("What you achieved")}</h2>
-    <div className="review-tiles">
-      <p><strong>{amountText('minutes', value.minutes)}</strong><span>{t("of focused time")}</span></p>
-      <p><strong>{value.activeDays}</strong><span>{t("active days")}</span></p>
-      {value.comebacks > 0 && <p><strong>{value.comebacks}</strong><span>{t("comebacks after a miss")}</span></p>}
-      {value.longestRun && <p><strong>{value.longestRun.days}</strong><span>{t("in a row: {0}", value.longestRun.title)}</span></p>}
-      {value.tasks > 0 && <p><strong>{value.tasks}</strong><span>{t("one-off tasks")}</span></p>}
-    </div>
-    {value.totals.length > 0 && <ul className="achievement-list">{value.totals.map((item, index) => <li key={index}>
-      <strong>{item.title}</strong><span>{item.unit === 'check' ? t("done {0} times", item.days) : amountText(item.unit, item.amount) + t(" on {0} days", item.days)}</span>
-      {item.unit !== 'check' && <small>{t("{0} since the start", amountText(item.unit, item.lifetime))}</small>}
-    </li>)}</ul>}
-    {value.milestones.length > 0 && <details><summary>{t("Milestones ({0})", value.milestones.length)}</summary>
-      <ul className="achievement-list plain">{value.milestones.map((item, index) => <li key={index}><small>{dayText(item.day)}</small> {highlightText(item.highlight)}</li>)}</ul></details>}
-    {!value.activeDays && <p className="group-note">{t("Nothing recorded in this period yet.")}</p>}
+// One sentence and at most three numbers. Everything else opens on request.
+function Summary({ lead, value }: { lead: string; value: Achievements }) {
+  const tiles: [string | number, string][] = [];
+  if (value.minutes) tiles.push([amountText('minutes', value.minutes), t("of focused time")]);
+  if (value.activeDays) tiles.push([value.activeDays, t("active days")]);
+  if (value.comebacks) tiles.push([value.comebacks, t("comebacks after a miss")]);
+  else if (value.longestRun) tiles.push([value.longestRun.days, t("in a row: {0}", value.longestRun.title)]);
+  return <section className="review-card glass" aria-label={t("What you achieved")}>
+    <p className="review-lead">{value.activeDays ? lead : t("Nothing recorded in this period yet.")}</p>
+    {tiles.length > 0 && <div className="review-tiles">{tiles.map(([number, label]) => <p key={label}><strong>{number}</strong><span>{label}</span></p>)}</div>}
   </section>;
 }
 
-function Numbers({ review }: { review: MonthReview }) {
-  // A column without any value yet would only be noise.
-  const columns = ([['previous', 'Month before'], ['average3', '3-month average'], ['average12', '12-month average'], ['lastYear', 'Year before']] as const)
-    .filter(([key]) => review.rows.some(row => row[key]));
-  return <section className="review-card glass" aria-labelledby="month-numbers">
-    <h2 id="month-numbers">{t("The numbers")}</h2>
-    <p className="review-lead">{conclusion(review)}</p>
-    <div className="review-scroll"><table className="review-table">
-      <thead><tr><th scope="col">{t("Activity")}</th><th scope="col">{t("Showed up")}</th><th scope="col">{t("Goal reached")}</th><th scope="col">{t("Amount")}</th>
-        {columns.map(([key, label]) => <th scope="col" key={key}>{t(label)}</th>)}<th scope="col">{t("Change")}</th></tr></thead>
-      <tbody>{review.rows.map(row => <tr key={row.activity ?? 'all'} className={row.activity === null ? 'total' : ''}>
-        <th scope="row">{row.title || t("All habits")}{row.rank && <small>{t("{0} of {1} months", row.rank.place, row.rank.of)}</small>}</th>
-        <td>{row.now.due ? <>{percent(row.now.shown / row.now.due)}<small>{rateText(row)} · {rangeText(row.range)}</small></> : '–'}</td>
-        <td>{row.now.due ? t("{0} of {1}", row.now.goal, row.now.due) : '–'}</td>
-        <td>{row.activity === null || row.unit === 'check' ? '–' : amountText(row.unit, row.now.amount)}</td>
-        {columns.map(([key]) => <td key={key}>{comparedText(row[key])}{row.activity !== null && row.unit !== 'check' && row[key] && <small>{amountText(row.unit, row[key].amount)}</small>}</td>)}
-        <td data-change={row.change}>{changeText(row.change)}{row.difference && row.change !== 'few' && <small>{differenceText(row.difference)}</small>}</td>
-      </tr>)}</tbody>
-    </table></div>
-    <p className="group-note">{t("The range beside each rate holds the true value about 95 times in 100. Rest and paused days are left out, and a running month is compared with the same number of days.")}
-      {!review.whole && ' ' + t("This table counts through yesterday; today is not over.")}</p>
+interface Folds { isOpen(key: string): boolean; toggle(key: string): void }
+// A closed line that opens to its content, which is not rendered before that.
+function More({ id, title, count, folds, children }: { id: string; title: string; count?: number; folds: Folds; children: ReactNode }) {
+  const open = folds.isOpen(id);
+  return <section className="more-row">
+    <h2><button type="button" className="more-toggle" aria-expanded={open} onClick={() => folds.toggle(id)}>
+      <span>{title}</span>{!!count && <span className="count">{count}</span>}<ChevronIcon /></button></h2>
+    {open && <div className="more-body">{children}</div>}
   </section>;
 }
 
-function PatternList({ review }: { review: MonthReview }) {
-  const { findings, tested, weeks, needed } = review.patterns;
-  return <section className="review-card glass" aria-labelledby="month-patterns">
-    <h2 id="month-patterns">{t("Patterns")}</h2>
-    {findings.length > 0 && <ul className="finding-list">{findings.map((item, index) => <li key={index}>
-      <span className="finding-state" data-state={item.state}>{stateText(item)}</span>
-      <p>{findingText(item)}{findingRange(item) && <small>{findingRange(item)}</small>}</p>
-    </li>)}</ul>}
-    <p className="group-note">{needed > 0 ? t("Weekdays, trends and habits that go together need about {0} more weeks before chance can be told apart.", needed)
-      : tested ? t("{0} patterns were tested over {1} weeks and corrected for chance. A candidate beat chance; a confirmed one showed up again in the newest eight weeks, kept aside for that.", tested, weeks)
-        : t("None stands out from chance yet.")}</p>
+// A row per habit: its name, how often, how much, and half a year of days. The rest opens on request.
+function Habits({ review, habits }: { review: MonthReview; habits: HabitHistoryView }) {
+  const [open, setOpen] = useState('');
+  const shown = habits.habits.filter(habit => !habit.stoppedAt && (Object.keys(habit.days).length > 0 || review.rows.some(row => row.activity === habit.id)));
+  const together = review.patterns.findings.filter(item => item.kind === 'together' && item.state === 'confirmed');
+  if (!shown.length) return null;
+  return <section className="review-card glass habit-reviews" aria-label={t("Habits")}>
+    <ul>{shown.map(habit => {
+      const row = review.rows.find(item => item.activity === habit.id), total = review.achievements.totals.find(item => item.activity === habit.id);
+      const notes = row ? habitNotes(row, total, review.patterns.findings.filter(item => item.activity === habit.id)) : [];
+      const figures = [row?.now.due ? timesText(row.now) : '', total && total.unit !== 'check' ? amountText(total.unit, total.amount) : ''].filter(Boolean).join(' · ');
+      const expanded = open === habit.id && notes.length > 0;
+      return <li key={habit.id}>
+        {/* The whole line opens it; the button does the same for the keyboard and screen readers. */}
+        <div className={'habit-line' + (notes.length ? ' openable' : '')} onClick={() => notes.length && setOpen(expanded ? '' : habit.id)}>
+          <div className="habit-line-text">
+            {notes.length ? <button type="button" aria-expanded={expanded}>{habit.title}</button> : <strong>{habit.title}</strong>}
+            {figures && <span>{figures}</span>}
+          </div>
+          <Heatmap habit={habit} from={habits.from} to={habits.to} />
+          {notes.length > 0 && <ChevronIcon />}
+        </div>
+        {expanded && <ul className="habit-notes">{notes.map(note => <li key={note}>{note}</li>)}</ul>}
+      </li>;
+    })}</ul>
+    <HeatmapLegend />
+    {together.map((item, index) => <p key={index} className="review-note">{findingText(item)}</p>)}
   </section>;
 }
 
-function Trying({ review, busy, act }: { review: MonthReview; busy: boolean; act(work: () => Promise<unknown>): void }) {
-  const [own, setOwn] = useState<{ activity: string; note: string } | null>(null);
-  const choices = review.rows.filter(row => row.activity !== null && row.habit && !review.outcomes.some(item => item.activity === row.activity && !item.ended));
-  const start = (activity: string, kind: ExperimentKind, note: string) => act(() => startExperiment(activity, kind, note).then(() => setOwn(null)));
-  return <section className="review-card glass" aria-labelledby="month-trying">
-    <h2 id="month-trying">{t("One thing to try")}</h2>
-    {review.outcomes.length > 0 && <ul className="finding-list">{review.outcomes.map(item => <li key={item.id}>
-      <span className="finding-state" data-state={item.verdict}>{item.ended ? t("Ended") : t("{0} days left", item.daysLeft)}</span>
-      <p><strong>{item.title}</strong> {item.note}<small>{outcomeText(item)}</small></p>
-      {!item.ended && <button type="button" className="text-button" disabled={busy} onClick={() => act(() => stopExperiment(item.id))}>{t("Stop trying")}</button>}
-    </li>)}</ul>}
-    {review.proposal && <div className="trying">
-      <p><SparkIcon />{proposalText(review.proposal)}</p>
-      <p className="group-note">{t("So far {0} of {1} times. In four weeks the numbers will say whether it helped. You change the plan yourself; nothing changes on its own.", review.proposal.done, review.proposal.total)}</p>
-      <button type="button" className="primary" disabled={busy} onClick={() => start(review.proposal!.activity, review.proposal!.kind, proposalText(review.proposal!))}>{t("Try it for four weeks")}</button>
-    </div>}
-    {own ? <form className="trying" onSubmit={event => { event.preventDefault(); start(own.activity, 'own', own.note); }}>
-      <div className="field"><label htmlFor="try-habit">{t("Habit")}</label><select id="try-habit" value={own.activity} disabled={busy} onChange={event => setOwn({ ...own, activity: event.target.value })}>
-        {choices.map(row => <option key={row.activity} value={row.activity!}>{row.title}</option>)}</select></div>
-      <label className="field">{t("What will you try?")}<input value={own.note} maxLength={300} required disabled={busy} onChange={event => setOwn({ ...own, note: event.target.value })} /></label>
-      <div className="care-actions"><button type="button" className="secondary-button" disabled={busy} onClick={() => setOwn(null)}>{t("Cancel")}</button><button className="primary" disabled={busy || !own.note.trim()}>{t("Try it for four weeks")}</button></div>
-    </form> : choices.length > 0 && <button type="button" className="text-button" disabled={busy} onClick={() => setOwn({ activity: choices[0]!.activity!, note: '' })}>{t("Try something of your own")}</button>}
-    {!review.proposal && !review.outcomes.length && <p className="group-note">{t("The data does not point at one change yet. That is fine; keep going.")}</p>}
-  </section>;
-}
-
-function Month({ month }: { month: string }) {
-  const [review, setReview] = useState<MonthReview | null>(null);
-  const [analysis, setAnalysis] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    let active = true;
-    setReview(null); setAnalysis(null); setError('');
-    void readMonth(month).then(value => { if (active) setReview(value); }).catch(failure => { if (active) setError(failure instanceof Error ? failure.message : 'Could not read this review.'); });
-    void readAnalysis(month).then(value => { if (active) setAnalysis(value); }).catch(() => {});
-    return () => { active = false; };
-  }, [month]);
-  async function act(work: () => Promise<unknown>) {
-    setBusy(true); setError('');
-    try { await work(); setReview(await readMonth(month)); }
-    catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not save.'); } finally { setBusy(false); }
-  }
-  if (!review) return error ? <p role="alert" className="error">{t(error)}</p> : <p className="feedback" role="status">{t("Reading the review.")}</p>;
-  return <>
-    <Achieved value={review.achievements} period="month" />
-    <Numbers review={review} />
-    <PatternList review={review} />
-    <Trying review={review} busy={busy} act={work => void act(work)} />
-    {review.notes.length > 0 && <section className="review-card glass"><h2>{t("In your words")}</h2>
-      <ul className="achievement-list plain">{review.notes.map(item => <li key={item.week}><small>{dayText(item.week)}</small> {item.note}</li>)}</ul></section>}
-    {analysis && <section className="review-card glass"><h2>{t("Analysis by your AI tool")}</h2>
-      <p className="group-note">{t("Read from your AI folder and shown as it is. It can be wrong.")}</p><pre className="analysis">{analysis}</pre></section>}
-    {error && <p role="alert" className="error">{t(error)}</p>}
-  </>;
-}
-
-function Year({ year }: { year: number }) {
-  const [review, setReview] = useState<YearReview | null>(null);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    let active = true;
-    setReview(null); setError('');
-    void readYear(year).then(value => { if (active) setReview(value); }).catch(failure => { if (active) setError(failure instanceof Error ? failure.message : 'Could not read this review.'); });
-    return () => { active = false; };
-  }, [year]);
-  if (!review) return error ? <p role="alert" className="error">{t(error)}</p> : <p className="feedback" role="status">{t("Reading the review.")}</p>;
+function Months({ review }: { review: YearReview }) {
   const most = Math.max(1, ...review.months.map(item => item.minutes));
-  return <>
-    <Achieved value={review.achievements} period="year" />
-    <section className="review-card glass" aria-labelledby="year-months">
-      <h2 id="year-months">{t("Month by month")}</h2>
-      {review.now.due > 0 && <p className="review-lead">{t("You showed up {0} of {1} times ({2}).", review.now.shown, review.now.due, percent(review.now.shown / review.now.due))}{' '}
-        {review.lastYear?.due ? t("The same days a year before: {0}.", percent(review.lastYear.shown / review.lastYear.due)) + (review.difference ? ' ' + t('Likely difference: {0}', differenceText(review.difference)) : '')
-          : t("A comparison with the year before starts once there is a year of records.")}</p>}
-      <div className="review-scroll"><table className="review-table">
-        <thead><tr><th scope="col">{t("Month")}</th><th scope="col">{t("Showed up")}</th><th scope="col">{t("Active days")}</th><th scope="col">{t("Time")}</th></tr></thead>
-        <tbody>{review.months.map(item => <tr key={item.month}><th scope="row">{monthText(item.month)}</th>
-          <td>{item.due ? <>{percent(item.shown / item.due)}<small>{t("{0} of {1}", item.shown, item.due)} · {rangeText(wilson(item.shown, item.due))}</small></> : '–'}</td><td>{item.activeDays}</td>
-          <td><span className="year-bar" aria-hidden="true"><i style={{ width: `${item.minutes / most * 100}%` }} /></span>{amountText('minutes', item.minutes)}</td></tr>)}</tbody>
-      </table></div>
-    </section>
-  </>;
+  return <section className="review-card glass" aria-label={t("Month by month")}>
+    <ul className="year-months">{review.months.map(item => <li key={item.month}>
+      <strong>{monthText(item.month)}</strong>
+      <span className="year-bar" aria-hidden="true"><i style={{ width: `${item.minutes / most * 100}%` }} /></span>
+      <span>{[item.due ? timesText(item) : '', item.minutes ? amountText('minutes', item.minutes) : ''].filter(Boolean).join(' · ') || '–'}</span>
+    </li>)}</ul>
+  </section>;
 }
 
-// Month and year in review. Today's month opens first; months before the first record are not offered.
-export function ReviewsView({ today, initial }: { today: string; initial: string }) {
+type Loaded = { month: MonthReview; habits: HabitHistoryView; analysis: string | null; year?: never } | { year: YearReview; month?: never };
+interface ReviewsProps {
+  today: string;
+  // The month shown first, and a value that changes whenever saved records do.
+  initial: string;
+  revision: unknown;
+  busy: boolean;
+  folds: Folds;
+  // Past tasks with their rows, and the points ledger with its corrections.
+  past: ReactNode;
+  pastCount: number;
+  ledger: ReactNode;
+  onResume(id: string, title: string): Promise<string>;
+}
+
+// History and review on one page, by month or year. Months before the first record are not offered.
+export function ReviewsView({ today, initial, revision, busy, folds, past, pastCount, ledger, onResume }: ReviewsProps) {
   const [scope, setScope] = useState<'month' | 'year'>('month');
   const [month, setMonth] = useState(initial);
   const [year, setYear] = useState(Number(initial.slice(0, 4)));
-  const [first, setFirst] = useState('');
-  useEffect(() => { void readMonth(today.slice(0, 7)).then(value => setFirst(value.first)).catch(() => {}); }, [today]);
-  const yearly = scope === 'year';
-  const back = yearly ? year > Number(first.slice(0, 4)) : month > first.slice(0, 7), on = yearly ? year < Number(today.slice(0, 4)) : month < today.slice(0, 7);
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [error, setError] = useState('');
+  const [again, setAgain] = useState(0);
+  // The page stays as it is until the next one is ready, so changing months does not jump.
+  useEffect(() => {
+    let active = true;
+    async function load(): Promise<Loaded> {
+      if (scope === 'year') return { year: await readYear(year) };
+      const review = await readMonth(month);
+      const [habits, analysis] = await Promise.all([readHabitHistory(review.whole ? review.to : today), readAnalysis(month).catch(() => null)]);
+      return { month: review, habits, analysis };
+    }
+    void load().then(value => { if (active) { setLoaded(value); setError(''); } })
+      .catch(failure => { if (active) setError(failure instanceof Error ? failure.message : 'Could not read this review.'); });
+    return () => { active = false; };
+  }, [scope, month, year, today, revision, again]);
+  const yearly = scope === 'year', first = (loaded?.month ?? loaded?.year)?.first ?? '';
+  const back = !!first && (yearly ? year > Number(first.slice(0, 4)) : month > first.slice(0, 7)), on = yearly ? year < Number(today.slice(0, 4)) : month < today.slice(0, 7);
   const move = (by: number) => yearly ? setYear(year + by) : setMonth(shiftMonth(month, by));
+  const habits = loaded?.month ? loaded.habits.habits : [];
+  const repeats = loaded?.month ? loaded.month.rows.filter(row => row.activity !== null && !habits.some(habit => habit.id === row.activity)) : [];
+  const stopped = habits.filter(habit => habit.stoppedAt);
   return <div className="reviews">
     <div className="review-bar">
-      <div className="review-scope" role="group" aria-label={t("Review")}>
+      <div className="review-scope" role="group" aria-label={t("Reviews")}>
         {(['month', 'year'] as const).map(key => <button key={key} type="button" aria-pressed={scope === key} onClick={() => setScope(key)}>{t(key === 'month' ? 'Month' : 'Year')}</button>)}
       </div>
       <div className="review-step">
-        <button type="button" className="icon-button" aria-label={t(yearly ? "Earlier year" : "Earlier month")} disabled={!first || !back} onClick={() => move(-1)}><svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg></button>
+        <button type="button" className="icon-button earlier" aria-label={t(yearly ? "Earlier year" : "Earlier month")} disabled={!back} onClick={() => move(-1)}><ChevronIcon /></button>
         <strong aria-live="polite">{yearly ? year : monthText(month)}</strong>
-        <button type="button" className="icon-button" aria-label={t(yearly ? "Later year" : "Later month")} disabled={!on} onClick={() => move(1)}><svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></button>
+        <button type="button" className="icon-button" aria-label={t(yearly ? "Later year" : "Later month")} disabled={!on} onClick={() => move(1)}><ChevronIcon /></button>
       </div>
     </div>
-    {yearly ? <Year year={year} /> : <Month month={month} />}
+    {error && <p role="alert" className="error">{t(error)}</p>}
+    {!loaded && !error && <p className="feedback" role="status">{t("Reading the review.")}</p>}
+    {loaded?.month && <><Summary lead={monthLead(loaded.month)} value={loaded.month.achievements} /><Habits review={loaded.month} habits={loaded.habits} /></>}
+    {loaded?.year && <>
+      <Summary lead={t("You showed up {0} of {1} times.", loaded.year.now.shown, loaded.year.now.due)
+        + (loaded.year.lastYear?.due ? ' ' + t("The same days a year before: {0}.", percent(loaded.year.lastYear.shown / loaded.year.lastYear.due)) : '')} value={loaded.year.achievements} />
+      <Months review={loaded.year} />
+    </>}
+    {loaded && <div className="review-more glass">
+      {repeats.length > 0 && <More id="repeats" title={t("Repeating tasks")} count={repeats.length} folds={folds}>
+        <ul className="more-list">{repeats.map(row => <li key={row.activity}><strong>{row.title}</strong>
+          <span>{[row.now.due ? timesText(row.now) : '', row.unit !== 'check' && row.now.amount ? amountText(row.unit, row.now.amount) : ''].filter(Boolean).join(' · ')}</span></li>)}</ul></More>}
+      {pastCount > 0 && <More id="past" title={t("Past tasks")} count={pastCount} folds={folds}>{past}</More>}
+      <More id="points" title={t("Points and corrections")} folds={folds}>{ledger}</More>
+      {loaded.month && stopped.length > 0 && <More id="stopped" title={t("Graduated and stopped habits")} count={stopped.length} folds={folds}>
+        <StoppedHabits habits={stopped} from={loaded.habits.from} to={loaded.habits.to} busy={busy} onResume={async (id, title) => {
+          if (!await onResume(id, title)) setAgain(again + 1);
+        }} /></More>}
+      {!!loaded.month?.notes.length && <More id="notes" title={t("In your words")} folds={folds}>
+        <ul className="more-list">{loaded.month.notes.map(item => <li key={item.week}><span>{dayText(item.week)}</span><p>{item.note}</p></li>)}</ul></More>}
+      {loaded.month && loaded.analysis && <More id="analysis" title={t("Analysis by your AI tool")} folds={folds}>
+        <p className="review-note">{t("Read from your AI folder and shown as it is. It can be wrong.")}</p><pre className="analysis">{loaded.analysis}</pre></More>}
+    </div>}
   </div>;
 }

@@ -24,19 +24,15 @@ export function canReopen(task: Task, view: TaskView): boolean {
   return end === null || end > view.today;
 }
 export const frequencyLabels: Record<Frequency, string> = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly', quarterly: 'Quarterly', yearly: 'Yearly' };
-export const labels: Record<Tab, string> = { due: 'Today', upcoming: 'Upcoming', history: 'History' };
-export const tabText: Record<Tab, { emptyTitle: string; emptyDescription: string }> = {
+export const labels: Record<Tab, string> = { due: 'Today', upcoming: 'Later', history: 'Reviews' };
+export const tabText: Record<Exclude<Tab, 'history'>, { emptyTitle: string; emptyDescription: string }> = {
   due: {
     emptyTitle: "You're clear for today",
     emptyDescription: 'Choose New task or New habit to plan your day.',
   },
   upcoming: {
-    emptyTitle: 'Nothing planned ahead',
-    emptyDescription: 'Choose a future date when adding a task.',
-  },
-  history: {
-    emptyTitle: 'Your history starts here',
-    emptyDescription: 'Completed, cancelled and missed tasks will appear here.',
+    emptyTitle: 'Nothing waiting for later',
+    emptyDescription: 'Keep ideas that are not urgent here, so Today stays clear.',
   },
 };
 export const dateText = (date: string) => new Intl.DateTimeFormat(document.documentElement.lang, { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(date + 'T12:00:00'));

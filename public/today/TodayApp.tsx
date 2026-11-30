@@ -27,12 +27,11 @@ import { Celebration } from './components/Celebration.tsx';
 import type { Moment } from './components/Celebration.tsx';
 import { WeeklyReview, WeekPrompt, weekOf } from './components/WeeklyReview.tsx';
 import { ListItem } from './components/Animated.tsx';
-import { CalendarIcon, ChartIcon, CheckIcon, FlagIcon, GiftIcon, HistoryIcon, InboxIcon, PlusIcon, SparkIcon, SunIcon } from './components/Icons.tsx';
+import { CalendarIcon, ChartIcon, CheckIcon, FlagIcon, GiftIcon, PlusIcon, SparkIcon, SunIcon } from './components/Icons.tsx';
 import { FoldCard } from './components/FoldCard.tsx';
 import { PauseBanner } from './components/PauseControl.tsx';
-import { SomedayList, useSomeday } from './components/SomedayList.tsx';
+import { SomedayAdd, SomedayList, useSomeday } from './components/SomedayList.tsx';
 import { GoalsView, useGoals } from './components/GoalsView.tsx';
-import { HabitHistory } from './components/HabitHistory.tsx';
 import { useDayReview } from './components/Achievements.tsx';
 import { MonthPrompt, ReviewsView } from './components/ReviewsView.tsx';
 import { useAiFolder } from './useAiFolder.ts';
@@ -49,8 +48,8 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   const personal = usePersonal(view, refresh, settings);
   const goals = useGoals();
   const someday = useSomeday((title, date) => { state.announce(t('Planned “{0}” for {1}.', title, dateText(date))); void refresh(); });
-  // Rewards, Someday and Goals replace the task views while open.
-  const [panel, setPanel] = useState<'rewards' | 'someday' | 'goals' | 'reviews' | null>(null);
+  // Rewards and Goals replace the task views while open.
+  const [panel, setPanel] = useState<'rewards' | 'goals' | null>(null);
   // The month the reviews open with, and the last month whose prompt was answered.
   const [reviewMonth, setReviewMonth] = useState('');
   const [reviewedMonth, setReviewedMonth] = useState(readReviewedMonth);
@@ -70,7 +69,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
     setFolded(next); writeFolded(next);
   }
   const reduced = settings.reducedMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // Upcoming and History show a page per group at first; Today always shows everything.
+  // Later and past tasks show a page at first; Today always shows everything.
   const [limits, setLimits] = useState<Record<string, number>>({});
   // A minute clock keeps the timer cards in step with planned times.
   const [minute, setMinute] = useState(() => new Date().toTimeString().slice(0, 5));
@@ -97,7 +96,8 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   const rules = useMemo(() => new Map<string, ScoringRule>(data?.rules.map(rule => [rule.subject, rule])), [data]);
   const ruleFor = (task: Task) => rules.get(task.recurrenceId ?? task.id);
   // What today achieved changes with every task view and every saved log.
-  const day = useDayReview(useMemo(() => view && data ? { view, data } : null, [view, data]));
+  const revision = useMemo(() => view && data ? { view, data } : null, [view, data]);
+  const day = useDayReview(revision);
   useAiFolder(view?.today);
   const completedToday = useMemo(() => view?.history.filter(task => doneToday(task, view.today, view.recurrences)) ?? [], [view]);
   // Amounts toward today's tiers. A flexible weekly habit counts today alone, and shows its goal as met
@@ -152,12 +152,14 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   const focusDone = completedToday.filter(task => focusIds.includes(task.id)).length;
   // Focus places held by tasks still open or done today. A dropped or moved task frees its place.
   const liveFocus = focusIds.filter(id => due.some(task => task.id === id) || completedToday.some(task => task.id === id));
-  const groups = [
-    ...(tab === 'due' ? [{ key: 'focus', title: 'Focus', items: focusOpen }] : []),
+  const groups = tab === 'upcoming' ? [{ key: 'planned', title: 'With a date', items: rows }] : tab === 'history' ? [] : [
+    { key: 'focus', title: 'Focus', items: focusOpen },
     { key: 'habits', title: 'Habits', items: rows.filter(isHabit) },
-    { key: 'tasks', title: tab === 'due' && focusOpen.length ? 'Other tasks' : 'Tasks', items: rows.filter(task => !isHabit(task) && (tab !== 'due' || !focusIds.includes(task.id))) },
+    { key: 'tasks', title: focusOpen.length ? 'Other tasks' : 'Tasks', items: rows.filter(task => !isHabit(task) && !focusIds.includes(task.id)) },
   ];
-  const text = tabText[tab];
+  // What was done or cancelled. A missed day is an empty square in the review, not an entry to read.
+  const settled = tab === 'history' ? rows.filter(task => task.status !== 'missed') : [];
+  const past = limits.past ?? PAGE;
   // The swipeable timer cards: today's timed habits still below their target.
   const timers = (view && data ? nextUp(view.due, rules, amounts, minute) : []).filter(task => { const rule = ruleFor(task); return rule?.mode === 'minutes' && rule.unit !== 'count'; });
   const anchors = useMemo(() => [...new Set((data?.rules ?? []).map(rule => rule.cue).filter(Boolean))], [data]);
@@ -170,7 +172,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   const monthDue = !!today && Number(today.slice(8)) <= 7 && reviewedMonth !== lastMonth
     && !!view?.recurrences.some(rule => rule.startDate < monthStart(today.slice(0, 7)));
   function openReviews(month: string) {
-    setReviewMonth(month); setPanel('reviews');
+    setReviewMonth(month); setPanel(null); setTab('history');
     if (month === lastMonth) answerMonth();
   }
   function answerMonth() { setReviewedMonth(lastMonth); writeReviewedMonth(lastMonth); }
@@ -299,19 +301,14 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
               key={key}
               className={`nav-item ${!panel && tab === key ? 'active' : ''}`}
               aria-current={!panel && tab === key ? 'page' : undefined}
-              disabled={saving}
-              onClick={() => { setRewards(false); setTab(key); }}
+              disabled={saving || key === 'history' && !view}
+              onClick={() => { if (key === 'history') openReviews(today.slice(0, 7)); else { setPanel(null); setTab(key); } }}
             >
-              <span className="nav-symbol" aria-hidden="true">{key === 'due' ? <SunIcon /> : key === 'history' ? <HistoryIcon /> : <CalendarIcon />}</span>
+              <span className="nav-symbol" aria-hidden="true">{key === 'due' ? <SunIcon /> : key === 'history' ? <ChartIcon /> : <CalendarIcon />}</span>
               {t(labels[key])}
-              <span className="count">{view?.[key].length ?? '-'}</span>
+              {key !== 'history' && <span className="count">{view ? view[key].length + (key === 'upcoming' ? someday.items.length : 0) : '-'}</span>}
             </button>
           ))}
-          <button className={`nav-item ${panel === 'someday' ? 'active' : ''}`} aria-current={panel === 'someday' ? 'page' : undefined}
-            disabled={saving} onClick={() => setPanel('someday')}>
-            <span className="nav-symbol" aria-hidden="true"><InboxIcon /></span>{t("Someday")}
-            <span className="count">{someday.items.length}</span>
-          </button>
           <button className={`nav-item ${panel === 'goals' ? 'active' : ''}`} aria-current={panel === 'goals' ? 'page' : undefined}
             disabled={saving} onClick={() => { setPanel('goals'); void goals.reload(); }}>
             <span className="nav-symbol" aria-hidden="true"><FlagIcon /></span>{t("Goals")}
@@ -320,10 +317,6 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
           <button className={`nav-item ${rewards ? 'active' : ''}`} aria-current={rewards ? 'page' : undefined}
             disabled={saving} onClick={() => setRewards(true)}>
             <span className="nav-symbol" aria-hidden="true"><GiftIcon /></span>{t("Rewards")}
-          </button>
-          <button className={`nav-item ${panel === 'reviews' ? 'active' : ''}`} aria-current={panel === 'reviews' ? 'page' : undefined}
-            disabled={saving || !view} onClick={() => openReviews(today.slice(0, 7))}>
-            <span className="nav-symbol" aria-hidden="true"><ChartIcon /></span>{t("Reviews")}
           </button>
         </nav>
     }>
@@ -335,9 +328,9 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
                 weekday: 'long', month: 'long', day: 'numeric',
               }).format(new Date(view.today + 'T12:00:00')) : t('Personal tasks')}
             </p>
-            <h1>{rewards ? t('Rewards') : panel === 'someday' ? t('Someday') : panel === 'goals' ? t('Goals') : panel === 'reviews' ? t('Reviews') : t(labels[tab])}</h1>
+            <h1>{rewards ? t('Rewards') : panel === 'goals' ? t('Goals') : t(labels[tab])}</h1>
           </div>
-          {!panel && <div className="header-actions">
+          {!panel && tab !== 'history' && <div className="header-actions">
             <button className="secondary-button new-button" disabled={!view || saving}
               onClick={() => setSheet({ mode: 'create', id: crypto.randomUUID() })}><PlusIcon />{t("New task")}</button>
             <button className="primary" disabled={!view || saving}
@@ -347,9 +340,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
         {personal.error && <div className="error" role="alert">{t(personal.error)}
           <button disabled={saving} onClick={() => void personal.refresh()}>{t("Refresh points")}</button>
         </div>}
-        {rewards ? <RewardShop state={personal} /> : panel === 'someday' ? <SomedayList state={someday} today={today} disabled={saving} />
-          : panel === 'goals' ? <GoalsView state={goals} disabled={saving} />
-          : panel === 'reviews' && view ? <ReviewsView key={reviewMonth} today={today} initial={reviewMonth} />
+        {rewards ? <RewardShop state={personal} /> : panel === 'goals' ? <GoalsView state={goals} disabled={saving} />
           : <div className={tab === 'due' ? 'personal-grid' : 'personal-single'}>
           <div className="today-lists">
             {error && (
@@ -366,6 +357,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
             {tab === 'due' && view && <QuickAdd disabled={saving}
               onAdd={title => state.add({ title, plannedDate: view.today, frequency: 'none' })}
               onMore={title => setSheet({ mode: 'create', id: crypto.randomUUID(), title })} />}
+            {tab === 'upcoming' && <SomedayAdd state={someday} disabled={saving} />}
             {tab === 'due' && view && monthDue && <MonthPrompt month={lastMonth} busy={saving} onOpen={() => openReviews(lastMonth)} onDismiss={answerMonth} />}
             {tab === 'due' && view && !monthDue && reviewDue && <WeekPrompt busy={saving}
               onOpen={() => setReviewing(true)} onDismiss={() => finishReview(false)} />}
@@ -382,8 +374,13 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
               {undo && view?.history.some(task => task.id === undo.id && canReopen(task, view)) && <button className="text-button" disabled={saving} onClick={() => void state.reopen(undo.id)}
                 aria-label={t(undo.status === 'completed' ? "Undo completing {0}" : "Undo resting or cancelling {0}", undo.title)}>{t("Undo")}</button>}
             </div>
-            {tab === 'history' && view && pointsReady && <HabitHistory isFolded={isFolded} toggle={toggleCard} reduced={reduced} busy={saving}
-              onResume={state.resume} />}
+            {tab === 'history' && view && pointsReady && <ReviewsView key={reviewMonth} today={today} initial={reviewMonth} revision={revision} busy={saving}
+              folds={{ isOpen: key => !isFolded('reviews:' + key, true), toggle: key => toggleCard('reviews:' + key, true) }} onResume={state.resume}
+              pastCount={settled.length} ledger={<ActivityHistory state={personal} />} past={<>
+                <ul className="task-list">{settled.slice(0, past).map(row)}</ul>
+                <ShowMore hidden={settled.length - past} onMore={() => setLimits(current => ({ ...current, past: past + PAGE }))} />
+                {rows.length >= HISTORY_LIMIT && <p className="list-note">{t("Showing the latest {0} entries. Older history stays saved on this computer.", HISTORY_LIMIT)}</p>}
+              </>} />}
             {/* Groups move as one when the content above them changes, so their rows never slide on their own. */}
             {view && pointsReady && groups.map(group => {
               const focus = group.key === 'focus', others = tab === 'due' && group.key === 'tasks';
@@ -407,16 +404,18 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
                 <ShowMore hidden={group.items.length - limit} onMore={() => setLimits(current => ({ ...current, [key]: limit + PAGE }))} />
               </FoldCard>;
             })}
-            {tab === 'history' && rows.length >= HISTORY_LIMIT && <p className="list-note">
-              {t("Showing the latest {0} entries. Older history stays saved on this computer.", HISTORY_LIMIT)}</p>}
-            {view && rows.length === 0 && (
+            {tab === 'upcoming' && view && someday.items.length > 0 && <FoldCard key="upcoming:someday" title={t("No date yet")} count={someday.items.length}
+              folded={isFolded('upcoming:someday')} reduced={reduced} busy={saving} onToggle={() => toggleCard('upcoming:someday')}>
+              <SomedayList state={someday} today={today} disabled={saving} />
+            </FoldCard>}
+            {view && tab !== 'history' && rows.length === 0 && (tab === 'due' || someday.items.length === 0) && (
               <div className="empty glass">
                 <span className="empty-icon"><CheckIcon /></span>
-                <h3>{t(text.emptyTitle)}</h3>
-                <p>{t(text.emptyDescription)}</p>
+                <h3>{t(tabText[tab].emptyTitle)}</h3>
+                <p>{t(tabText[tab].emptyDescription)}</p>
                 {tab === 'due' && view.upcoming.length > 0 && (
                   <button className="text-button" onClick={() => setTab('upcoming')}>
-                    {t("View upcoming tasks")}
+                    {t("View what is planned")}
                   </button>
                 )}
               </div>
@@ -433,7 +432,6 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
                 </li>)}</ul>
               </FoldCard>;
             })}
-            {tab === 'history' && <ActivityHistory state={personal} />}
           </div>
           {tab === 'due' && progress && <ProgressPanel state={personal} habits={progress.habits} tasks={progress.tasks} day={day}
             onOpenRewards={() => setRewards(true)} onCloseDay={() => setClosing(true)} onReview={() => setReviewing(true)} />}
@@ -441,7 +439,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
         {/* Before the task window, so the review closes before a window it opens takes focus. */}
         {view && data && <WeeklyReview open={reviewing} today={view.today} reviews={reviews} votes={data.votes} busy={saving}
           onTarget={setTarget} onGraduate={review => state.graduate(review.id, review.title)} onEditPlan={editPlan} onStack={stack}
-          someday={someday.items.length} onOpenSomeday={() => { setReviewing(false); setPanel('someday'); }}
+          someday={someday.items.length} onOpenLater={() => { setReviewing(false); setPanel(null); setTab('upcoming'); }}
           onFinish={() => finishReview(true)} onClose={() => setReviewing(false)} />}
         <TaskSheet request={sheet} today={today} busy={saving} goals={goals.linkable} anchors={anchors} identities={data?.identities ?? []} habits={view?.recurrences.filter(isHabit).length ?? 0}
           reward={pinned && data ? { title: pinned.title, remaining: pinned.cost - data.balance } : null}

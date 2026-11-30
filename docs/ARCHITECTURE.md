@@ -10,7 +10,7 @@ FocusFlow runs a React renderer, a loopback HTTP service and SQLite on the same 
 | UI | [Workspace shell](../public/workspace/WorkspaceShell.tsx), [Personal](../public/today/TodayApp.tsx), [Projects](../public/projects/ProjectsApp.tsx) |
 | Requests and composition | [Client modules](../src/client), [HTTP checks](../src/http/request.ts), [workspace service](../src/workspace/server.ts), [store composition](../src/workspace/store.ts) |
 | Personal tasks, recurrence and points | [Tasks](../src/tasks), [calendar rules](../src/shared/calendar.ts), [habit rules](../src/shared/habits.ts) |
-| Someday, goals and long-term history | [Someday](../src/tasks/someday.ts), [goals](../src/tasks/goals.ts), [history marks](../src/shared/history.ts) |
+| Ideas for later, goals and long-term history | [ideas](../src/tasks/someday.ts), [goals](../src/tasks/goals.ts), [history marks](../src/shared/history.ts) |
 | Reviews and statistics | [Review rules](../src/shared/insights.ts), [statistics](../src/shared/stats.ts), [review data](../src/tasks/insights.ts), [wording](../public/today/review-text.ts) |
 | Files for AI tools | [Folder](../src/workspace/ai-folder.ts), [instructions and reports](../public/workspace/ai-texts.ts) |
 | Backups, export, start at login and reminders | [Data care](../src/workspace/care.ts), [export](../src/database/export.ts), [reminder checks](../public/workspace/useReminders.ts) |
@@ -29,7 +29,7 @@ Each Personal scoring rule also stores its habit plan: cue, time, place, two-min
 
 Every saved plan also appends a dated plan version, so history and reviews judge a day by the plan it had. Versions older than this table are recovered once, read-only, from local backups and marked as recovered. Entries may store when an activity started and ended; without them a start is worked out from the saved time and used only when it is plausible.
 
-Reviews are computed from saved records when they are opened; only week notes and experiments are stored. `stats.ts` holds exact tests, ranges and the correction for many tests, and knows nothing about habits. `insights.ts` turns records into achievements, comparisons and patterns without reading the clock or the database. Pattern tests use 182 days, keep the newest 56 aside to confirm what the earlier days suggest, and share one Benjamini-Hochberg correction. Wording stays in the renderer, so a report reads the same on screen and in a file, in either language.
+Reviews are computed from saved records when they are opened; only week notes are stored. (Migration 34 also made `personal_experiments`, which nothing uses now; applied migrations stay as they are.) `stats.ts` holds exact tests, ranges and the correction for many tests, and knows nothing about habits. `insights.ts` turns records into achievements, comparisons and patterns without reading the clock or the database. Pattern tests use 182 days, keep the newest 56 aside to confirm what the earlier days suggest, and share one Benjamini-Hochberg correction. Wording stays in the renderer. The screen shows one sentence and opens details on request; counts, ranges and test results go into the monthly report of the AI folder.
 
 The AI folder is the one automatic place where Personal data leaves the profile, and only as local files after the owner picks a folder. FocusFlow writes only inside a `FocusFlow-AI` folder it marked as its own, refuses links and folders with other files, and never writes to its `ai` subfolder. It reads back one analysis file per month and shows it as plain text. No provider adapter reads this folder.
 

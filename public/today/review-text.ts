@@ -1,10 +1,11 @@
 import { t } from '../workspace/locale.ts';
-import type { Change, Compared, Finding, Highlight, MonthReview, Outcome, Proposal, Row, Unit } from '../../src/shared/insights.ts';
+import type { Achievements, Change, Compared, Finding, Highlight, MonthReview, Row, Unit } from '../../src/shared/insights.ts';
 import { usualTime } from '../../src/shared/insights.ts';
 import { differenceRange, wilson } from '../../src/shared/stats.ts';
 import type { Range } from '../../src/shared/stats.ts';
 
-// Review findings in words, used on screen and in the monthly report for AI tools alike.
+// Reviews in words. The screen shows plain sentences; the counts, ranges and tests behind them go
+// into the monthly report for AI tools.
 const language = () => document.documentElement.lang;
 export const percent = (value: number) => Math.round(value * 100) + '%';
 export const clockText = (minutes: number) => String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(Math.round(minutes) % 60).padStart(2, '0');
@@ -20,7 +21,7 @@ export function amountText(unit: Unit, value: number): string {
 }
 export const rangeText = (range: Range) => percent(range.low) + '–' + percent(range.high);
 const signed = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '±') + Math.abs(Math.round(value * 100));
-export const differenceText = (range: Range) => t('{0} to {1} points', signed(range.low), signed(range.high));
+const differenceText = (range: Range) => t('{0} to {1} points', signed(range.low), signed(range.high));
 
 export function highlightText(highlight: Highlight): string {
   switch (highlight.kind) {
@@ -60,21 +61,35 @@ export function findingRange(finding: Finding): string {
 }
 export const stateText = (finding: Finding) => t({ confirmed: 'Confirmed', candidate: 'Candidate', described: 'Described' }[finding.state]);
 
-export function proposalText(proposal: Proposal): string {
-  switch (proposal.kind) {
-    case 'time': return t('Plan {0} for {1}, when you usually do it, for four weeks.', proposal.title, clockText(proposal.clock!));
-    case 'weekday': return t('Give {0} a smaller version on {1} for four weeks.', proposal.title, weekdayText(proposal.weekday!));
-    case 'smaller': return t('Make the start of {0} smaller for four weeks.', proposal.title);
-  }
+export const timesText = (value: { shown: number; due: number }) => t('{0}/{1} times', value.shown, value.due);
+// What opens below a habit in the month: plain sentences, and only what the records are sure of.
+export function habitNotes(row: Row, total: Achievements['totals'][number] | undefined, findings: Finding[]): string[] {
+  const notes: string[] = [];
+  const time = findings.find(item => item.kind === 'time'), gap = findings.find(item => item.kind === 'gap');
+  const recovery = findings.find(item => item.kind === 'recovery');
+  if (time && !usualTime(time.clock)) notes.push(t('No fixed time of day.'));
+  else if (time) notes.push(time.off !== null && time.plan !== null ? t('Usually starts around {0}; the plan says {1}.', clockText(time.clock.median), clockText(time.plan))
+    : t('Usually starts around {0}.', clockText(time.clock.median)));
+  if (row.unit !== 'check' && row.now.due) notes.push(t('Reached the goal {0} of {1} times.', row.now.goal, row.now.due) + (gap ? ' ' + t('It may be high for an ordinary day.') : ''));
+  if (recovery && recovery.returns) notes.push(t('After {0} misses you came straight back {1} times.', recovery.misses, recovery.returns));
+  const rates: [string, Compared | null][] = [['Month before {0}', row.previous], ['3-month average {0}', row.average3], ['12-month average {0}', row.average12], ['Year before {0}', row.lastYear]];
+  const past = rates.flatMap(([text, value]) => value && value.rate !== null ? [t(text, percent(value.rate))] : []);
+  if (past.length && row.now.due) notes.push([t('This month {0}', percent(row.now.shown / row.now.due)), ...past].join(' · '));
+  if (row.change === 'up') notes.push(t('That is a real rise on the month before.'));
+  if (row.change === 'down') notes.push(t('That is lower than the month before, more than usual ups and downs.'));
+  if (row.rank && row.rank.place <= 3) notes.push(t('Place {0} of {1} months.', row.rank.place, row.rank.of));
+  if (total && total.unit !== 'check' && total.lifetime > total.amount) notes.push(t('{0} since the start', amountText(total.unit, total.lifetime)));
+  for (const item of findings) if (item.state === 'confirmed' && item.kind !== 'together') notes.push(findingText(item));
+  return notes;
 }
-export function outcomeText(outcome: Outcome): string {
-  const now = outcome.total ? share(outcome.done, outcome.total) : t('no days yet');
-  const before = outcome.baselineTotal ? share(outcome.baselineDone, outcome.baselineTotal) : t('no days before');
-  const verdict = t({ early: 'Too early to say', helped: 'It helped', worse: 'It went worse', unclear: 'No clear difference' }[outcome.verdict]);
-  return t('{0}: {1} now, {2} in the eight weeks before.', verdict, now, before) + (outcome.difference ? ' ' + t('Likely difference: {0}', differenceText(outcome.difference)) : '');
+// The sentence on top of a month: what was done, and a rise only when it is more than chance.
+export function monthLead(review: MonthReview): string {
+  const all = review.rows.find(row => row.activity === null);
+  if (!all?.now.due) return t('No habit was due yet this month.');
+  return t('You showed up {0} of {1} times.', all.now.shown, all.now.due) + (all.change === 'up' ? ' ' + t('That is a real rise on the month before.') : '');
 }
 
-// The month in one sentence. It never calls chance a change.
+// The month in one sentence, for the report. It never calls chance a change.
 export function conclusion(review: MonthReview): string {
   const all = review.rows.find(row => row.activity === null);
   if (!all?.now.due) return t('No habit was due yet this month.');

@@ -4,9 +4,9 @@ import { addDays, localDay } from '../../../src/shared/calendar.ts';
 import { addSomeday, readSomeday, removeSomeday, scheduleSomeday } from '../../../src/client/someday.ts';
 import type { SomedayItem } from '../../../src/shared/someday.ts';
 import { dateText } from '../view-options.ts';
-import { CalendarIcon, CloseIcon, PlusIcon } from './Icons.tsx';
+import { CloseIcon, PlusIcon } from './Icons.tsx';
 
-// Loads the Someday list once, so the sidebar count and the weekly review can show it too.
+// Loads the ideas once, so the sidebar count and the weekly review can show them too.
 export function useSomeday(onPlanned: (title: string, date: string) => void) {
   const [items, setItems] = useState<SomedayItem[]>([]);
   const [busy, setBusy] = useState(false);
@@ -14,7 +14,7 @@ export function useSomeday(onPlanned: (title: string, date: string) => void) {
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
-    void readSomeday().then(value => { if (mounted.current) setItems(value); }).catch(() => { if (mounted.current) setError('Could not read the Someday list.'); });
+    void readSomeday().then(value => { if (mounted.current) setItems(value); }).catch(() => { if (mounted.current) setError('Could not read your ideas for later.'); });
     return () => { mounted.current = false; };
   }, []);
   async function run(work: () => Promise<SomedayItem[]>) {
@@ -34,28 +34,29 @@ export function useSomeday(onPlanned: (title: string, date: string) => void) {
 }
 export type SomedayController = ReturnType<typeof useSomeday>;
 
-// Ideas without a date. Capturing one keeps it off Today; planning one makes it a task on a date.
-export function SomedayList({ state, today, disabled }: { state: SomedayController; today: string; disabled: boolean }) {
+// Captures an idea without a date, which keeps it off Today.
+export function SomedayAdd({ state, disabled }: { state: SomedayController; disabled: boolean }) {
   const [draft, setDraft] = useState('');
-  const [picking, setPicking] = useState<{ id: string; date: string } | null>(null);
-  const [confirming, setConfirming] = useState<string | null>(null);
   const busy = disabled || state.busy;
-  return <div className="someday">
+  return <>
     <form className="quick-add glass" onSubmit={async event => {
       event.preventDefault();
       if (draft.trim() && await state.add(draft)) setDraft('');
     }}>
       <span className="quick-plus" aria-hidden="true"><PlusIcon /></span>
-      <input aria-label={t("Someday idea")} value={draft} maxLength={300} disabled={busy} autoComplete="off"
+      <input aria-label={t("Idea for later")} value={draft} maxLength={300} disabled={busy} autoComplete="off"
         placeholder={t("Write down an idea for later and press Enter")} onChange={event => setDraft(event.target.value)} />
     </form>
     {state.error && <p className="error" role="alert">{t(state.error)}</p>}
-    {state.items.length === 0 ? <div className="empty glass">
-      <span className="empty-icon"><CalendarIcon /></span>
-      <h3>{t("Nothing waiting for later")}</h3>
-      <p>{t("Keep ideas that are not urgent here, so Today stays clear. The weekly review reminds you to plan one or two.")}</p>
-    </div> : <section className="list-group glass" aria-label={t("Someday")}>
-      <ul className="task-list">{state.items.map(item => <li key={item.id} className="row-item">
+  </>;
+}
+
+// Ideas without a date. Planning one makes it a task on a date.
+export function SomedayList({ state, today, disabled }: { state: SomedayController; today: string; disabled: boolean }) {
+  const [picking, setPicking] = useState<{ id: string; date: string } | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const busy = disabled || state.busy;
+  return <ul className="task-list">{state.items.map(item => <li key={item.id} className="row-item">
         <div className="task someday-row">
           <div className="task-content">
             <span className="task-title">{item.title}</span>
@@ -84,7 +85,5 @@ export function SomedayList({ state, today, disabled }: { state: SomedayControll
               onClick={() => setConfirming(item.id)}><CloseIcon /></button>
           </div>}
         </div>
-      </li>)}</ul>
-    </section>}
-  </div>;
+      </li>)}</ul>;
 }

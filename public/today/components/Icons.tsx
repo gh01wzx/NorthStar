@@ -29,10 +29,6 @@ export function CalendarIcon() {
   return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14.5" rx="3.5" />
     <path d="M4 10.5h16M8.5 3.5v4M15.5 3.5v4" /></svg>;
 }
-export function HistoryIcon() {
-  return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" />
-    <path d="M7 3.5 6.7 6.7l3.2-.3M12 8.5V12l2.6 1.6" /></svg>;
-}
 export function GiftIcon() {
   return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8.5" width="16" height="4" rx="1.5" />
     <path d="M5.5 12.5v6A1.5 1.5 0 0 0 7 20h10a1.5 1.5 0 0 0 1.5-1.5v-6M12 8.5V20" />
@@ -41,16 +37,16 @@ export function GiftIcon() {
 export function FlagIcon() {
   return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20.5V4.5" /><path d="M6 5h10.5l-2.2 3.8 2.2 3.7H6" /></svg>;
 }
-export function InboxIcon() {
-  return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13.5 6.4 6.6A1.5 1.5 0 0 1 7.8 5.5h8.4a1.5 1.5 0 0 1 1.4 1.1l2.4 6.9V18a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18v-4.5Z" />
-    <path d="M4 13.5h4.5a3.5 3.5 0 0 0 7 0H20" /></svg>;
-}
 // A resolved row that was not completed: cancelled, rested or missed.
 export function DashIcon() {
   return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 12h9" /></svg>;
 }
 export function SparkIcon() {
   return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18" /></svg>;
+}
+// Points right; styles turn it down when what it belongs to is open.
+export function ChevronIcon() {
+  return <svg className="icon chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>;
 }
 export function ChartIcon() {
   return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V11M12 19V5M19 19v-6" /></svg>;

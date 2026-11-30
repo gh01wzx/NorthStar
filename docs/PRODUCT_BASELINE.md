@@ -17,6 +17,7 @@ These choices follow findings about what people tend to prefer across cultures. 
 
 - **Curves over sharp corners.** Surfaces use the shared corner scale, with smooth (squircle) corners where the browser supports them. Icons use rounded line ends; sharp text symbols are not used as icons.
 - **Easy to read.** Clear contrast, consistent alignment and familiar patterns. Text meets WCAG AA contrast (4.5:1 for small text). Card titles are short, in normal case and darker than row details.
+- **Simple first.** Every page opens with one sentence and at most three numbers; the rest opens on request. Keep functions, show less: statistics decide what is worth saying and stay out of sight (owner decision, 2026-11-30).
 - **Moderate complexity.** Today shows only what helps now. Before adding anything to Today, check that it does not make the page busier; management tools belong where they are used, such as the task editor.
 - **Colors.** Blue and violet carry the brand. Avoid dark yellow, olive and brown, which people widely dislike; warnings use a clean red-orange.
 - **Natural motion.** Animations ease like physical objects (springs or eased curves), never move at a constant speed, and respect reduced motion.
@@ -29,7 +30,7 @@ These choices follow findings about what people tend to prefer across cultures. 
 - Daily and weekly recurrence; repeating tasks can also repeat monthly, quarterly or yearly.
 - Missed recurring periods remain recorded without accumulating overdue instances.
 - Recurrence editing, timezone and week-boundary defaults need explicit design/tests.
-- Day, week, month and year reviews lead with what was achieved and never shame a bad day. Showing up, maintaining and reaching the goal are separate; below the goal is not "not done". A change is named only when it is more than chance, ranges come with rates, and no review claims a cause (owner decision, 2026-11-30).
+- Day, week, month and year reviews lead with what was achieved and never shame a bad day. Showing up, maintaining and reaching the goal are separate; below the goal is not "not done". A change is named only when it is more than chance, and no review claims a cause (owner decision, 2026-11-30).
 - Analysis by AI happens outside FocusFlow: it only writes files to a folder the owner picks, off by default (owner decision, 2026-11-30).
 
 ## Projects

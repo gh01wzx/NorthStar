@@ -31,7 +31,7 @@ export function createSomeday(repository: ReturnType<typeof createSomedayReposit
     },
     schedule(id: string, input: unknown) {
       const item = repository.find(id);
-      if (!item) throw new TaskInputError('This idea is no longer in Someday.');
+      if (!item) throw new TaskInputError('This idea is no longer in Later.');
       const plannedDate = input && typeof input === 'object' ? (input as Record<string, unknown>).plannedDate : undefined;
       addTask({ title: item.title, plannedDate }, () => repository.remove(id));
       return repository.list();
