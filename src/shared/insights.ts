@@ -1,9 +1,10 @@
 import { addDays, addMonths, daysBetween } from './calendar.ts';
-import { tiersOf } from './habits.ts';
-import { believable, clockDifference, clockSummary, differenceRange, fisherExact, trend, wilson } from './stats.ts';
+import { outcomeOf, runsOf, tiersOf } from './habits.ts';
+import type { Outcome } from './personal.ts';
+import { believable, clockDifference, clockSummary, fisherExact, trend, wilson } from './stats.ts';
 import type { ClockSummary, Range } from './stats.ts';
 
-// What the day, week, month and year reviews say. Everything is derived from saved records, so a
+// What the day, the week and the monthly report say; periods.ts builds the Reviews page on it. Everything is derived from saved records, so a
 // review can be read again at any time. Words are written by the interface in the chosen language.
 
 export interface PlanVersion {
@@ -47,18 +48,21 @@ export const withoutWords = (data: InsightData): InsightData => {
 export const unitOf = (activity: Pick<Activity, 'mode' | 'unit'>): Unit => activity.mode === 'complete' ? 'check' : activity.unit;
 const weekdayOf = (day: string) => new Date(day + 'T12:00:00Z').getUTCDay();
 export const mondayOf = (day: string) => addDays(day, -((weekdayOf(day) + 6) % 7));
-const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
+export const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
 
-// A closed chance to do something: how often it was due, shown up for, and done to the goal. A
-// missed habit that was started still counts as shown up; only rest days are left out.
-export interface Time { activity: string; day: string; due: number; shown: number; goal: number }
+// A closed chance to do something: how often it was due, shown up for, maintained and done to the
+// goal. A missed habit that was started still counts as shown up; only rest days are left out.
+export interface Time { activity: string; day: string; due: number; shown: number; maintain: number; goal: number }
 export interface Book {
   data: InsightData; byId: Map<string, Activity>; times: Time[];
   // Activity -> day -> amount done that day (1 for a check-off).
   amounts: Map<string, Map<string, number>>;
   versions: Map<string, PlanVersion[]>;
-  // The closed times of each activity, oldest first.
+  // The closed times of each activity, oldest first, and what is done of the one still open.
   timesOf: Map<string, Time[]>;
+  openOf: Map<string, Time[]>;
+  // How each occurrence ended, oldest first. One still open counts once it is started.
+  marksOf: Map<string, { day: string; outcome: Outcome }[]>;
 }
 
 export function openBook(data: InsightData): Book {
@@ -74,38 +78,31 @@ export function openBook(data: InsightData): Book {
     add(amounts, log.activity, log.day, log.amount);
     add(perOccurrence, log.occurrence, log.day, log.amount);
   }
-  const times: Time[] = [];
-  for (const occurrence of data.occurrences) {
-    const activity = byId.get(occurrence.activity);
+  const times: Time[] = [], timesOf = new Map<string, Time[]>(), openOf = new Map<string, Time[]>(), marksOf: Book['marksOf'] = new Map();
+  const put = <T>(map: Map<string, T[]>, key: string, value: T) => { const list = map.get(key); if (list) list.push(value); else map.set(key, [value]); };
+  // Occurrences come oldest first, so every list here is in order too.
+  for (const { id, activity: key, day, status } of data.occurrences) {
+    const activity = byId.get(key);
     if (!activity) continue;
-    const plan = planOn(versions.get(activity.id), occurrence.day) ?? activity;
+    const days = [...perOccurrence.get(id)?.values() ?? []], total = sum(days), closed = status === 'completed' || status === 'missed';
+    const outcome = status === 'pending' ? total > 0 ? 'started' : null : outcomeOf(status, total);
+    if (outcome) put(marksOf, key, { day, outcome });
+    if (status === 'cancelled') continue;
+    const plan = planOn(versions.get(key), day) ?? activity, done = status === 'completed';
+    let time: Time;
     if (plan.mode === 'complete') {
-      if (occurrence.status === 'completed') add(amounts, activity.id, occurrence.day, 1);
-      if (occurrence.status === 'completed' || occurrence.status === 'missed') {
-        const done = occurrence.status === 'completed' ? 1 : 0;
-        times.push({ activity: activity.id, day: occurrence.day, due: 1, shown: done, goal: done });
-      }
-      continue;
+      if (done) add(amounts, key, day, 1);
+      const value = done ? 1 : 0;
+      time = { activity: key, day, due: 1, shown: value, maintain: value, goal: value };
+    } else {
+      const tiers = tiersOf(plan), weekly = activity.anyDays ? plan.timesPerWeek : null;
+      const reached = (least: number) => weekly ? Math.min(weekly, days.filter(amount => amount >= least).length) : done || total >= least ? 1 : 0;
+      time = { activity: key, day, due: weekly ?? 1, shown: reached(activity.habit ? tiers.start : 1), maintain: reached(activity.habit ? tiers.maintain : plan.target), goal: reached(plan.target) };
     }
-    if (occurrence.status !== 'completed' && occurrence.status !== 'missed') continue;
-    const days = [...(perOccurrence.get(occurrence.id)?.values() ?? [])];
-    const least = activity.habit ? tiersOf(plan).start : 1;
-    if (activity.anyDays && plan.timesPerWeek) {
-      times.push({ activity: activity.id, day: occurrence.day, due: plan.timesPerWeek,
-        shown: Math.min(plan.timesPerWeek, days.filter(amount => amount >= least).length),
-        goal: Math.min(plan.timesPerWeek, days.filter(amount => amount >= plan.target).length) });
-      continue;
-    }
-    const total = sum(days), finished = occurrence.status === 'completed';
-    times.push({ activity: activity.id, day: occurrence.day, due: 1, shown: finished || total >= least ? 1 : 0, goal: finished || total >= plan.target ? 1 : 0 });
+    if (closed) { times.push(time); put(timesOf, key, time); }
+    else if (time.shown) put(openOf, key, { ...time, due: time.shown });
   }
-  times.sort((a, b) => a.day.localeCompare(b.day));
-  const timesOf = new Map<string, Time[]>();
-  for (const time of times) {
-    const list = timesOf.get(time.activity);
-    if (list) list.push(time); else timesOf.set(time.activity, [time]);
-  }
-  return { data, byId, times, amounts, versions, timesOf };
+  return { data, byId, times, amounts, versions, timesOf, openOf, marksOf };
 }
 
 // ---- When things were done ----
@@ -150,7 +147,7 @@ const clockOf = (at: number, offset: number) => ((Math.floor(at / 60_000) - offs
 // ---- Counting ----
 
 export interface Tally { due: number; shown: number; goal: number; amount: number; days: number }
-function tally(book: Book, from: string, to: string, pick: (activity: Activity) => boolean): Tally {
+export function tally(book: Book, from: string, to: string, pick: (activity: Activity) => boolean): Tally {
   const result: Tally = { due: 0, shown: 0, goal: 0, amount: 0, days: 0 };
   for (const time of book.times) if (time.day >= from && time.day <= to && pick(book.byId.get(time.activity)!)) {
     result.due += time.due; result.shown += time.shown; result.goal += time.goal;
@@ -162,8 +159,8 @@ function tally(book: Book, from: string, to: string, pick: (activity: Activity) 
   result.days = days.size;
   return result;
 }
-const only = (id: string) => (activity: Activity) => activity.id === id;
-const habits = (activity: Activity) => activity.habit;
+export const only = (id: string) => (activity: Activity) => activity.id === id;
+export const habits = (activity: Activity) => activity.habit;
 
 // ---- Achievements ----
 
@@ -229,7 +226,7 @@ function highlightsOn(book: Book, day: string): Highlight[] {
 
 // A day in two sentences: the best true thing about it, and what one habit adds up to so far. Each
 // day names another habit, so the totals stay company without becoming a list.
-export interface DayReview { day: string; highlight: Highlight; soFar: Highlight | null }
+export interface DayReview { highlight: Highlight; soFar: Highlight | null }
 export function dayReview(book: Book, day: string): DayReview {
   const highlight = highlightsOn(book, day)[0]!;
   const said = highlight.kind === 'total' || highlight.kind === 'milestone' ? highlight.activity : '';
@@ -237,7 +234,7 @@ export function dayReview(book: Book, day: string): DayReview {
     const all = upTo(book.amounts.get(activity.id) ?? new Map(), day, true), unit = unitOf(activity);
     return all.count ? [{ kind: 'total', activity: activity.id, title: activity.title, unit, value: unit === 'check' ? all.count : all.amount }] : [];
   });
-  return { day, highlight, soFar: totals[daysBetween('1970-01-01', day) % totals.length] ?? null };
+  return { highlight, soFar: totals[daysBetween('1970-01-01', day) % totals.length] ?? null };
 }
 
 function milestones(book: Book, from: string, to: string): { day: string; highlight: Highlight }[] {
@@ -251,7 +248,7 @@ function milestones(book: Book, from: string, to: string): { day: string; highli
 }
 
 export interface WeekReview {
-  from: string; to: string; minutes: number; activeDays: number; tasks: number; note: string; noteWeek: string;
+  activeDays: number; note: string; noteWeek: string;
   best: { title: string; shown: number; due: number } | null;
   improved: { title: string; unit: Unit; by: number; more: 'times' | 'amount' } | null;
   hardest: { day: string; titles: string[] } | null;
@@ -270,9 +267,7 @@ export function weekReview(book: Book, today: string): WeekReview {
     titles: [...book.amounts].filter(([, days]) => (days.get(day) ?? 0) > 0).map(([id]) => book.byId.get(id)!.title) })).filter(item => item.titles.length);
   const hardest = perDay.length > 2 ? [...perDay].sort((a, b) => a.titles.length - b.titles.length)[0]! : null;
   const marks = milestones(book, from, to);
-  return { from, to, activeDays: perDay.length, note: book.data.notes[noteWeek] ?? '', noteWeek,
-    minutes: tally(book, from, to, activity => unitOf(activity) === 'minutes').amount,
-    tasks: sum(Array.from({ length: 7 }, (_, index) => book.data.tasksDone[addDays(from, index)] ?? 0)),
+  return { activeDays: perDay.length, note: book.data.notes[noteWeek] ?? '', noteWeek,
     best: best ? { title: best.activity.title, shown: best.now.shown, due: best.now.due } : null,
     improved: improved ? { title: improved.row.activity.title, unit: unitOf(improved.row.activity),
       ...(improved.times > 0 ? { by: improved.times, more: 'times' as const } : { by: improved.row.now.amount - improved.row.before.amount, more: 'amount' as const }) } : null,
@@ -285,19 +280,20 @@ export function weekReview(book: Book, today: string): WeekReview {
 export type Change = 'up' | 'down' | 'steady' | 'few' | 'none';
 export interface Compared { rate: number | null; amount: number }
 export interface Row {
-  activity: string | null; title: string; habit: boolean; unit: Unit; now: Tally; range: Range; change: Change; difference: Range | null;
+  activity: string | null; title: string; habit: boolean; unit: Unit; now: Tally; range: Range; change: Change;
   previous: Compared | null; average3: Compared | null; average12: Compared | null; lastYear: Compared | null;
   rank: { place: number; of: number } | null;
 }
-const LEAST = 10;
+// Fewer times than this are not tested: they cannot tell a change from chance.
+export const LEAST = 10;
 const compared = (value: Tally): Compared | null => value.due || value.amount ? { rate: value.due ? value.shown / value.due : null, amount: value.amount } : null;
 export const monthStart = (month: string) => month + '-01';
-const monthEnd = (month: string) => addDays(addMonths(monthStart(month), 1)!, -1);
+export const monthEnd = (month: string) => addDays(addMonths(monthStart(month), 1)!, -1);
 export const shiftMonth = (month: string, by: number) => addMonths(monthStart(month), by)!.slice(0, 7);
 
 // Last month's rate as it would be with this month's mix of weekdays, where there is enough to say.
-function matchedRate(book: Book, pick: (activity: Activity) => boolean, now: [string, string], before: [string, string]): number | null {
-  const group = ([from, to]: [string, string]) => {
+function matchedRate(book: Book, pick: (activity: Activity) => boolean, now: Span, before: Span): number | null {
+  const group = ([from, to]: Span) => {
     const days = Array.from({ length: 7 }, () => ({ due: 0, shown: 0 }));
     for (const time of book.times) if (time.day >= from && time.day <= to && pick(book.byId.get(time.activity)!)) {
       const cell = days[weekdayOf(time.day)]!; cell.due += time.due; cell.shown += time.shown;
@@ -309,10 +305,19 @@ function matchedRate(book: Book, pick: (activity: Activity) => boolean, now: [st
   return sum(a.map((cell, index) => cell.due ? cell.due / due * b[index]!.shown / b[index]!.due : 0));
 }
 
-function compareRows(book: Book, month: string, to: string, whole: boolean): Row[] {
+export type Span = [from: string, to: string];
+// All habits together are compared only over those due in both stretches. Otherwise stopping a
+// habit that never worked, or adding an easy one, would look like doing better.
+export function sameHabits(book: Book, now: Span, earlier: Span): (activity: Activity) => boolean {
+  const due = (span: Span, id: string) => tally(book, ...span, only(id)).due > 0;
+  const same = new Set(book.data.activities.filter(habits).filter(({ id }) => due(now, id) && due(earlier, id)).map(activity => activity.id));
+  return activity => same.has(activity.id);
+}
+
+export function compareRows(book: Book, month: string, to: string, whole: boolean): Row[] {
   const from = monthStart(month), length = daysBetween(from, to) + 1;
   // A month still running is compared with the same number of days, never with a whole month.
-  const span = (other: string): [string, string] => {
+  const span = (other: string): Span => {
     const start = monthStart(other), end = monthEnd(other), same = addDays(start, length - 1);
     return [start, whole || same > end ? end : same];
   };
@@ -324,12 +329,9 @@ function compareRows(book: Book, month: string, to: string, whole: boolean): Row
   const rows = groups.map(({ pick, ...group }) => {
     const now = tally(book, from, to, pick);
     const at = (by: number) => { const other = shiftMonth(month, by); return monthEnd(other) >= first ? tally(book, ...span(other), pick) : null; };
-    // All habits together are compared only over those due in both months. Otherwise stopping a habit
-    // that never worked, or adding an easy one, would look like doing better.
-    const span1 = span(shiftMonth(month, -1));
-    const same = group.activity === null ? (activity: Activity) => pick(activity) && tally(book, from, to, only(activity.id)).due > 0 && tally(book, ...span1, only(activity.id)).due > 0 : pick;
+    const last = span(shiftMonth(month, -1)), same = group.activity === null ? sameHabits(book, [from, to], last) : pick;
     const matching = group.activity === null ? tally(book, from, to, same) : now;
-    const before = at(-1) && tally(book, ...span1, same), past = Array.from({ length: 12 }, (_, index) => at(-index - 1));
+    const before = at(-1) && tally(book, ...last, same), past = Array.from({ length: 12 }, (_, index) => at(-index - 1));
     const average = (list: (Tally | null)[], least: number): Compared | null => {
       const found = list.filter((item): item is Tally => !!item && item.due >= 5);
       return found.length >= least ? { rate: sum(found.map(item => item.shown / item.due)) / found.length, amount: sum(found.map(item => item.amount)) / found.length } : null;
@@ -342,7 +344,7 @@ function compareRows(book: Book, month: string, to: string, whole: boolean): Row
     }
     const share = now.due ? now.shown / now.due : 0;
     const previous = before && compared(before);
-    const matched = before && matchedRate(book, same, [from, to], span1);
+    const matched = before && matchedRate(book, same, [from, to], last);
     return { ...group, now, range: wilson(now.shown, now.due), before, matching,
       previous: previous && matched !== null && matched !== undefined ? { ...previous, rate: matched } : previous,
       average3: average(past.slice(0, 3), 2), average12: average(past, 4), lastYear: year && compared(year),
@@ -353,7 +355,7 @@ function compareRows(book: Book, month: string, to: string, whole: boolean): Row
   return rows.map(({ before, matching, p, ...row }) => {
     const change: Change = !before?.due ? 'none' : p === null ? 'few' : !real[tested.findIndex(item => item.activity === row.activity)] ? 'steady'
       : matching.shown / matching.due > before.shown / before.due ? 'up' : 'down';
-    return { ...row, change, difference: before?.due && matching.due ? differenceRange(matching.shown, matching.due, before.shown, before.due) : null };
+    return { ...row, change };
   });
 }
 
@@ -363,9 +365,9 @@ export type Finding = { activity: string; title: string; state: 'confirmed' | 'c
   | { kind: 'weekday'; weekday: number; done: number; total: number; otherDone: number; otherTotal: number }
   | { kind: 'together'; with: string; done: number; total: number; otherDone: number; otherTotal: number }
   | { kind: 'trend'; direction: number; weeks: number }
-  | { kind: 'time'; clock: ClockSummary; plan: number | null; off: number | null; share: number }
+  | { kind: 'time'; clock: ClockSummary; plan: number | null; off: number | null }
   | { kind: 'gap'; shown: number; goal: number; total: number }
-  | { kind: 'recovery'; returns: number; misses: number; days: number });
+  | { kind: 'recovery'; returns: number; misses: number });
 // Starts within six hours are a usual time. Wider than that, there is no one time to plan for.
 export const usualTime = (clock: ClockSummary) => (clock.to - clock.from + 1440) % 1440 <= 360;
 export interface Patterns { findings: Finding[]; tested: number; weeks: number; needed: number }
@@ -431,40 +433,37 @@ export function patterns(book: Book, to: string): Patterns {
     if (clock) {
       const plan = activity.time ? Number(activity.time.slice(0, 2)) * 60 + Number(activity.time.slice(3)) : null;
       const off = plan !== null && clock.range && (clockDifference(clock.range.low, plan) < 0 || clockDifference(clock.range.high, plan) > 0) ? clockDifference(plan, clock.median) : null;
-      described.push({ ...base, kind: 'time', clock, plan, off: off !== null && Math.abs(off) >= 30 ? off : null, share: starts.length });
+      described.push({ ...base, kind: 'time', clock, plan, off: off !== null && Math.abs(off) >= 30 ? off : null });
     }
     if (activity.mode === 'minutes' && activity.habit && mine.length >= LEAST && wilson(shown, mine.length).low > 0.5 && wilson(goal, mine.length).high < 0.5) {
       described.push({ ...base, kind: 'gap', shown, goal, total: mine.length });
     }
     const runs = mine.filter(time => !time.shown && mine.find(next => next.day > time.day));
     const returns = runs.filter(time => mine.find(next => next.day > time.day)!.shown).length;
-    if (activity.habit && runs.length >= 3) described.push({ ...base, kind: 'recovery', returns, misses: runs.length, days: mine.length });
+    if (activity.habit && runs.length >= 3) described.push({ ...base, kind: 'recovery', returns, misses: runs.length });
   }
   const first = times[0]?.day;
   const weeks = first ? Math.floor((daysBetween(first, to) + 1) / 7) : 0;
   return { findings: [...found.sort((a, b) => Number(b.state === 'confirmed') - Number(a.state === 'confirmed')), ...described], tested: candidates.length, weeks, needed: Math.max(0, 8 - weeks) };
 }
 
-// ---- Month and year ----
+// ---- The month, for the report ----
 
 export interface Achievements {
   minutes: number; activeDays: number; tasks: number; comebacks: number; milestones: { day: string; highlight: Highlight }[];
-  totals: { activity: string; title: string; unit: Unit; amount: number; days: number; lifetime: number }[];
+  totals: { title: string; unit: Unit; amount: number; days: number; lifetime: number }[];
   longestRun: { title: string; days: number } | null;
 }
 function achievements(book: Book, from: string, to: string): Achievements {
   const marks = milestones(book, from, to);
   const totals = book.data.activities.map(activity => {
     const value = tally(book, from, to, only(activity.id)), unit = unitOf(activity), all = upTo(book.amounts.get(activity.id) ?? new Map(), to, true);
-    return { activity: activity.id, title: activity.title, unit, amount: value.amount, days: value.days, lifetime: unit === 'check' ? all.count : all.amount };
+    return { title: activity.title, unit, amount: value.amount, days: value.days, lifetime: unit === 'check' ? all.count : all.amount };
   }).filter(item => item.amount > 0).sort((a, b) => Number(b.unit === 'minutes') - Number(a.unit === 'minutes') || b.amount - a.amount);
   let longestRun: Achievements['longestRun'] = null;
-  for (const activity of book.data.activities.filter(habits)) {
-    let run = 0;
-    for (const time of book.times) if (time.activity === activity.id && time.day >= from && time.day <= to) {
-      run = time.shown ? run + 1 : 0;
-      if (run > (longestRun?.days ?? 1)) longestRun = { title: activity.title, days: run };
-    }
+  for (const { id, title } of book.data.activities.filter(habits)) {
+    const { longest } = runsOf((book.marksOf.get(id) ?? []).filter(mark => mark.day >= from && mark.day <= to).map(mark => mark.outcome));
+    if (longest > (longestRun?.days ?? 1)) longestRun = { title, days: longest };
   }
   let tasks = 0;
   for (const [day, count] of Object.entries(book.data.tasksDone)) if (day >= from && day <= to) tasks += count;
@@ -473,32 +472,14 @@ function achievements(book: Book, from: string, to: string): Achievements {
 }
 
 export interface MonthReview {
-  month: string; from: string; to: string; whole: boolean; days: number; first: string; achievements: Achievements; rows: Row[];
+  month: string; from: string; to: string; whole: boolean; achievements: Achievements; rows: Row[];
   patterns: Patterns; notes: { week: string; note: string }[];
 }
 export function monthReview(book: Book, month: string): MonthReview {
   const { today } = book.data, from = monthStart(month), yesterday = addDays(today, -1), end = monthEnd(month);
   const whole = end <= yesterday, to = whole ? end : yesterday < from ? from : yesterday;
-  return { month, from, to, whole, days: daysBetween(from, to) + 1, first: firstDay(book), achievements: achievements(book, from, whole ? end : today < end ? today : end),
+  return { month, from, to, whole, achievements: achievements(book, from, whole ? end : today < end ? today : end),
     rows: compareRows(book, month, to, whole), patterns: patterns(book, to),
     notes: Object.entries(book.data.notes).filter(([week]) => week <= end && addDays(week, 6) >= from).sort().map(([week, note]) => ({ week, note })) };
 }
-const firstDay = (book: Book) => book.data.logs.reduce((day, log) => log.day < day ? log.day : day, book.times[0]?.day ?? book.data.today);
-
-export interface YearReview {
-  year: number; from: string; to: string; whole: boolean; first: string; achievements: Achievements;
-  months: { month: string; due: number; shown: number; minutes: number; activeDays: number }[];
-  now: Tally; lastYear: Tally | null;
-}
-export function yearReview(book: Book, year: number): YearReview {
-  const { today } = book.data, from = year + '-01-01', end = year + '-12-31', yesterday = addDays(today, -1);
-  const whole = end <= yesterday, to = whole ? end : yesterday < from ? from : yesterday, first = firstDay(book);
-  const back = (day: string) => addMonths(day, -12)!;
-  return { year, from, to, whole, first, achievements: achievements(book, from, whole ? end : today),
-    now: tally(book, from, to, habits), lastYear: first <= back(to) ? tally(book, back(from), back(to), habits) : null,
-    months: Array.from({ length: 12 }, (_, index) => `${year}-${String(index + 1).padStart(2, '0')}`).filter(month => monthStart(month) <= today && monthEnd(month) >= first).map(month => {
-      const value = tally(book, monthStart(month), monthEnd(month) < to ? monthEnd(month) : to, habits);
-      return { month, due: value.due, shown: value.shown, activeDays: tally(book, monthStart(month), monthEnd(month), () => true).days,
-        minutes: tally(book, monthStart(month), monthEnd(month), activity => unitOf(activity) === 'minutes').amount };
-    }) };
-}
+export const firstDay = (book: Book) => book.data.logs.reduce((day, log) => log.day < day ? log.day : day, book.times[0]?.day ?? book.data.today);

@@ -1,6 +1,7 @@
 import { parseAiFolder } from '../shared/ai-folder.ts';
 import type { AiTexts } from '../shared/ai-folder.ts';
-import type { DayReview, MonthReview, WeekReview, YearReview } from '../shared/insights.ts';
+import type { DayReview, MonthReview, WeekReview } from '../shared/insights.ts';
+import type { Analysis, Scope, Stats } from '../shared/periods.ts';
 
 async function request(path: string, body?: unknown): Promise<Record<string, unknown>> {
   const response = await fetch('/api/' + path, body === undefined ? { cache: 'no-store' }
@@ -17,8 +18,9 @@ function review<T>(value: Record<string, unknown>, ...lists: string[]): T {
 }
 export const readDay = async () => review<DayReview>(await request('insights/day'));
 export const readWeek = async () => review<WeekReview>(await request('insights/week'), 'milestones');
-export const readMonth = async (month: string) => review<MonthReview>(await request('insights/month/' + month), 'rows', 'notes');
-export const readYear = async (year: number) => review<YearReview>(await request('insights/year/' + year), 'months');
+const period = (scope: Scope, value: string) => scope + (value ? '/' + value : '');
+export const readStats = async (scope: Scope, value = '') => review<Stats>(await request('insights/stats/' + period(scope, value)), 'rows');
+export const readPeriodAnalysis = async (scope: Scope, value = '') => review<Analysis>(await request('insights/analysis/' + period(scope, value)), 'rows', 'notes');
 export const saveWeekNote = (week: string, note: string) => request('insights/note', { week, note });
 
 export const readAiFolder = async () => parseAiFolder(await request('ai-folder'));

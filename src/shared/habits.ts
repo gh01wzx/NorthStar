@@ -1,7 +1,7 @@
 import { isHabit } from './tasks.ts';
 import { addDays, daysBetween, localDay, nextOccurrence } from './calendar.ts';
 import { occurrenceEnd } from './weekdays.ts';
-import type { HabitPlan, Outcome, ScoringRule } from './personal.ts';
+import type { HabitPlan, Outcome, ScoringRule, Track } from './personal.ts';
 import type { RecurrenceRule, Task, TaskStatus, TaskView } from './tasks.ts';
 
 // Habit-tracking views derived from saved tasks. These rules never change data.
@@ -26,34 +26,30 @@ export function cueLine(plan: Pick<HabitPlan, 'cue' | 'time' | 'place'> | undefi
   return [plan.cue && after(plan.cue), plan.time, plan.place].filter(Boolean).join(' · ');
 }
 
-// A cancelled occurrence is a rest day. Minutes logged on a missed timed habit still count as showing up.
-export function habitInsight(task: Task, history: Task[], today: { done: boolean; started: boolean },
-  startedOn: (day: string) => boolean = () => false): HabitInsight {
-  const past: Mark[] = history.filter(item => item.recurrenceId === task.recurrenceId && item.plannedDate < task.plannedDate)
-    .sort((a, b) => a.plannedDate.localeCompare(b.plannedDate))
-    .map(item => item.status === 'completed' ? 'done' : item.status === 'cancelled' ? 'rest'
-      : startedOn(item.plannedDate) ? 'started' : 'missed');
-  const current: Mark = today.done ? 'done' : today.started ? 'started' : 'open';
-  const shown = (mark: Mark) => mark === 'done' || mark === 'started';
-  let chain = shown(current) ? 1 : 0;
-  let misses = 0;
-  for (let index = past.length - 1; index >= 0; index--) {
-    const mark = past[index]!;
-    if (mark === 'rest') continue;
-    if (mark === 'missed') {
-      if (++misses >= 2) break;
-      continue;
-    }
+const shown = (mark: Mark) => mark === 'done' || mark === 'started';
+// Occurrences shown up for in a row, oldest first: the run that is still going and the longest one.
+// One miss is forgiven, two in a row end the run, and rest days neither count nor break it.
+export function runsOf(outcomes: Iterable<Outcome>): { now: number; longest: number } {
+  let now = 0, longest = 0, misses = 0;
+  for (const outcome of outcomes) {
+    if (outcome === 'rest') continue;
+    if (outcome === 'missed') { if (++misses >= 2) now = 0; continue; }
     misses = 0;
-    chain++;
+    longest = Math.max(longest, ++now);
   }
-  const counted = [...past, ...(shown(current) ? [current] : [])].filter(mark => mark !== 'rest').slice(-7);
-  const last = [...past].reverse().find(mark => mark !== 'rest');
+  return { now, longest };
+}
+
+// The track holds what came before; today's state adds to it.
+export function habitInsight(track: Track | undefined, today: { done: boolean; started: boolean }): HabitInsight {
+  const past = track?.marks ?? [];
+  const current: Mark = today.done ? 'done' : today.started ? 'started' : 'open';
+  const counted = [...past, ...(current === 'open' ? [] : [current])].filter(mark => mark !== 'rest').slice(-7);
   return {
     marks: [...past.slice(-6), current],
-    chain,
+    chain: (track?.chain ?? 0) + (shown(current) ? 1 : 0),
     consistency: { shown: counted.filter(shown).length, total: counted.length },
-    missedLast: last === 'missed' && !shown(current),
+    missedLast: past.findLast(mark => mark !== 'rest') === 'missed' && !shown(current),
   };
 }
 
@@ -183,7 +179,6 @@ export function reviewHabits(today: string, schedules: RecurrenceRule[], rules: 
   recent: Record<string, Record<string, Outcome>>): HabitReview[] {
   const lastWeek = Array.from({ length: 7 }, (_, index) => addDays(today, index - 7));
   const weekBefore = lastWeek.map(day => addDays(day, -7));
-  const shown = (outcome: Outcome) => outcome === 'done' || outcome === 'started';
   const met = (outcome: Outcome) => outcome === 'done';
   const steady = (progress: Progress) => progress.total > 0 && progress.done / progress.total >= STEADY;
   const started = schedules.filter(schedule => isHabit(schedule) && schedule.startDate <= today);
@@ -214,15 +209,14 @@ export function reviewHabits(today: string, schedules: RecurrenceRule[], rules: 
   });
 }
 
-// Days in a row, before today, on which every scheduled habit reached done. Rest days and days
-// with nothing scheduled neither count nor break the run. The window is the recent outcomes kept.
-export function fullDaysBefore(today: string, habitIds: string[], recent: Record<string, Record<string, Outcome>>): number {
+// Days in a row, before today, on which every scheduled habit was done or started, as today's ring
+// counts them. Rest days and days with nothing scheduled neither count nor break the run.
+export function fullDaysBefore(today: string, habits: readonly (readonly { day: string; outcome: Outcome }[])[]): number {
+  const days = new Map<string, boolean>();
+  for (const { day, outcome } of habits.flat()) if (outcome !== 'rest' && day < today) days.set(day, (days.get(day) ?? true) && shown(outcome));
   let run = 0;
-  for (let back = 1; back <= 14; back++) {
-    const day = addDays(today, -back);
-    const outcomes = habitIds.map(id => recent[id]?.[day]).filter((outcome): outcome is Outcome => !!outcome && outcome !== 'rest');
-    if (!outcomes.length) continue;
-    if (outcomes.some(outcome => outcome !== 'done')) break;
+  for (const day of [...days.keys()].sort().reverse()) {
+    if (!days.get(day)) break;
     run++;
   }
   return run;

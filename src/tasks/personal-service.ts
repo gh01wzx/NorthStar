@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { editSchedule } from './edit-schedule.ts';
 import { addDays, localDay, validDate } from '../shared/calendar.ts';
 import { occurrenceEnd } from '../shared/weekdays.ts';
-import { goalBonus, tierLevel, tiersOf } from '../shared/habits.ts';
+import { fullDaysBefore, goalBonus, runsOf, tierLevel, tiersOf } from '../shared/habits.ts';
 import { HISTORY_WEEKS } from '../shared/history.ts';
 import { planOn, versionsBySubject } from '../shared/insights.ts';
 import type { DayMark, HabitHistoryView } from '../shared/history.ts';
@@ -98,8 +98,11 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
   const view = (now: Date): PersonalView => {
     const day = localDay(now);
     const days = Array.from({ length: 7 }, (_, i) => addDays(day, i - 6));
+    const past = repository.outcomesBefore(day);
     return { day, week: { days, minutes: repository.week(days[0]!, day), points: repository.weekPoints(days[0]!, day) },
       recent: repository.recent(addDays(day, -14), addDays(day, -1)), votes: repository.votes(),
+      tracks: Object.fromEntries(past.map(({ habit, outcomes }) => [habit, { marks: outcomes.slice(0, 7).map(item => item.outcome).reverse(), chain: runsOf(outcomes.map(item => item.outcome).reverse()).now }])),
+      fullDays: fullDaysBefore(day, past.map(item => item.outcomes)),
       ...repository.totals(day), rules: repository.rules(), identities: repository.identities(), entries: repository.entries(),
       rewards: repository.rewards().filter(item => !item.archived), preferences: preferences(), progress: repository.progress(),
       pause: currentPause(day) };
@@ -296,10 +299,9 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
   }
   // About half a year of marks per habit. A day takes its occurrence's outcome and then the tier its
   // logged amount reached; a day with a log below the check-in still shows that you started.
-  // Half a year of marks up to a day, by default today.
-  function history(until?: string): HabitHistoryView {
+  function history(): HabitHistoryView {
     return transaction(now => {
-      const today = localDay(now), to = validDate(until) && until < today ? until : today;
+      const to = localDay(now);
       const from = addDays(to, -(HISTORY_WEEKS * 7 - 1));
       const habits = repository.habitSchedules().map(schedule => ({ id: schedule.id, title: schedule.title, stoppedAt: schedule.stoppedAt,
         days: {} as Record<string, DayMark>, schedule }));

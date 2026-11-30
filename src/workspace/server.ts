@@ -39,6 +39,7 @@ import { CareInputError, createDataCare } from './care.ts';
 import type { DesktopHooks } from './care.ts';
 import { dispatchCareRoute, matchCareRoute } from './care-routes.ts';
 import { createAiFolder } from './ai-folder.ts';
+import type { Scope } from '../shared/periods.ts';
 import { matchTaskRoute, dispatchTaskRoute } from '../tasks/routes.ts';
 import { TaskInputError } from '../tasks/validation.ts';
 import { createWorkspaceService } from '../execution/workspaces.ts';
@@ -69,6 +70,8 @@ export async function startWorkspaceServer(options: {
   onInterfaceReady?: () => void;
   appVersion?: string;
   desktop?: DesktopHooks;
+  // Ports to use while they are free, so the interface keeps its small state over a restart.
+  ports?: readonly number[];
   // The profile folder for exports and coding worktrees. It holds the data folder unless the data was moved.
   profileDirectory?: string;
 }): Promise<LocalServer> {
@@ -351,11 +354,11 @@ export async function startWorkspaceServer(options: {
         const input = request.method === 'GET' ? undefined : await readJson(request, origin, 4096);
         sendJson(response, 200, await dispatchCareRoute(careRoute, input, care)); return;
       }
-      // Reviews of today, the week, a month or a year, and a line about a week.
-      const insight = /^\/api\/insights\/(?:(day|week)|(month|year)\/([0-9-]{4,7}))$/.exec(resource);
+      // Reviews of today and the week, the data and analysis of a period, and a line about a week.
+      const insight = /^\/api\/insights\/(?:(day|week)|(stats|analysis)\/(all|week|month|year)(?:\/([0-9-]{4,10}))?)$/.exec(resource);
       if (request.method === 'GET' && insight) {
         sendJson(response, 200, insight[1] === 'day' ? store.insights.day() : insight[1] === 'week' ? store.insights.week()
-          : insight[2] === 'month' ? store.insights.month(insight[3]) : store.insights.year(insight[3]));
+          : store.insights[insight[2] as 'stats' | 'analysis'](insight[3] as Scope, insight[4]));
         return;
       }
       if (request.method === 'POST' && resource === '/api/insights/note') {
@@ -398,9 +401,8 @@ export async function startWorkspaceServer(options: {
         options.desktop?.notify?.(title, body);
         sendJson(response, 200, { shown: !!options.desktop?.notify }); return;
       }
-      const marks = /^\/api\/habits\/history(?:\/(\d{4}-\d{2}-\d{2}))?$/.exec(resource);
-      if (request.method === 'GET' && marks) {
-        sendJson(response, 200, store.personal.history(marks[1])); return;
+      if (request.method === 'GET' && resource === '/api/habits/history') {
+        sendJson(response, 200, store.personal.history()); return;
       }
       if (request.method === 'GET' && resource === '/api/personal') {
         sendJson(response, 200, store.personal.view()); return;
@@ -462,7 +464,7 @@ export async function startWorkspaceServer(options: {
     ]);
     trace('handlers:draining');
     if (results.some(result => result.status === 'rejected')) throw new Error('OWNED_REQUEST_SHUTDOWN_FAILED');
-  });
+  }, options.ports);
   let closing: Promise<void> | undefined;
   return { origin: local.origin, close() {
     return closing ??= (async () => {

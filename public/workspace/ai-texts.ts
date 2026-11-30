@@ -1,7 +1,7 @@
 import { t } from './locale.ts';
 import type { AiTexts } from '../../src/shared/ai-folder.ts';
 import type { MonthReview } from '../../src/shared/insights.ts';
-import { readAiReport, readMonth, writeAiFolder } from '../../src/client/insights.ts';
+import { readAiReport, readStats, writeAiFolder } from '../../src/client/insights.ts';
 import { shiftMonth } from '../../src/shared/insights.ts';
 import { amountText, changeText, comparedText, conclusion, findingRange, findingText, highlightText, monthText, rangeText, rateText, stateText } from '../today/review-text.ts';
 
@@ -86,7 +86,7 @@ function monthReport(review: MonthReview): string {
 
 // Writes the folder: the instructions and a report for each of the last twelve months with records.
 export async function updateAiFolder(today: string) {
-  const month = today.slice(0, 7), { first } = await readMonth(month);
+  const month = today.slice(0, 7), { first } = await readStats('all');
   const reports: AiTexts['reports'] = [];
   for (let at = month; reports.length < 12 && at >= first.slice(0, 7); at = shiftMonth(at, -1)) reports.push({ month: at, text: monthReport(await readAiReport(at)) });
   return writeAiFolder({ ask: ask(), schema: schema(), pointer: pointer(), reports });

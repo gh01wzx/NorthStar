@@ -48,7 +48,7 @@ Tick the square to complete a task and use the circle to check in a check-off ha
 
 Each habit you finish today gets a short, quiet moment that grows as the day fills: a fine ripple from where you tapped and a small note at the top with your progress. When every habit is done, a ring closes in the middle of the screen, with a soft chord if sound is on, and shows how many days in a row you have done them all. Click it or wait a few seconds. With reduced motion on, only the notes and the finished ring appear.
 
-After you complete or cancel a task, choose **Undo** next to the message. **Past tasks** in Reviews, **Habits completed today** and **Tasks completed today** offer **Reopen** for one-off tasks, and for a repeating occurrence while its period is current. Reopening a completed task returns the points it earned.
+After you complete or cancel a task, choose **Undo** next to the message. **Past tasks** in **Reviews > All**, **Habits completed today** and **Tasks completed today** offer **Reopen** for one-off tasks, and for a repeating occurrence while its period is current. Reopening a completed task returns the points it earned.
 
 ### Focus
 
@@ -64,13 +64,14 @@ Once a habit has about a week of records, Today offers a **Weekly review** each 
 
 ### Reviews
 
-**Reviews** in the sidebar looks back on a month or a year. It shows one sentence, up to three numbers and a row per habit; everything else opens on request. In the first week of a month, Today offers the month before, if anything was recorded in it.
+**Reviews** in the sidebar looks back. Choose **All**, **Week**, **Month** or **Year**, step to earlier ones with the arrows, and click the name of the period to come back to the current one. FocusFlow remembers the period and view you chose last. In the first week of a month, Today offers the month before, if anything was recorded in it.
 
-- **Each habit** shows how often you showed up, how much you did, and a square per day over half a year, shaded by the tier reached. Rest days are violet. A missed day is an empty square.
-- **Click a habit** for its usual time, how often it reached the goal, the month before, the averages of three and twelve months, the same month a year before, and its total since the start.
-- **Showed up** counts any amount that reached the check-in step; a day below the goal is not a missed day. Rest and paused days are left out. A running month counts through yesterday and is compared with the same number of days.
-- **A rise or fall** is named only when it is more than usual ups and downs, after correcting for everything compared. All habits together are compared only over those due in both months. Weekday, trend and "go together" patterns appear only once confirmed, after several months of records, and never claim a cause.
-- **Below the habits**, lines open the repeating tasks, **Past tasks** (the latest done and cancelled ones, where you can reopen one), **Points and corrections**, **Graduated and stopped habits** (**Start again** brings one back from today), the lines you wrote about your weeks, and the analysis your AI tool wrote. A line without content is left out.
+- **Data** is what was counted, today included. It shows one sentence, up to three numbers and a row per habit: half a year of days in **All**, the days of a week or month, or the months of a year. In **All**, squares are shaded by the tier reached, rest days are violet, and a missed day is an empty square.
+- **Click a habit** for its eight numbers, in the same places for every habit and period: showed up, kept up (maintain), goal reached, rested, in all, each time, best day and longest run.
+- **Showed up** counts any amount that reached the check-in step; a day below the goal is not a missed day. Rest and paused days are left out, and today counts once it is done. **Longest run** follows the rule of the chain on a habit's card: one miss is forgiven, two in a row end it.
+- **Analysis** compares, over days that are over. A week shows the same days of the week before and the average of four weeks, and is never judged: seven days are too few. A month shows the month before, the averages of three and twelve months, the same month a year before and its place among all months. A year shows the year before. **All** shows the last four weeks against everything before them, your usual time, and whether a goal may be set too high.
+- **A rise or fall** is named only when it is more than usual ups and downs, after correcting for everything compared. All habits together are compared only over those due in both periods. Weekday, trend and "go together" patterns appear only once confirmed, after several months of records, and never claim a cause.
+- **Below the habits**, lines open the rest. Data has the repeating tasks and, in **All**, **Past tasks** (the latest done and cancelled ones, where you can reopen one), **Points and corrections**, and **Graduated and stopped habits** (**Start again** brings one back from today). Analysis has the lines you wrote about your weeks and, for a month, the analysis your AI tool wrote. A line without content is left out.
 
 Changing a plan never changes how past days are counted: each day keeps the plan it had. Plans replaced before FocusFlow kept them are read back once from your backups, where they can be found.
 
@@ -82,7 +83,7 @@ From the editor, delete a single task, one occurrence, or the whole repeating pl
 
 ### Points and rewards
 
-The panel beside Today shows a pink habit ring and a green task ring, today's points, the last seven days, your balance and progress toward a pinned reward. **Rewards** lets you add and price your own rewards; the balance carries forward and pays for redemptions. **Archive** asks for confirmation and removes a reward from the shop while keeping its history. In **Reviews > Points and corrections**, **Correct log** adjusts an amount or moves it to another scheduled date at the original rate, and supported entries can be undone after confirming. Open **Settings > General** for sounds, volume and reduced motion.
+The panel beside Today shows a pink habit ring and a green task ring, today's points, the last seven days, your balance and progress toward a pinned reward. **Rewards** lets you add and price your own rewards; the balance carries forward and pays for redemptions. **Archive** asks for confirmation and removes a reward from the shop while keeping its history. In **Reviews > All > Points and corrections**, **Correct log** adjusts an amount or moves it to another scheduled date at the original rate, and supported entries can be undone after confirming. Open **Settings > General** for sounds, volume and reduced motion.
 
 ### Start and reminders
 
@@ -108,7 +109,7 @@ To restore a backup by hand, follow the recovery steps in the development guide.
 - **Another local app that opens folders:** open the folder and ask it to follow `ASK.md`.
 - **An app that takes a file only:** give it `ONE-FILE.md`, which holds everything in one file.
 
-The instructions ask for an analysis in `ai/YYYY-MM.md`. FocusFlow keeps it at the bottom of that month's review as plain text and never acts on it. It never changes or deletes anything in `ai`.
+The instructions ask for an analysis in `ai/YYYY-MM.md`. FocusFlow keeps it at the bottom of that month's analysis in Reviews as plain text and never acts on it. It never changes or deletes anything in `ai`.
 
 FocusFlow itself sends nothing and starts no AI. The AI you open there sends what it reads to its own provider, and a folder in a cloud drive is synced. **Hide titles, notes and goals** replaces them with codes such as A01. **Stop writing** leaves the files where they are; delete the folder yourself when you no longer want it.
 

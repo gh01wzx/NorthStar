@@ -49,3 +49,11 @@ export function selectProfile(options: {
     workspaceLabel: 'Development',
   };
 }
+
+// The ports a profile opens on, so its address stays the same over restarts and the interface finds
+// what it kept there. They lie between the ports browsers refuse and the usual dynamic range.
+export function profilePorts(directory: string): number[] {
+  const path = process.platform === 'win32' ? directory.toLowerCase() : directory;
+  const first = 20_000 + parseInt(createHash('sha256').update(path).digest('hex').slice(0, 8), 16) % 20_000;
+  return [0, 1, 2, 3, 4].map(step => first + step);
+}

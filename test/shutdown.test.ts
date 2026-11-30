@@ -71,6 +71,22 @@ test('shutdown stops new connections and awaits an accepted data write before SQ
   } finally { release.resolve(); await app.close(); await rm(root, { recursive: true, force: true }); }
 });
 
+test('a wanted port is kept while it is free, and a port browsers refuse is never used', async () => {
+  const nothing = async () => {}, port = (origin: string) => Number(new URL(origin).port);
+  const free = await listenLocal(nothing, () => {});
+  const wanted = port(free.origin);
+  await free.close();
+  const first = await listenLocal(nothing, () => {}, undefined, [wanted]);
+  const second = await listenLocal(nothing, () => {}, undefined, [wanted, 6667]);
+  try {
+    assert.equal(port(first.origin), wanted);
+    assert.ok(port(second.origin) !== wanted && port(second.origin) !== 6667);
+  } finally { await first.close(); await second.close(); }
+  const again = await listenLocal(nothing, () => {}, undefined, [wanted]);
+  assert.equal(port(again.origin), wanted, 'The same port is free again after closing.');
+  await again.close();
+});
+
 test('failed owned cancellation still drains requests and closes data, while remaining a failure', async () => {
   let disposed = 0; const app = await listenLocal(async (_request, response) => { response.end(); },
     () => { disposed++; }, async () => { throw new Error('private provider details'); });

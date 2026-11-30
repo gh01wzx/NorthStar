@@ -60,6 +60,9 @@ export function createPersonalRepository(db: DatabaseSync) {
       CASE WHEN t.status='missed' THEN COALESCE(${occurrenceMinutes},0) ELSE 0 END AS minutes
     FROM visible_tasks t WHERE t.recurrence_id IS NOT NULL AND t.status IN ('completed','cancelled','missed')
       AND t.planned_date BETWEEN ? AND ?`);
+  const currentHabits = db.prepare("SELECT id FROM recurrence_rules WHERE category='habit' AND removed=0 AND stopped_at IS NULL");
+  const pastOutcomes = db.prepare(`SELECT t.planned_date AS day, t.status, CASE WHEN t.status='missed' THEN COALESCE(${occurrenceMinutes},0) ELSE 0 END AS minutes
+    FROM visible_tasks t WHERE t.recurrence_id=? AND t.status IN ('completed','cancelled','missed') AND t.planned_date<? ORDER BY t.planned_date DESC`);
   // Visit only occurrences of rules with an identity. CROSS JOIN keeps this index
   // lookup inside the rule loop even on a database without planner statistics.
   const identityVotes = db.prepare(`SELECT s.identity, COUNT(*) AS votes
@@ -143,6 +146,20 @@ export function createPersonalRepository(db: DatabaseSync) {
         if (outcome) (result[String(row.habit)] ??= {})[String(row.day)] = outcome;
       }
       return result;
+    },
+    // Each current habit's outcomes before a day, newest first, back to where its chain ended.
+    outcomesBefore(day: string): { habit: string; outcomes: { day: string; outcome: Outcome }[] }[] {
+      return currentHabits.all().map(({ id }) => {
+        const outcomes: { day: string; outcome: Outcome }[] = [];
+        let misses = 0;
+        for (const row of pastOutcomes.iterate(id!, day)) {
+          const outcome = outcomeOf(String(row.status) as TaskStatus, Number(row.minutes))!;
+          outcomes.push({ day: String(row.day), outcome });
+          if (outcome !== 'rest') misses = outcome === 'missed' ? misses + 1 : 0;
+          if (misses >= 2 && outcomes.length >= 7) break;
+        }
+        return { habit: String(id), outcomes };
+      });
     },
     votes() {
       const result: Record<string, number> = Object.create(null);

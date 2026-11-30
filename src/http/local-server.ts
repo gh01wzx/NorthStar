@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { Socket } from 'node:net';
 
 export interface LocalServer {
@@ -7,9 +7,32 @@ export interface LocalServer {
   close(): Promise<void>;
 }
 
+// Ports browsers refuse to open, from the Fetch standard. A system may hand one out as a free port.
+const REFUSED = new Set([1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080]);
+const ANY = Array<number>(20).fill(0);
+
+// The first wanted port that is free, or any other. Zero asks the system for one.
+async function listen(server: Server, wanted: readonly number[]): Promise<number> {
+  let last: unknown;
+  for (const port of [...wanted.filter(value => !REFUSED.has(value)), ...ANY]) {
+    try {
+      await new Promise<void>((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(port, '127.0.0.1', () => { server.off('error', reject); resolve(); });
+      });
+    } catch (error) { last = error; continue; }
+    const address = server.address();
+    if (address && typeof address !== 'string' && !REFUSED.has(address.port)) return address.port;
+    await new Promise<void>(resolve => { server.close(() => { resolve(); }); });
+    last = new Error('EXPECTED_TCP_ADDRESS');
+  }
+  throw last;
+}
+
 type LocalHandler = (request: IncomingMessage, response: ServerResponse, origin: string) => Promise<void>;
 
-export async function listenLocal(handler: LocalHandler, dispose: () => void, cancelOwned?: () => Promise<void>): Promise<LocalServer> {
+// The browser keeps small state per address, so a caller that should find it again wants its own ports.
+export async function listenLocal(handler: LocalHandler, dispose: () => void, cancelOwned?: () => Promise<void>, wanted: readonly number[] = []): Promise<LocalServer> {
   let origin = '';
   let stopping = false;
   let closing: Promise<void> | undefined;
@@ -29,21 +52,11 @@ export async function listenLocal(handler: LocalHandler, dispose: () => void, ca
     socket.once('close', () => { sockets.delete(socket); });
   });
   try {
-    await new Promise<void>((resolve, reject) => {
-      server.once('error', reject);
-      server.listen(0, '127.0.0.1', resolve);
-    });
+    origin = `http://127.0.0.1:${await listen(server, wanted)}`;
   } catch (error) {
     dispose();
     throw error;
   }
-  const address = server.address();
-  if (!address || typeof address === 'string') {
-    server.close();
-    dispose();
-    throw new Error('EXPECTED_TCP_ADDRESS');
-  }
-  origin = `http://127.0.0.1:${address.port}`;
   return {
     origin,
     close() {

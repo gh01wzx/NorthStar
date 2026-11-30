@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { doneToday, fullDaysBefore, goalBonus, habitInsight, nextTier, nextUp, quickAmounts, outcomeOf, reviewHabits, tierLevel, tiersOf } from '../src/shared/habits.ts';
+import { doneToday, fullDaysBefore, goalBonus, habitInsight, nextTier, nextUp, quickAmounts, outcomeOf, reviewHabits, runsOf, tierLevel, tiersOf } from '../src/shared/habits.ts';
 import { addDays } from '../src/shared/calendar.ts';
-import type { Outcome, ScoringRule } from '../src/shared/personal.ts';
+import type { Outcome, ScoringRule, Track } from '../src/shared/personal.ts';
 import type { RecurrenceRule, Task, TaskStatus } from '../src/shared/tasks.ts';
 
 test('habit tiers climb from check-in to maintain to goal, with defaults for older plans', () => {
@@ -21,28 +21,25 @@ const occurrence = (day: string, status: TaskStatus, id = 'task-' + day): Task =
   id, title: 'Read', plannedDate: day, status, createdAt: day + 'T00:00:00Z',
   resolvedAt: status === 'pending' ? null : day + 'T23:00:00Z', recurrenceId: 'rule', frequency: 'daily',
 });
-const today = occurrence('2026-11-10', 'pending');
 const open = { done: false, started: false };
 
-test('one miss is forgiven and two misses in a row end the chain', () => {
-  const history = [occurrence('2026-11-05', 'completed'), occurrence('2026-11-06', 'completed'),
-    occurrence('2026-11-07', 'missed'), occurrence('2026-11-08', 'completed'), occurrence('2026-11-09', 'completed')];
-  assert.equal(habitInsight(today, history, open).chain, 4);
-  assert.equal(habitInsight(today, history, { done: true, started: true }).chain, 5);
-  const twice = [occurrence('2026-11-05', 'completed'), occurrence('2026-11-06', 'missed'), occurrence('2026-11-07', 'missed'),
-    occurrence('2026-11-08', 'completed'), occurrence('2026-11-09', 'completed')];
-  assert.equal(habitInsight(today, twice, open).chain, 2);
+test('one miss is forgiven, two misses in a row end the chain, and rest days are neutral', () => {
+  assert.deepEqual(runsOf(['done', 'done', 'missed', 'done', 'started']), { now: 4, longest: 4 });
+  assert.deepEqual(runsOf(['done', 'done', 'done', 'missed', 'missed', 'done', 'done']), { now: 2, longest: 3 });
+  assert.deepEqual(runsOf(['done', 'missed', 'rest', 'missed']), { now: 0, longest: 1 });
+  assert.deepEqual(runsOf(['done', 'missed']), { now: 1, longest: 1 });
+  assert.deepEqual(runsOf([]), { now: 0, longest: 0 });
 });
 
-test('rest days are neutral and logged minutes on a missed day count as showing up', () => {
-  const history = [occurrence('2026-11-06', 'completed'), occurrence('2026-11-07', 'cancelled'),
-    occurrence('2026-11-08', 'missed'), occurrence('2026-11-09', 'missed')];
-  const insight = habitInsight(today, history, open, day => day === '2026-11-08');
+test('today adds to what came before', () => {
+  const track: Track = { marks: ['done', 'rest', 'started', 'missed'], chain: 2 };
+  const insight = habitInsight(track, open);
   assert.deepEqual(insight.marks, ['done', 'rest', 'started', 'missed', 'open']);
-  assert.equal(insight.chain, 2);
-  assert.deepEqual(insight.consistency, { shown: 2, total: 3 });
-  assert.equal(insight.missedLast, true);
-  assert.equal(habitInsight(today, history, { done: false, started: true }).missedLast, false);
+  assert.deepEqual([insight.chain, insight.missedLast, insight.consistency], [2, true, { shown: 2, total: 3 }]);
+  const started = habitInsight(track, { done: false, started: true });
+  assert.deepEqual([started.chain, started.missedLast, started.consistency], [3, false, { shown: 3, total: 4 }]);
+  assert.equal(habitInsight({ marks: Array.from({ length: 7 }, () => 'done'), chain: 40 }, open).marks.length, 7);
+  assert.deepEqual(habitInsight(undefined, open), { marks: ['open'], chain: 0, consistency: { shown: 0, total: 0 }, missedLast: false });
 });
 
 test('Next puts arrived planned times first, then untimed habits and tasks, then later times', () => {
@@ -103,13 +100,12 @@ test('the weekly review suggests one next step from the last two weeks', () => {
   assert.equal(reviewHabits(today, [schedule('later', '2026-11-20')], rules, {}).length, 0);
 });
 
-test('full days count back from yesterday, skip rest days and stop at a day not fully done', () => {
-  const recent: Record<string, Record<string, Outcome>> = {
-    read: { '2026-11-15': 'done', '2026-11-14': 'done', '2026-11-13': 'rest', '2026-11-12': 'done', '2026-11-11': 'started' },
-    walk: { '2026-11-15': 'done', '2026-11-14': 'done', '2026-11-13': 'rest', '2026-11-12': 'done', '2026-11-11': 'done' },
-  };
-  assert.equal(fullDaysBefore('2026-11-16', ['read', 'walk'], recent), 3);
-  assert.equal(fullDaysBefore('2026-11-16', [], recent), 0);
+test('full days count back from yesterday, skip rest days and stop at a day with a miss', () => {
+  const habit = (outcomes: Record<string, Outcome>) => Object.entries(outcomes).map(([day, outcome]) => ({ day, outcome }));
+  const read = habit({ '2026-11-15': 'done', '2026-11-14': 'started', '2026-11-13': 'rest', '2026-11-12': 'done', '2026-11-11': 'missed' });
+  const walk = habit({ '2026-11-15': 'done', '2026-11-14': 'done', '2026-11-13': 'rest', '2026-11-12': 'done', '2026-11-11': 'done' });
+  assert.equal(fullDaysBefore('2026-11-16', [read, walk]), 3);
+  assert.equal(fullDaysBefore('2026-11-16', []), 0);
 });
 
 test('only items whose day or period is still current count as done today', () => {

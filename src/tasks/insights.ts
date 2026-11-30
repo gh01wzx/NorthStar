@@ -1,12 +1,15 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { localDay, validDate } from '../shared/calendar.ts';
-import { dayReview, mondayOf, monthReview, openBook, weekReview, withoutWords, yearReview } from '../shared/insights.ts';
+import { dayReview, mondayOf, monthReview, openBook, weekReview, withoutWords } from '../shared/insights.ts';
+import { analysis, stats } from '../shared/periods.ts';
+import type { Scope } from '../shared/periods.ts';
 import type { Activity, Book, InsightData, Log, Occurrence, PlanVersion } from '../shared/insights.ts';
 import type { TaskTransaction } from './service.ts';
 import { TaskInputError } from './validation.ts';
 
 // SQL for the reviews: the saved records as they are, with each log net of its corrections.
 export function createInsightRepository(db: DatabaseSync) {
+  const changes = db.prepare('SELECT total_changes() AS count');
   return {
     data(today: string): InsightData {
       const activities = db.prepare(`SELECT r.id,r.title,r.category,r.frequency,r.weekdays_mask AS mask,r.start_date AS startDate,r.stopped_at AS stoppedAt,
@@ -33,6 +36,8 @@ export function createInsightRepository(db: DatabaseSync) {
       return { today, activities, occurrences, logs, versions, tasksDone,
         notes: Object.fromEntries(db.prepare('SELECT week,note FROM personal_week_notes').all().map(row => [String(row.week), String(row.note)])) };
     },
+    // Changes with every saved row, so a reader can tell whether what it holds is still current.
+    version: () => Number(changes.get()!.count),
     saveNote(week: string, note: string, at: string) {
       if (!note) db.prepare('DELETE FROM personal_week_notes WHERE week=?').run(week);
       else db.prepare('INSERT INTO personal_week_notes VALUES (?,?,?) ON CONFLICT(week) DO UPDATE SET note=excluded.note,saved_at=excluded.saved_at').run(week, note, at);
@@ -48,10 +53,20 @@ export function createInsightRepository(db: DatabaseSync) {
 }
 
 export function createInsights(repository: ReturnType<typeof createInsightRepository>, transaction: TaskTransaction) {
+  // Records are read again only after something was saved, so moving between periods stays quick.
+  let kept: { version: string; book: Book } | null = null;
   const read = <T>(work: (book: Book, today: string) => T) => transaction(now => {
-    const today = localDay(now);
-    return work(openBook(repository.data(today)), today);
+    const today = localDay(now), version = today + ':' + repository.version();
+    if (kept?.version !== version) kept = { version, book: openBook(repository.data(today)) };
+    return work(kept.book, today);
   });
+  // A period that has begun: a week by its Monday, a month or a year. All time has no value.
+  const period = (scope: Scope, value: string, today: string): [Scope, string] => {
+    if (scope === 'all') return [scope, ''];
+    if (scope === 'month') return [scope, month(value, today)];
+    if (scope === 'year' ? !/^20\d{2}$/.test(value) || value > today.slice(0, 4) : !validDate(value) || mondayOf(value) !== value || value > today) throw new TaskInputError('Choose a period that has begun.');
+    return [scope, value];
+  };
   const month = (value: unknown, today: string) => {
     if (typeof value !== 'string' || !/^\d{4}-(?:0[1-9]|1[0-2])$/.test(value) || value > today.slice(0, 7)) throw new TaskInputError('Choose a month that has begun.');
     return value;
@@ -61,11 +76,9 @@ export function createInsights(repository: ReturnType<typeof createInsightReposi
     week: () => read((book, today) => weekReview(book, today)),
     // Without words, titles become codes and notes are left out.
     month: (value: unknown, wordless = false) => read((book, today) => monthReview(wordless ? openBook(withoutWords(book.data)) : book, month(value, today))),
-    year: (value: unknown) => read((book, today) => {
-      const year = Number(value);
-      if (!Number.isInteger(year) || year < 2000 || year > Number(today.slice(0, 4))) throw new TaskInputError('Choose a year that has begun.');
-      return yearReview(book, year);
-    }),
+    // What was counted in a period, and what it compares with.
+    stats: (scope: Scope, value = '') => read((book, today) => stats(book, ...period(scope, value, today))),
+    analysis: (scope: Scope, value = '') => read((book, today) => analysis(book, ...period(scope, value, today))),
     note: (input: unknown) => transaction(now => {
       const { week, note } = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
       if (!validDate(week) || mondayOf(week) !== week || week > localDay(now)) throw new TaskInputError('Choose a week.');

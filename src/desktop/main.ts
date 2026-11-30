@@ -5,7 +5,7 @@ import { startWorkspaceServer } from '../workspace/server.ts';
 import type { LocalServer } from '../http/local-server.ts';
 import { MigrationError, NewerDatabaseError } from '../database/migrate.ts';
 import { SCHEMA_VERSION } from '../database/schema.ts';
-import { localDataDirectory, selectProfile } from '../runtime/profile.ts';
+import { localDataDirectory, profilePorts, selectProfile } from '../runtime/profile.ts';
 import { dataLocationReady, readDataLocation, saveDataLocation } from '../runtime/location.ts';
 import { applyPendingImport } from '../database/data-file.ts';
 import { createAiService } from '../ai/service.ts';
@@ -116,7 +116,7 @@ async function startDesktop(): Promise<void> {
         claude: createCompatibleService(createProviderCredential(join(profileDirectory, 'ai'), crypto, 'claude'), 'claude'),
         deepseek: createCompatibleService(createProviderCredential(join(profileDirectory, 'ai'), crypto, 'deepseek-api'), 'deepseek'),
       };
-      service = await startWorkspaceServer({ dataDirectory, profileDirectory, workspaceLabel: profile.workspaceLabel,
+      service = await startWorkspaceServer({ dataDirectory, profileDirectory, ports: profilePorts(profileDirectory), workspaceLabel: profile.workspaceLabel,
         github, ai, dsh, compatible, namedApis, onShutdown: traceShutdown, onInterfaceReady: confirmReady, appVersion: app.getVersion(),
         desktop: {
           chooseFolder: () => pickFolder('FocusFlow backups'),

@@ -121,6 +121,15 @@ test('Personal view counts identity votes and recent habit outcomes', async t =>
     assert.deepEqual({ ...view.recent[read.id] }, { '2026-11-02': 'started', '2026-11-03': 'rest' });
     assert.deepEqual({ ...view.recent[journal.id] }, { '2026-11-02': 'done', '2026-11-03': 'missed' });
     assert.deepEqual({ ...view.votes }, { 'a reader': 3 });
+    assert.deepEqual(view.tracks[read.id], { marks: ['started', 'rest'], chain: 1 });
+    // Days below the goal keep counting however long ago they were.
+    for (let day = 5; day <= 20; day++) {
+      now = new Date(2026, 10, day, 9);
+      store.personal.mutate('log', { id: randomUUID(), day: '2026-11-' + String(day).padStart(2, '0'), subject: occurrence(read).id, minutes: 3 });
+    }
+    now = new Date(2026, 10, 21, 9);
+    store.tasks.view();
+    assert.deepEqual(store.personal.view().tracks[read.id], { marks: Array(7).fill('started'), chain: 18 });
   } finally { store.close(); }
 });
 

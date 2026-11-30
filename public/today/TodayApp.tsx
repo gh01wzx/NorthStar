@@ -8,7 +8,7 @@ import { ActivityHistory, RewardShop } from './components/PersonalRewards.tsx';
 import type { ScoringRule } from '../../src/shared/personal.ts';
 import { isHabit, FOCUS_LIMIT, HISTORY_LIMIT } from '../../src/shared/tasks.ts';
 import type { RecurrenceRule, Task } from '../../src/shared/tasks.ts';
-import { doneToday, fullDaysBefore, habitInsight, identityKey, nextUp, reviewHabits, tiersOf, todayProgress, weekSessions } from '../../src/shared/habits.ts';
+import { doneToday, habitInsight, identityKey, nextUp, reviewHabits, tiersOf, todayProgress, weekSessions } from '../../src/shared/habits.ts';
 import type { HabitReview } from '../../src/shared/habits.ts';
 import { WorkspaceShell } from '../workspace/WorkspaceShell.tsx';
 import type { WorkspaceProps } from '../workspace/WorkspaceShell.tsx';
@@ -50,7 +50,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   const someday = useSomeday((title, date) => { state.announce(t('Planned “{0}” for {1}.', title, dateText(date))); void refresh(); });
   // Rewards and Goals replace the task views while open.
   const [panel, setPanel] = useState<'rewards' | 'goals' | null>(null);
-  // The month the reviews open with, and the last month whose prompt was answered.
+  // The month Reviews opens with, if any, and the last month whose prompt was answered.
   const [reviewMonth, setReviewMonth] = useState('');
   const [reviewedMonth, setReviewedMonth] = useState(readReviewedMonth);
   const rewards = panel === 'rewards';
@@ -121,16 +121,6 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
     return result;
   }, [data, flexible, view, rules]);
   const progress = view ? todayProgress(view, rules, amounts, completedToday) : null;
-  // Each habit's past occurrences, grouped once per view instead of scanning all history for every row.
-  const historyByHabit = useMemo(() => {
-    const groups = new Map<string, Task[]>();
-    for (const item of view?.history ?? []) {
-      if (!item.recurrenceId) continue;
-      const list = groups.get(item.recurrenceId);
-      if (list) list.push(item); else groups.set(item.recurrenceId, [item]);
-    }
-    return groups;
-  }, [view]);
   // Each habit finished today gets a quiet moment that grows as the day fills. Only increases
   // after the page has loaded count, so opening the app or undoing never celebrates.
   const [moment, setMoment] = useState<Moment | null>(null);
@@ -141,8 +131,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
     const last = seen.current;
     seen.current = { day: view.today, done: habitsDone };
     if (!last || last.day !== view.today || habitsDone <= last.done || !progress.habits.total) return;
-    const habitIds = view.recurrences.filter(isHabit).map(rule => rule.id);
-    setMoment({ id: Date.now(), done: habitsDone, total: progress.habits.total, streak: fullDaysBefore(view.today, habitIds, data.recent) });
+    setMoment({ id: Date.now(), done: habitsDone, total: progress.habits.total, streak: data.fullDays });
   }, [habitsDone, view?.today]);
   const pinned = data?.rewards.find(item => item.id === data.preferences.pinnedReward);
   const rows = view?.[tab] ?? [];
@@ -270,9 +259,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
 
   function insight(task: Task) {
     const rule = ruleFor(task), minutes = amounts[task.id] ?? 0;
-    const minutesByDay = data?.week.minutes[task.recurrenceId ?? ''] ?? {};
-    return habitInsight(task, historyByHabit.get(task.recurrenceId ?? '') ?? [], { done: rule?.mode === 'minutes' ? minutes >= rule.target : false, started: minutes > 0 },
-      day => (minutesByDay[day] ?? 0) > 0);
+    return habitInsight(data?.tracks[task.recurrenceId ?? ''], { done: rule?.mode === 'minutes' ? minutes >= rule.target : false, started: minutes > 0 });
   }
   function row(task: Task) {
     const rule = ruleFor(task);
@@ -302,7 +289,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
               className={`nav-item ${!panel && tab === key ? 'active' : ''}`}
               aria-current={!panel && tab === key ? 'page' : undefined}
               disabled={saving || key === 'history' && !view}
-              onClick={() => { if (key === 'history') openReviews(today.slice(0, 7)); else { setPanel(null); setTab(key); } }}
+              onClick={() => { if (key === 'history') openReviews(''); else { setPanel(null); setTab(key); } }}
             >
               <span className="nav-symbol" aria-hidden="true">{key === 'due' ? <SunIcon /> : key === 'history' ? <ChartIcon /> : <CalendarIcon />}</span>
               {t(labels[key])}

@@ -1,3 +1,5 @@
+import type { Scope } from '../../src/shared/periods.ts';
+
 // Small conveniences kept in this browser only: the running timer, whether today was closed,
 // whether this week was reviewed and which cards are folded. Saved tasks, logged minutes and
 // focus are the record.
@@ -43,6 +45,16 @@ export function readReviewedMonth(): string {
   return typeof value === 'string' ? value : '';
 }
 export const writeReviewedMonth = (month: string) => write(MONTH_KEY, month);
+
+// The period and view Reviews showed last. All time is the first, because its totals only grow.
+const REVIEWS_KEY = 'focusflow.reviews';
+export type ReviewMode = 'data' | 'analysis';
+export function readReviews(): { scope: Scope; mode: ReviewMode } {
+  const value = read(REVIEWS_KEY) as { scope?: unknown; mode?: unknown } | null;
+  const scope = (['week', 'month', 'year'] as const).find(item => item === value?.scope) ?? 'all';
+  return { scope, mode: value?.mode === 'analysis' ? 'analysis' : 'data' };
+}
+export const writeReviews = (view: { scope: Scope; mode: ReviewMode }) => write(REVIEWS_KEY, view);
 
 // Cards folded or opened with a click, by view and card, so they stay that way after a restart.
 const FOLDED_KEY = 'focusflow.folded';

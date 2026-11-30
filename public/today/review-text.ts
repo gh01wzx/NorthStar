@@ -1,5 +1,7 @@
 import { t } from '../workspace/locale.ts';
-import type { Achievements, Change, Compared, Finding, Highlight, MonthReview, Row, Unit } from '../../src/shared/insights.ts';
+import { addDays } from '../../src/shared/calendar.ts';
+import type { Against, AnalysisRow, Scope } from '../../src/shared/periods.ts';
+import type { Change, Compared, Finding, Highlight, MonthReview, Row, Unit } from '../../src/shared/insights.ts';
 import { usualTime } from '../../src/shared/insights.ts';
 import { differenceRange, wilson } from '../../src/shared/stats.ts';
 import type { Range } from '../../src/shared/stats.ts';
@@ -62,33 +64,64 @@ export function findingRange(finding: Finding): string {
 export const stateText = (finding: Finding) => t({ confirmed: 'Confirmed', candidate: 'Candidate', described: 'Described' }[finding.state]);
 
 export const timesText = (value: { shown: number; due: number }) => t('{0}/{1} times', value.shown, value.due);
-// What opens below a habit in the month: plain sentences, and only what the records are sure of.
-export function habitNotes(row: Row, total: Achievements['totals'][number] | undefined, findings: Finding[]): string[] {
-  const notes: string[] = [];
-  const time = findings.find(item => item.kind === 'time'), gap = findings.find(item => item.kind === 'gap');
-  const recovery = findings.find(item => item.kind === 'recovery');
-  if (time && !usualTime(time.clock)) notes.push(t('No fixed time of day.'));
-  else if (time) notes.push(time.off !== null && time.plan !== null ? t('Usually starts around {0}; the plan says {1}.', clockText(time.clock.median), clockText(time.plan))
-    : t('Usually starts around {0}.', clockText(time.clock.median)));
-  if (row.unit !== 'check' && row.now.due) notes.push(t('Reached the goal {0} of {1} times.', row.now.goal, row.now.due) + (gap ? ' ' + t('It may be high for an ordinary day.') : ''));
-  if (recovery && recovery.returns) notes.push(t('After {0} misses you came straight back {1} times.', recovery.misses, recovery.returns));
-  const rates: [string, Compared | null][] = [['Month before {0}', row.previous], ['3-month average {0}', row.average3], ['12-month average {0}', row.average12], ['Year before {0}', row.lastYear]];
-  const past = rates.flatMap(([text, value]) => value && value.rate !== null ? [t(text, percent(value.rate))] : []);
-  if (past.length && row.now.due) notes.push([t('This month {0}', percent(row.now.shown / row.now.due)), ...past].join(' · '));
-  if (row.change === 'up') notes.push(t('That is a real rise on the month before.'));
-  if (row.change === 'down') notes.push(t('That is lower than the month before, more than usual ups and downs.'));
-  if (row.rank && row.rank.place <= 3) notes.push(t('Place {0} of {1} months.', row.rank.place, row.rank.of));
-  if (total && total.unit !== 'check' && total.lifetime > total.amount) notes.push(t('{0} since the start', amountText(total.unit, total.lifetime)));
-  for (const item of findings) if (item.state === 'confirmed' && item.kind !== 'together') notes.push(findingText(item));
+// A period's name, on its buttons and beside its numbers.
+export function periodText(scope: Scope, value: string): string {
+  return scope === 'all' ? '' : scope === 'week' ? t('{0} to {1}', dayText(value), dayText(addDays(value, 6))) : scope === 'month' ? monthText(value) : value;
+}
+// What each bar of a period stands for, and the few that are named below it.
+export function barLabels(scope: Exclude<Scope, 'all'>, value: string, count: number): { name: string; tick: string }[] {
+  return Array.from({ length: count }, (_, index) => {
+    if (scope === 'year') return { name: monthText(value + '-' + String(index + 1).padStart(2, '0')), tick: String(index + 1) };
+    const day = addDays(scope === 'week' ? value : value + '-01', index);
+    return { name: dayText(day), tick: scope === 'week' ? new Intl.DateTimeFormat(language(), { weekday: 'narrow', timeZone: 'UTC' }).format(new Date(day + 'T12:00:00Z'))
+      : index % 7 === 0 ? String(index + 1) : '' };
+  });
+}
+// A period still running is compared with the same days of the one before.
+export function againstText(key: Against['key'], scope: Scope, label: string, running: boolean): string {
+  switch (key) {
+    case 'now': return label;
+    case 'previous': return t(scope === 'week' ? running ? 'Same days last week' : 'The week before' : running ? 'Same days last month' : 'The month before');
+    case 'average4': return t('4-week average');
+    case 'average3': return t('3-month average');
+    case 'average12': return t('12-month average');
+    case 'lastYear': return t(running ? 'Same days last year' : 'A year before');
+    case 'recent': return t('The last 4 weeks');
+    case 'before': return t('Before that');
+  }
+}
+const changes: Record<Change, string> = { up: 'A real rise, more than usual ups and downs.', down: 'Lower, more than usual ups and downs.', steady: 'Within usual ups and downs.',
+  few: 'Too few records to judge a change yet.', none: 'Nothing to compare yet.' };
+// What an analysis says in one line: how a week differs, and for longer periods whether something
+// really changed. A rise or fall is named only when it is more than chance. With nothing to compare,
+// a habit's line is its first note or empty, and the line for all habits says so once.
+export function analysisLine(row: AnalysisRow, scope: Scope, running: boolean): string {
+  const { activity, against, change } = row, of = (key: Against['key']) => against.find(item => item.key === key);
+  const now = of('now') ?? of('recent'), before = of('previous');
+  if (!now || against.length < 2 || scope === 'week' && !before) {
+    if (activity !== null) return habitNotes(row)[0] ?? '';
+    return t(scope === 'week' && running && !now ? 'The week has just begun.' : changes.none);
+  }
+  if (scope !== 'week') return t(changes[change]);
+  const more = (now.shown ?? 0) - (before!.shown ?? 0);
+  if (!running) return more > 0 ? t("{0} more than the week before.", more) : more < 0 ? t("{0} fewer than the week before.", -more) : t('As often as the week before.');
+  return more > 0 ? t(more === 1 ? '{0} time more than on the same days last week.' : '{0} times more than on the same days last week.', more)
+    : more < 0 ? t(more === -1 ? '{0} time fewer than on the same days last week.' : '{0} times fewer than on the same days last week.', -more)
+      : t('As often as on the same days last week.');
+}
+// Plain sentences below a habit, and only what the records are sure of.
+export function habitNotes({ rank, findings }: AnalysisRow): string[] {
+  const notes: string[] = rank && rank.place <= 3 ? [t('Place {0} of {1} months.', rank.place, rank.of)] : [];
+  for (const item of findings) switch (item.kind) {
+    case 'time': notes.push(!usualTime(item.clock) ? t('No fixed time of day.')
+      : item.off !== null && item.plan !== null ? t('Usually starts around {0}; the plan says {1}.', clockText(item.clock.median), clockText(item.plan))
+        : t('Usually starts around {0}.', clockText(item.clock.median))); break;
+    case 'gap': notes.push(t('Reached the goal {0} of {1} times. It may be high for an ordinary day.', item.goal, item.total)); break;
+    case 'recovery': if (item.returns) notes.push(t('After {0} misses you came straight back {1} times.', item.misses, item.returns)); break;
+    default: notes.push(findingText(item));
+  }
   return notes;
 }
-// The sentence on top of a month: what was done, and a rise only when it is more than chance.
-export function monthLead(review: MonthReview): string {
-  const all = review.rows.find(row => row.activity === null);
-  if (!all?.now.due) return t('No habit was due yet this month.');
-  return t('You showed up {0} of {1} times.', all.now.shown, all.now.due) + (all.change === 'up' ? ' ' + t('That is a real rise on the month before.') : '');
-}
-
 // The month in one sentence, for the report. It never calls chance a change.
 export function conclusion(review: MonthReview): string {
   const all = review.rows.find(row => row.activity === null);

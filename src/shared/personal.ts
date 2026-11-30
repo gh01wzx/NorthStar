@@ -89,12 +89,18 @@ export interface PersonalView {
   week: { days: string[]; minutes: Record<string, Record<string, number>>; points: Record<string, number> };
   // Repeating habit -> day -> outcome, for occurrences in the 14 days before today.
   recent: Record<string, Record<string, Outcome>>;
+  // Current habit -> how it went before today, and the days in a row on which every habit was done.
+  tracks: Record<string, Track>;
+  fullDays: number;
   // Identity votes by identity key: occurrences completed or with logged minutes, today included.
   votes: Record<string, number>;
   preferences: PersonalPreferences;
   // The pause that covers today or starts later, if any. Habits rest on its days.
   pause: { start: string; end: string } | null;
 }
+
+// A habit's latest seven outcomes before today, oldest first, and its chain, over all its history.
+export interface Track { marks: Outcome[]; chain: number }
 
 // How a past habit occurrence ended. Minutes below the target still count as showing up (started).
 export type Outcome = 'done' | 'started' | 'missed' | 'rest';
