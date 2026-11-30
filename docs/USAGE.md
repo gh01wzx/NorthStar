@@ -1,6 +1,6 @@
 # Using FocusFlow
 
-Open `Start-FocusFlow.cmd` on Windows or `Start-FocusFlow.command` on macOS to build and open your everyday workspace. Personal and manual project work are available as soon as the local app opens. See [the README](../README.md) for setup.
+Open `Start-FocusFlow.cmd` on Windows or `Start-FocusFlow.command` on macOS to build and open your everyday workspace. Personal and Projects are available as soon as the local app opens. See [the README](../README.md) for setup.
 
 Closing the window keeps FocusFlow running in the tray (Windows) or the menu bar (Mac). Click its icon to open the window again, and choose **Quit FocusFlow** from the icon's menu to end it. Long lists show 20 entries at first; choose **Show more** for older ones.
 
@@ -21,7 +21,7 @@ Only the title is required; a new habit also needs its two-minute version, which
 
 ### Later
 
-**Later** in the sidebar holds everything that is not for today: planned tasks under **With a date**, and ideas under **No date yet**. Type an idea and press Enter. When one fits, choose **Today** or **Pick a date**: it becomes a one-off task on that date. The weekly review shows how many ideas wait there.
+**Later** in the sidebar holds everything that is not for today: planned tasks under **With a date**, and ideas under **No date yet**. Type an idea and press Enter. When one fits, choose **Today** or **Pick a date**: it becomes a one-off task on that date. An idea too big for one task can **Make a project** of the same name. The weekly review shows how many ideas wait there.
 
 ### Goals
 
@@ -71,7 +71,7 @@ Once a habit has about a week of records, Today offers a **Weekly review** each 
 - **Showed up** counts any amount that reached the check-in step; a day below the goal is not a missed day. Rest and paused days are left out, and today counts once it is done. **Longest run** follows the rule of the chain on a habit's card: one miss is forgiven, two in a row end it.
 - **Analysis** compares, over days that are over. A week shows the same days of the week before and the average of four weeks, and is never judged: seven days are too few. A month shows the month before, the averages of three and twelve months, the same month a year before and its place among all months. A year shows the year before. **All** shows the last four weeks against everything before them, your usual time, and whether a goal may be set too high.
 - **A rise or fall** is named only when it is more than usual ups and downs, after correcting for everything compared. All habits together are compared only over those due in both periods. Weekday, trend and "go together" patterns appear only once confirmed, after several months of records, and never claim a cause.
-- **Below the habits**, lines open the rest. Data has the repeating tasks and, in **All**, **Past tasks** (the latest done and cancelled ones, where you can reopen one), **Points and corrections**, and **Graduated and stopped habits** (**Start again** brings one back from today). Analysis has the lines you wrote about your weeks and, for a month, the analysis your AI tool wrote. A line without content is left out.
+- **Below the habits**, lines open the rest. Data has the repeating tasks and, in **All**, **Past tasks** (the latest done and cancelled ones, where you can reopen one), **Points and corrections**, and **Graduated and stopped habits** (**Start again** brings one back from today). Analysis has the lines you wrote about your weeks and what your AI app wrote about the month (see [Ask AI](#ask-ai)). A line without content is left out.
 
 Changing a plan never changes how past days are counted: each day keeps the plan it had. Plans replaced before FocusFlow kept them are read back once from your backups, where they can be found.
 
@@ -101,21 +101,23 @@ Your tasks, habits and settings are one file, `tracker.db`. **Settings > Data** 
 
 To restore a backup by hand, follow the recovery steps in the development guide.
 
-### Files for AI analysis
+### Ask AI
 
-**Settings > Data > Files for AI analysis** is off until you choose a folder. FocusFlow then keeps a `FocusFlow-AI` folder inside it with your records as tables (`data`), the last twelve monthly reports (`reports`), and fixed instructions (`ASK.md`, `SCHEMA.md`). It is updated once a day while FocusFlow is open, or with **Update now**.
+**Ask AI** in **Reviews > Analysis** is the only AI button in Personal. It updates the files below, opens Claude or ChatGPT in that folder with one line filled in, and you choose the model there and press send. What the app writes about the month shows in Analysis when you come back.
+
+**Settings > Data > Files for AI analysis** is off until you choose a folder; **Ask AI** asks for one the first time. FocusFlow then keeps a `FocusFlow-AI` folder inside it with your records as tables (`data`), the last twelve monthly reports (`reports`), and fixed instructions (`ASK.md`, `SCHEMA.md`). It is updated once a day while FocusFlow is open, or with **Update now**.
 
 - **Claude Code or Codex:** open the folder. Both read their own pointer file there; ask for this month's analysis.
 - **Another local app that opens folders:** open the folder and ask it to follow `ASK.md`.
 - **An app that takes a file only:** give it `ONE-FILE.md`, which holds everything in one file.
 
-The instructions ask for an analysis in `ai/YYYY-MM.md`. FocusFlow keeps it at the bottom of that month's analysis in Reviews as plain text and never acts on it. It never changes or deletes anything in `ai`.
+The instructions ask for an analysis in `ai/YYYY-MM.md`. FocusFlow shows it under Analysis in Reviews as plain text and never acts on it. It never changes or deletes anything in `ai`.
 
-FocusFlow itself sends nothing and starts no AI. The AI you open there sends what it reads to its own provider, and a folder in a cloud drive is synced. **Hide titles, notes and goals** replaces them with codes such as A01. **Stop writing** leaves the files where they are; delete the folder yourself when you no longer want it.
+FocusFlow itself sends nothing. The AI you open there sends what it reads to its own provider, and a folder in a cloud drive is synced. **Hide titles, notes and goals** replaces them with codes such as A01. **Stop writing** leaves the files where they are; delete the folder yourself when you no longer want it.
 
 ## Projects
 
-The **Action center** lists tickets waiting for review, work in progress and the next eligible Backlog ticket. Start a manual ticket to move it to **In progress**. Open the ticket to read its description and acceptance criteria. For coding tickets, use the run panel inside the ticket.
+The **Action center** lists tickets waiting for review, work in progress and the next eligible Backlog ticket. **Start ticket** moves it to **In progress**. Open the ticket to read its description and acceptance criteria.
 
 Choose **New project** in the sidebar, add a milestone and then create a ticket. Use the milestone selector and **New ticket** in either the milestone list or the status board. The board shows all milestones. A ticket uses Backlog, In progress, Review or Done. To change the title, description or acceptance criteria, open its details and choose **Edit ticket**. A failed save keeps your draft.
 
@@ -123,23 +125,31 @@ Choose **New project** in the sidebar, add a milestone and then create a ticket.
 
 To remove a project, choose **Delete project** and type its name. This permanently removes its local tasks and project history. GitHub Issues and pull requests, and the worktree files, stay available.
 
-## Optional connections
+### Split into small tickets
 
-Open **AI connection** above **Settings**. Choose OpenAI, Claude or DeepSeek to enter an API key. Connecting reads the provider's model list. Pick the connection and model in a project before sending a request. For Codex, run `npm run ai:install` from the source checkout and follow **Sign in with ChatGPT**. Uses are charged to the selected ChatGPT Codex allowance. For the optional DeepSeek Harness, install the CLI shown in the dialog and save a key there, or supply the existing `DEEPSEEK_API_KEY` environment setting. Compatible API connections can use a configured endpoint and key. These requests use the selected API balance. Open **Settings > General** to change the interface language, startup workspace or size; changes apply at once. Each local profile keeps its own preferences.
+**Split into small tickets** on a project or a ticket cuts a big thing into small ones with your own AI app, for life, study, work or code.
 
-The desktop protects saved API keys with Windows encryption or the macOS Keychain.
+1. Say in a line what you want, if you like. Choose **Claude** or **ChatGPT** and open it: the app starts in a folder that holds one note. Choose the model and effort there and press send.
+2. The AI asks at most three questions, then suggests at most seven tickets that can start now, one line each. FocusFlow picks the answer up by itself, or you paste it. A wrong format is read as far as possible, and the rest is shown as text.
+3. Tick what you want, change titles, and add them. Nothing is added before that, and nothing that exists is changed or deleted. Split a ticket and it waits for its parts; when they are done, it asks for your review.
 
-Open **GitHub connection** in the project to authorize an account and link a repository. The app prompts for explicit approval before publishing. [GitHub setup and permissions](GITHUB_CONNECTION.md)
+**Copy the note** works with any other AI app. FocusFlow remembers which app you chose last. **What the note says** shows the note: the project, the context you saved, and the titles of its tickets. Habits and other Personal records are never in it.
 
-## Plan and run work
+### Put a ticket into Today
 
-- **AI plan draft** turns a project goal into an editable proposal. Check the model and effort before generating. Review selected milestones, tickets and dependencies before approving the draft.
-- **Run AI** in a ticket can break the work into smaller tickets or produce a written result. Assign every original acceptance item to a selected child before creating tickets.
-- **Context and settings** holds project requirements, local repository, preview command and separate model choices. **Read repository references** shows excerpts from committed documents. Edit an excerpt and save settings to add it. This read uses no model calls.
-- Use **Run coding ticket** to review the source folder, destination visibility, base commit and model before starting. If an Issue is needed, review the exact proposed Issue. If setup fails after publishing it, refresh the run details so the app can use the existing Issue. **Publish approved work** is also available for a batch of approved coding tickets.
-- Codex runs in the prepared ticket worktree. Scope fixes, Stop and permission choices are in the ticket. The selected context and exact prompt are recorded locally. DeepSeek and compatible API coding drafts a patch for explicit tracked text files. Review the saved diff and choose **Apply this patch** or **Discard patch**.
-- **Preview** opens the saved command from that ticket's worktree. For FocusFlow use `focusflow`, which opens a separate named review workspace. For a web project use an `npm run SCRIPT` entry that reports a loopback address. Use **Stop preview** to stop the tracked process. If the app cannot verify its identity, close the old preview manually.
-- Review the actual diff and destination before publishing a PR. Refresh review evidence after the PR head, ticket requirements or project context changes. Ask for explanations or request a revision from the ticket. Merge explicitly on GitHub. FocusFlow marks the coding ticket Done after it observes the matching merge.
+**Put into Today** makes one task for today from a ticket, labelled with its project; click the label to open the ticket. Finishing the task finishes the ticket, or moves it to **Review** when the ticket is on GitHub. Undo takes that back. Cancelling or deleting the task only takes it off your day. Moving the task to another date works as for any task. Nothing moves between Projects and Personal by itself.
+
+### Code tickets
+
+Set **Work type** to **Code** when a ticket is about software.
+
+- **Let Claude do it** or **Let ChatGPT do it** opens Claude Code or Codex in the project's folder with the ticket filled in: what to do, when it is done, the Issue, and the context from **Context and settings**. Choose the model and effort there and press send; the ticket moves to **In progress**. The first time, choose the project folder. The app works by the repository's own rules, on a branch, and is told not to merge.
+- **Send to GitHub** appears when the project is linked to a repository. It shows the full text of one ticket first and creates the Issue only after you tick the box. [GitHub setup and permissions](GITHUB_CONNECTION.md)
+- A ticket on GitHub moves to **Review** when an open pull request says it closes the Issue, and is **Done** when that pull request merges. FocusFlow looks when you open the Action center. Merge on GitHub yourself. **Compare linked work** shows differences between the ticket and the Issue.
+
+**Context and settings** holds the requirements, decisions and useful files that every note of the project includes. **Read repository references** shows excerpts from committed documents; edit one and save to add it.
+
+FocusFlow calls no model and needs no API key. The links that open Claude and ChatGPT only fill in text, so your subscription, models and permissions stay in those apps. API keys saved by versions up to 1.1 can be deleted in **Settings > Data**.
 
 ## Review workspaces and recovery
 

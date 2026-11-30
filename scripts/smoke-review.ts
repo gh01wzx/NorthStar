@@ -1,4 +1,4 @@
-import { exerciseAiUI } from './ai-ui.ts';
+import { exerciseSettings } from './settings-ui.ts';
 import { addPersonalTask, waitForPersonalReady } from './task-window-ui.ts';
 import { exerciseGitHubUI } from './github-ui.ts';
 import { _electron as electron } from 'playwright-core';
@@ -89,8 +89,8 @@ try {
   let review = await launch(['--review', 'pr-72']);
   await review.page.getByRole('note').filter({ hasText: 'Separate workspace' }).waitFor();
   assert.match(await review.page.title(), /Review pr-72 - Separate workspace/);
-  mark('ai-missing-runtime-and-simulated-consent-ui');
-  await exerciseAiUI(review.page, join(artifacts, 'ai-connection-simulated.png'));
+  mark('settings');
+  await exerciseSettings(review.page);
   assert.equal(await review.page.getByText('Everyday task stays here', { exact: true }).count(), 0);
   assert.equal(await review.page.getByRole('checkbox', { name: /^Complete / }).count(), 0);
   await addPersonalTask(review.page, 'Review task');

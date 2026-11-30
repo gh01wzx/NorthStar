@@ -38,6 +38,8 @@ export function isHabit(item: Task | RecurrenceRule): boolean {
   if (item.category) return item.category === 'habit';
   return !('recurrenceId' in item) || item.recurrenceId !== null;
 }
+// The project ticket a task was made from, when it was put into Today.
+export interface TaskTicket { id: string; projectId: string; project: string }
 export interface TaskView {
   today: string;
   due: Task[];
@@ -46,6 +48,8 @@ export interface TaskView {
   recurrences: RecurrenceRule[];
   // One-off task IDs chosen as the focus, in order, for today and tomorrow.
   focus: { today: string[]; tomorrow: string[] };
+  // Task ID -> its project ticket.
+  tickets: Record<string, TaskTicket>;
 }
 
 export type TaskResolution = 'completed' | 'cancelled';

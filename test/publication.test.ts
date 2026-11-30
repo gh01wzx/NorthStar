@@ -25,14 +25,14 @@ async function fixture(t: TestContext) {
   t.after(async () => { await cleanup(); await service.close(); try { store.close(); } catch {} await rm(root, { recursive: true, force: true }); });
   const path = join(root, 'tracker.db'); const store = await openWorkspaceStore(path);
   const project = store.projects.addProject({ title: 'PRIVATE project notes' });
-  const draft = { id: randomUUID(), projectId: project.id, goal: 'PRIVATE goal', createdAt: new Date().toISOString(), plan: { milestones: [
-    { key: 'goal', title: 'PRIVATE milestone', description: '', tickets: [
-      { key: 'manual', title: 'PRIVATE manual title', description: 'PRIVATE manual details', acceptanceCriteria: 'PRIVATE acceptance', executionMode: 'manual' as const, prerequisiteKeys: [] },
-      { key: 'first', title: 'First coding task', description: 'Public first description', acceptanceCriteria: 'Public first steps', executionMode: 'codex' as const, prerequisiteKeys: ['manual'] },
-      { key: 'second', title: 'Second coding task', description: 'Public second description', acceptanceCriteria: 'Public second steps', executionMode: 'codex' as const, prerequisiteKeys: ['first'] },
-    ] },
-  ] } };
-  store.planDrafts.save(draft); store.planApproval.approve(project.id, { draftId: draft.id, revision: draft.id, confirm: true });
+  const milestone = store.projects.addMilestone({ projectId: project.id, title: 'PRIVATE milestone' });
+  const add = (title: string, description: string, acceptanceCriteria: string, executionMode: 'manual' | 'codex') =>
+    store.projects.addTicket({ milestoneId: milestone.id, title, description, acceptanceCriteria, executionMode });
+  const manual = add('PRIVATE manual title', 'PRIVATE manual details', 'PRIVATE acceptance', 'manual');
+  const first = add('First coding task', 'Public first description', 'Public first steps', 'codex');
+  const second = add('Second coding task', 'Public second description', 'Public second steps', 'codex');
+  store.projects.setPrerequisites(first.id, { prerequisiteIds: [manual.id] });
+  store.projects.setPrerequisites(second.id, { prerequisiteIds: [first.id] });
   let creates = 0, updates = 0, lose = 0; let updateFailure = false;
   const remote = new Map<number, RemoteIssue>();
   const provider: IssueProvider = {
@@ -50,7 +50,7 @@ async function fixture(t: TestContext) {
   };
   let service = createPublicationService(store.publications, store.projects, store.projectTransaction, provider);
   const finish = async () => { for (let i = 0; i < 100 && service.state(project.id).busy; i++) await tick(); assert.equal(service.state(project.id).busy, false); };
-  return { root, path, project, draft, store, provider, remote, finish, get service() { return service; },
+  return { root, path, project, store, provider, remote, finish, get service() { return service; },
     reopen: () => { service = createPublicationService(store.publications, store.projects, store.projectTransaction, provider); },
     onCleanup: (next: () => Promise<void>) => { cleanup = next; }, lose: (number: number) => { lose = number; }, failUpdate: (value: boolean) => { updateFailure = value; },
     counts: () => ({ creates, updates }) };
@@ -76,7 +76,7 @@ test('batch preview excludes private context; approval publishes one canonical I
   assert.throws(() => f.store.projects.editTicket(coding[0]!.id, { title: 'Unapproved change' }), /Reconcile/);
   assert.throws(() => f.store.projects.setPrerequisites(coding[0]!.id, { prerequisiteIds: [] }), /Reconcile/);
   assert.throws(() => f.store.projects.assertRepositoryChange(f.project.id, 8), /repository/);
-  assert.throws(() => f.store.projects.start(coding[0]!.id), /workspace and coding controls/);
+  assert.throws(() => f.store.projects.start(coding[0]!.id), /prerequisites/);
   assert.deepEqual(parsePublicationState(result), result); await f.service.close();
 });
 

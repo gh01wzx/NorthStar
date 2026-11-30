@@ -1,35 +1,21 @@
-/* Workspace switch, settings and AI connection (shared by every page) */
+/* Workspace switch and settings (shared by every page) */
 .workspace-nav { display: flex; gap: 2px; margin: 0 0 16px; padding: 3px; border-radius: calc(var(--radius-sm) + 3px); background: var(--fill-strong); }
 .workspace-nav button {
   flex: 1; padding: 6px 8px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); font-size: 13px; font-weight: 600;
 }
 .workspace-nav button:hover:not(:disabled) { color: var(--text); }
 .workspace-nav button[aria-current="page"] { background: #fff; color: var(--text); box-shadow: 0 1px 3px rgba(15, 23, 42, .16), 0 1px 1px rgba(15, 23, 42, .06); }
-.ai-dialog {
-  width: min(620px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; padding: 24px;
+/* Settings: sections on the left, the chosen section on the right. Only the section scrolls. */
+.settings-dialog {
+  width: min(720px, calc(100% - 32px)); height: min(620px, calc(100vh - 48px)); margin: auto; padding: 0; overflow: hidden;
   border: 1px solid var(--glass-border); border-radius: var(--radius-xl); color: var(--text); line-height: 1.6;
   background: var(--glass-strong); -webkit-backdrop-filter: blur(34px) saturate(180%); backdrop-filter: blur(34px) saturate(180%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), var(--shadow-lg);
   transition: opacity .26s var(--ease), transform .34s var(--ease), overlay .34s allow-discrete, display .34s allow-discrete;
 }
-.ai-dialog:not([open]) { opacity: 0; transform: translateY(12px) scale(.97); }
-@starting-style { .ai-dialog[open] { opacity: 0; transform: translateY(16px) scale(.96); } }
-.ai-dialog::backdrop, .project-dialog::backdrop { background: rgba(17, 24, 39, .28); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
-.ai-dialog:not(.settings-dialog) h2 { margin-bottom: 12px; font-size: 18px; }
-.ai-dialog dt { font-weight: 600; }
-.ai-dialog dd { margin: 0 0 12px; overflow-wrap: anywhere; }
-.ai-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
-.ai-dialog:not(.settings-dialog) button:not(.primary):not(.quiet-button) {
-  min-height: 36px; padding: 7px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text);
-}
-.ai-dialog:not(.settings-dialog) button[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-soft); color: var(--primary-text); font-weight: 600; }
-.ai-dialog:not(.settings-dialog) label { display: grid; gap: 4px; }
-.ai-dialog:not(.settings-dialog) input:not([type="checkbox"]) { min-height: 36px; padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
-.ai-dialog label.ai-consent { display: flex; align-items: baseline; gap: 10px; margin: 16px 0; }
-.ai-dialog form[method="dialog"] { margin-top: 16px; text-align: right; }
-
-/* Settings: sections on the left, the chosen section on the right. Only the section scrolls. */
-.settings-dialog { width: min(720px, calc(100% - 32px)); height: min(620px, calc(100vh - 48px)); margin: auto; padding: 0; overflow: hidden; }
+.settings-dialog:not([open]) { opacity: 0; transform: translateY(12px) scale(.97); }
+@starting-style { .settings-dialog[open] { opacity: 0; transform: translateY(16px) scale(.96); } }
+.settings-dialog::backdrop, .project-dialog::backdrop { background: rgba(17, 24, 39, .28); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
 .settings-dialog[open] { display: flex; flex-direction: column; }
 .settings-dialog h2 { margin: 0; }
 .settings-dialog .dialog-body { display: flex; padding: 0; overflow: hidden; }
@@ -64,16 +50,14 @@
 .project-form, .details-editor { display: grid; gap: 8px; }
 .project-form label, .details-editor label { color: var(--text-secondary); font-size: 13px; font-weight: 500; }
 .project-form input, .project-form textarea, .project-form select, .details-editor input, .details-editor textarea, .details-editor select,
-.milestone-picker select, .ticket-blocker-editor textarea, .github-connection input, .coding-workspace input:not([type="checkbox"]),
-.coding-run textarea, .coding-review textarea, .ticket-ai textarea, .ticket-ai select, .quick-run textarea, .plan-editor input, .plan-editor textarea {
+.milestone-picker select, .ticket-blocker-editor textarea, .github-connection input, .split .field > *, .split-title {
   width: 100%; min-width: 0; min-height: 36px; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
   background: var(--surface); color: var(--text);
 }
-.project-form textarea, .details-editor textarea, .ticket-blocker-editor textarea, .coding-run textarea, .coding-review textarea,
-.ticket-ai textarea, .quick-run textarea, .plan-editor textarea { resize: vertical; }
+.project-form textarea, .details-editor textarea, .ticket-blocker-editor textarea, .split textarea { resize: vertical; }
 .details-editor { margin: 16px 0; padding: 16px; border: 1px solid var(--primary-border); border-radius: var(--radius); background: var(--surface); }
 .details-editor h3 { margin: 0 0 4px; font-size: 16px; }
-.editor-buttons, .plan-actions, .prerequisite-buttons, .github-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.editor-buttons, .prerequisite-buttons, .github-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 
 /* Sidebar project list */
 .project-nav-label { margin: 20px 10px 6px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
@@ -105,6 +89,8 @@ nav[aria-label="Project list"] .nav-item { overflow-wrap: anywhere; }
 .action-card h3 .text-button:hover:not(:disabled) { background: transparent; color: var(--primary-text); text-decoration: underline; }
 .action-card-content > p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
 .action-blockers { grid-column: 1 / -1; }
+.action-blockers .ticket-blockers { padding: 0; }
+.action-today { padding: 2px 0; }
 
 /* Project page */
 .project-main.project-main { max-width: none; padding-inline: clamp(16px, 3vw, 40px); }
@@ -120,7 +106,13 @@ nav[aria-label="Project list"] .nav-item { overflow-wrap: anywhere; }
 .milestone-picker select { width: auto; max-width: min(100%, 320px); }
 .ticket-list-heading { margin-top: 20px; }
 .project-ticket-list { display: grid; gap: 10px; margin: 12px 0 0; padding: 0; list-style: none; }
-.manual-ticket { min-width: 0; }
+.manual-ticket { position: relative; min-width: 0; }
+/* A card with room at its foot for the one action that needs no window. */
+.manual-ticket:has(> .ticket-today, > .ticket-planned) > .ticket-card { padding-bottom: 40px; }
+.manual-ticket > .ticket-today { position: absolute; left: 8px; top: auto; margin-top: -36px; }
+.manual-ticket > .ticket-planned { position: absolute; left: 16px; margin-top: -32px; }
+.ticket-planned { color: var(--success); font-size: 12.5px; font-weight: 600; }
+.ticket-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0; }
 /* Cards are near-opaque instead of blurred, so long boards stay fast. */
 .ticket-card {
   display: grid; gap: 8px; width: 100%; padding: 14px 16px; border: 1px solid rgba(255, 255, 255, .8); border-radius: var(--radius);
@@ -192,15 +184,11 @@ nav[aria-label="Project list"] .nav-item { overflow-wrap: anywhere; }
 .prerequisite-choice-state { flex-shrink: 0; padding: 2px 10px; border-radius: 999px; background: var(--surface-muted); color: var(--text-secondary); font-size: 12px; }
 .prerequisite-option[aria-pressed="true"] .prerequisite-choice-state { background: var(--primary); color: #fff; }
 .blocker-note { display: block; padding: 10px 12px; border-left: 3px solid var(--warning-border); background: var(--warning-soft); color: var(--warning); }
-.ticket-blockers {
-  margin: 6px 0 12px; padding: 10px 12px; border: 1px solid var(--warning-border); border-radius: var(--radius-sm);
-  background: var(--warning-soft); color: var(--warning); font-size: 13px;
-}
+/* One quiet line: after a split many tickets wait for another. */
+.ticket-blockers { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 4px 0 2px; padding: 0 16px; color: var(--warning); font-size: 12.5px; }
 .blocker-badge { display: inline-block; padding: 1px 8px; border: 1px solid currentColor; border-radius: 999px; font-size: 12px; }
-.ticket-blockers p { margin: 6px 0; }
-.ticket-blockers ul { margin: 0; padding: 0; list-style: none; }
-.ticket-blockers li { display: grid; gap: 2px; margin-top: 6px; }
-.ticket-blockers small { color: var(--text-secondary); overflow-wrap: anywhere; }
+.ticket-blockers p { margin: 0; }
+.ticket-blockers ul { display: flex; flex-wrap: wrap; gap: 0 12px; margin: 0; padding: 0; list-style: none; }
 .blocker-link { padding: 2px 0; border: 0; background: none; color: var(--warning); text-align: left; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .blocker-reason, .ticket-blocker-editor p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .ticket-blocker-editor { margin: 16px 0; }
@@ -227,7 +215,7 @@ nav[aria-label="Project list"] .nav-item { overflow-wrap: anywhere; }
 
 /* GitHub connection */
 .github-connection { max-width: 780px; margin: 12px 0; border-radius: var(--radius-lg); font-size: 13px; }
-.github-connection summary, .project-settings > summary, .ticket-ai > summary { cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
+.github-connection summary, .project-settings > summary { cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
 .github-connection > summary { padding: 12px 16px; }
 .github-body { padding: 0 16px 16px; }
 .github-hint { margin: 0; color: var(--text-secondary); line-height: 1.6; }
@@ -265,46 +253,44 @@ nav[aria-label="Project list"] .nav-item { overflow-wrap: anywhere; }
 .github-disconnect { display: grid; justify-items: start; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
 .github-connection .github-disconnect-button { border-color: var(--danger-border); background: var(--danger-soft); color: var(--danger); }
 
-/* Plans, publication and AI work */
+/* Project settings, GitHub, and notes for an AI app */
 .project-settings { max-width: 780px; margin: 12px 0; border-radius: var(--radius-lg); font-size: 13px; }
 .project-settings > summary { padding: 12px 16px; }
 .project-settings > form, .project-settings > p { margin: 0; padding: 0 16px 16px; }
-.ticket-ai { padding: 8px 0; }
-.ticket-ai label, .quick-run label { display: grid; gap: 4px; margin: 8px 0; color: var(--text-secondary); }
-.ticket-result { white-space: pre-wrap; word-break: break-word; }
-.plan-notice { padding: 10px 12px; border: 1px solid var(--warning-border); border-radius: var(--radius-sm); background: var(--warning-soft); color: var(--warning); }
 .plan-consent { display: flex; align-items: flex-start; gap: 10px; line-height: 1.6; }
 .project-form .plan-consent input { width: auto; min-height: 0; flex: 0 0 auto; margin-top: 4px; }
-.plan-draft { margin-top: 20px; padding-top: 4px; border-top: 1px solid var(--border); }
-.plan-draft p { font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .plan-milestone { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
-.plan-milestone h3 { margin-top: 0; }
-.plan-milestone ul { margin: 0; padding: 0; list-style: none; }
-.plan-milestone li { padding: 10px 0; border-top: 1px solid var(--border); }
-.plan-milestone summary { color: var(--primary-text); cursor: pointer; overflow-wrap: anywhere; }
-.plan-mode { color: var(--muted); }
-.plan-editor fieldset { min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
-.plan-ticket-editor { margin-top: 14px; }
-.plan-editor label { display: grid; gap: 4px; margin-bottom: 10px; }
-.plan-editor .plan-consent { display: flex; align-items: flex-start; gap: 8px; }
-.plan-editor .plan-consent input { width: auto; min-height: 0; }
-.plan-preview p, .plan-preview strong { white-space: pre-wrap; overflow-wrap: anywhere; }
+.plan-milestone h4 { margin: 0 0 8px; overflow-wrap: anywhere; }
 .publication-content { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-muted); font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
 .coding-notice { margin: 12px 0; padding: 10px 14px; border-left: 3px solid var(--primary); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; background: var(--primary-soft); }
 .coding-notice p { margin: 4px 0; }
-.run-scope { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 10px 0; }
-.run-scope dt { color: var(--muted); font-size: 12px; }
-.run-scope dd { margin: 2px 0 0; overflow-wrap: anywhere; }
-.preview-details { overflow-wrap: anywhere; }
-.coding-workspace, .coding-run, .coding-review { margin: 12px 0; padding: 14px; border-radius: var(--radius); background: rgba(255, 255, 255, .72); box-shadow: 0 0 0 1px rgba(15, 23, 42, .05); }
-.coding-workspace label, .coding-run label, .coding-review label { display: block; margin: 10px 0; }
-.coding-workspace input:not([type="checkbox"]), .coding-run textarea, .coding-review textarea { display: block; margin: 6px 0; }
-.coding-workspace code, .coding-run code, .coding-review code { overflow-wrap: anywhere; }
-.coding-workspace button:not(.primary):not(.quiet-button):not(.secondary-button), .coding-run button:not(.primary):not(.quiet-button):not(.secondary-button),
-.coding-review button:not(.primary):not(.quiet-button):not(.secondary-button), .quick-run button:not(.primary):not(.quiet-button),
-.ticket-ai > button, .linked-work button:not(.primary):not(.secondary-button) {
+.linked-work button:not(.primary):not(.secondary-button) {
   min-height: 34px; padding: 6px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text);
 }
+.ai-app, .split, .ask-ai-body { display: grid; gap: 12px; }
+.ai-app > .segments { justify-self: start; }
+.ask-ai { margin-top: 12px; }
+.ask-ai-body { margin-top: 12px; }
+.work-panel { margin: 14px 0; padding: 14px; border-radius: var(--radius); background: var(--surface-subtle); box-shadow: 0 0 0 1px var(--separator); }
+.note-preview summary { color: var(--muted); font-size: 12.5px; cursor: pointer; }
+.note-preview pre {
+  max-height: 320px; overflow: auto; margin: 8px 0 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-muted);
+  color: var(--text-secondary); font: inherit; font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.split .field textarea, .split .field select, .split .field input { color: var(--text); font-weight: 400; }
+.split-waiting { margin: 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--primary-soft); color: var(--primary-text); font-size: 13px; }
+.split-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.split-list li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 10px; padding: 8px 0; border-top: 1px solid var(--separator); }
+.split-list li:first-child { border-top: 0; }
+.split-list li[data-on="false"] { opacity: .55; }
+.split-list label { display: flex; align-items: center; gap: 8px; min-height: 36px; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.split-list input[type="checkbox"] { width: 18px; height: 18px; margin: 0; }
+.split-list .review-note { margin: 4px 2px 0; overflow-wrap: anywhere; }
+.task-project {
+  max-width: 240px; padding: 1px 9px; overflow: hidden; border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text);
+  font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap;
+}
+.task-project:hover:not(:disabled) { text-decoration: underline; }
 
 @media (max-width: 760px) {
   .workspace-nav { margin: 8px 0; }
@@ -312,7 +298,7 @@ nav[aria-label="Project list"] .nav-item { overflow-wrap: anywhere; }
   .actions-main.actions-main, .project-main.project-main { padding: 16px; }
   .project-tools { gap: 6px; }
   .ticket-card-heading { flex-wrap: wrap; gap: 8px; }
-  .project-dialog { width: 100vw; border-radius: 0; }
+  .project-dialog { width: 100vw; height: 100%; max-height: 100%; margin: 0; border-radius: 0; }
   .dialog-heading { padding: 14px 16px 10px; }
   .dialog-body { padding: 12px 16px 24px; }
   .ticket-status-buttons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -324,6 +310,6 @@ nav[aria-label="Project list"] .nav-item { overflow-wrap: anywhere; }
 /* Smooth corners for Projects surfaces that use the three largest radii. See the note beside the
    tokens in the Personal stylesheet: every such element belongs in this list. */
 @supports (corner-shape: squircle) {
-  .ai-dialog, .project-dialog, .details-editor, .action-column, .ticket-card, .status-column, .github-connection,
-  .project-settings, .coding-workspace, .coding-run, .coding-review { corner-shape: squircle; }
+  .settings-dialog, .project-dialog, .details-editor, .action-column, .ticket-card, .status-column, .github-connection,
+  .project-settings, .work-panel { corner-shape: squircle; }
 }

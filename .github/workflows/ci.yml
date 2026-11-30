@@ -43,15 +43,3 @@ jobs:
           foreach ($report in @('artifacts/project-browser/report.json', 'artifacts/project-browser/failure.json')) {
             if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report }
           }
-  codex-transport:
-    if: github.event.repository.private == false
-    runs-on: windows-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24.12.0'
-      # Fresh runner profile: no login, tokens, existing App sessions or model call.
-      - run: npm run codex:install
-      - run: npm run codex:status

@@ -1,7 +1,7 @@
 import type { DataCare } from './care.ts';
 
 const ROUTES = ['backup', 'choose-folder', 'clear-folder', 'export', 'preferences', 'reveal-data', 'data-choose', 'data-default', 'data-move',
-  'import-choose', 'import'] as const;
+  'import-choose', 'import', 'remove-keys'] as const;
 export type CareRoute = 'status' | typeof ROUTES[number];
 
 export function matchCareRoute(method: string | undefined, path: string): CareRoute | undefined {
@@ -26,5 +26,6 @@ export async function dispatchCareRoute(route: CareRoute, input: unknown, care: 
     case 'data-move': return care.moveData(value);
     case 'import-choose': return care.chooseImport();
     case 'import': return care.importData(value);
+    case 'remove-keys': return care.removeSavedKeys();
   }
 }

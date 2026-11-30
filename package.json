@@ -25,15 +25,8 @@
     "diagnose:desktop": "node scripts/diagnose-desktop.ts",
     "test": "node --test dist/test/*.test.js",
     "test:source": "node --test test/*.test.ts",
-    "codex:install": "node scripts/codex-verify.ts install",
-    "ai:install": "node scripts/codex-verify.ts install --product",
-    "codex:login": "node scripts/codex-verify.ts login",
-    "codex:status": "node scripts/codex-verify.ts status",
-    "codex:probe": "node scripts/codex-verify.ts live",
-    "codex:cancel": "node scripts/codex-verify.ts cancel",
     "release:candidate": "node scripts/release-candidate.ts",
-    "release:verify": "node scripts/release-candidate.ts --verify",
-    "codex:write-trial": "node scripts/codex-write-trial.ts"
+    "release:verify": "node scripts/release-candidate.ts --verify"
   },
   "devDependencies": {
     "@types/node": "24.10.0",

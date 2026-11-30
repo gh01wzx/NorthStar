@@ -21,7 +21,7 @@ export function ProjectDialog({ title, locked, onClose, children, returnFocusId,
   }, []);
   // The heading stays in place and only the body scrolls, so the scroll bar sits inside the rounded
   // corners and the heading needs no background of its own.
-  return <dialog ref={dialog} className={centered ? "ai-dialog settings-dialog" : "project-dialog"} aria-labelledby={heading}
+  return <dialog ref={dialog} className={centered ? "settings-dialog" : "project-dialog"} aria-labelledby={heading}
     onCancel={event => { event.preventDefault(); if (!locked) onClose(); }}>
     <header className="dialog-heading">
       <h2 id={heading}>{title}</h2>

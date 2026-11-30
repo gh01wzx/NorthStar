@@ -10,7 +10,7 @@ import { openWorkspaceStore } from '../src/workspace/store.ts';
 import { createLinkedWorkService } from '../src/sync/service.ts';
 import { issueBody } from '../src/shared/publication.ts';
 import type { LinkedIssue, LinkedPull } from '../src/shared/linked-work.ts';
-import { issueFields, parseLinkedWorkState } from '../src/shared/linked-work.ts';
+import { closesIssue, issueFields, parseLinkedWorkState } from '../src/shared/linked-work.ts';
 import { createGitHubService } from '../src/github/service.ts';
 import type { GitHubVault } from '../src/github/vault.ts';
 import { isGitHubPullUrl } from '../src/shared/github.ts';
@@ -35,12 +35,13 @@ async function fixture(t: TestContext) {
   });
   let remote: LinkedIssue = { number: 10, title: '[10] Original', body: issueBody(content), state: 'open', updatedAt: at };
   let pull: LinkedPull = { number: 11, title: '[10] Change', body: 'Closes #10', state: 'open', updatedAt: at, headSha: 'a'.repeat(40), merged: false, mergeCommitSha: null };
-  let offline = false;
-  const provider = { read: async () => { if (offline) throw new Error('private-token'); return structuredClone(remote); }, pull: async () => structuredClone(pull) };
+  let offline = false, found = false;
+  const provider = { read: async () => { if (offline) throw new Error('private-token'); return structuredClone(remote); }, pull: async () => structuredClone(pull),
+    findPull: async (): Promise<LinkedPull | null> => found ? structuredClone(pull) : null };
   let service = createLinkedWorkService(store.linkedWork, store.projectRepository, store.projectTransaction, provider);
   return { root, path, project, ticket, content, provider, get store() { return store; }, get service() { return service; },
     setRemote: (value: Partial<LinkedIssue>) => { remote = { ...remote, ...value }; }, getRemote: () => remote,
-    setPull: (value: Partial<LinkedPull>) => { pull = { ...pull, ...value }; }, offline: (value: boolean) => { offline = value; },
+    setPull: (value: Partial<LinkedPull>) => { pull = { ...pull, ...value }; }, offline: (value: boolean) => { offline = value; }, find: (value: boolean) => { found = value; },
     onCleanup: (value: () => Promise<void>) => { cleanup = value; },
     async reopen() { store.close(); store = await openWorkspaceStore(path); service = createLinkedWorkService(store.linkedWork, store.projectRepository, store.projectTransaction, provider); },
   };
@@ -100,7 +101,7 @@ test('offline refresh retains successful evidence and timestamps without provide
   try { assert.deepEqual(restored.linkedWork.read(f.ticket.id), f.store.linkedWork.read(f.ticket.id)); } finally { restored.close(); }
 });
 
-test('explicit PR linking retains identity and changed heads, but closed Issues/PRs and observed merge never auto-complete', async t => {
+test('explicit PR linking retains identity and changed heads; only an observed merge completes the ticket', async t => {
   const f = await fixture(t); let state = await f.service.refresh(f.ticket.id);
   f.setPull({ body: 'Closes #999' }); await assert.rejects(f.service.linkPull(f.ticket.id, { ...decision(state), number: 11 }), /must explicitly close/);
   f.setPull({ body: 'Closes #10', state: 'closed' }); state = await f.service.linkPull(f.ticket.id, { ...decision(state), number: 11 });
@@ -108,8 +109,28 @@ test('explicit PR linking retains identity and changed heads, but closed Issues/
   await assert.rejects(f.service.linkPull(f.ticket.id, { ...decision(state), number: 12 }), /already has/);
   f.setPull({ headSha: 'b'.repeat(40), merged: true, mergeCommitSha: 'c'.repeat(40) }); f.setRemote({ state: 'closed' });
   const changed = await f.service.refresh(f.ticket.id); assert.notEqual(changed.token, state.token); assert.equal(changed.pull!.headSha, 'b'.repeat(40));
-  assert.equal(f.store.projects.view(f.project.id).tickets[0]!.status, 'backlog');
+  assert.equal(f.store.projects.view(f.project.id).tickets[0]!.status, 'done');
   await f.reopen(); assert.equal(f.service.state(f.ticket.id).pullNumber, 11); assert.equal(f.service.state(f.ticket.id).pull!.mergeCommitSha, 'c'.repeat(40));
+});
+
+test('a pull request that closes the Issue is found: open asks for a review, closed changes nothing, merged finishes the ticket', async t => {
+  const f = await fixture(t), status = () => f.store.projects.view(f.project.id).tickets[0]!.status;
+  assert.throws(() => f.store.projects.setStatus(f.ticket.id, 'done'), /pull request merges/);
+  f.find(true); f.setPull({ state: 'closed' });
+  await f.service.refresh(f.ticket.id); assert.equal(status(), 'backlog');
+  f.setPull({ state: 'open' });
+  const open = await f.service.refresh(f.ticket.id);
+  // Anyone may open a pull request that names the Issue, so it does not become the ticket's own yet.
+  assert.deepEqual([status(), open.pullNumber, open.pull], ['review', null, null]);
+  f.setPull({ state: 'closed', merged: true, mergeCommitSha: 'c'.repeat(40) });
+  await f.service.check(0); await f.service.check(1000);
+  assert.deepEqual([status(), f.service.state(f.ticket.id).pullNumber], ['done', 11]);
+  f.store.projects.setStatus(f.ticket.id, 'review'); f.store.projects.setStatus(f.ticket.id, 'done');
+});
+
+test('only a pull request that closes this Issue of this repository counts', () => {
+  for (const body of ['Closes #10', 'fixes: #10', 'Text\n\nResolved sample/work#10.', 'close https://github.com/sample/work/issues/10']) assert.ok(closesIssue(body, repo, 10), body);
+  for (const body of ['See #10', 'Closes #100', 'Closes other/work#10', 'closes https://github.com/sample/work2/issues/10', '']) assert.ok(!closesIssue(body, repo, 10), body);
 });
 
 test('real local sync HTTP guards Origin and manual work; provider reads sanitize Issue/PR metadata', async t => {
@@ -119,12 +140,15 @@ test('real local sync HTTP guards Origin and manual work; provider reads sanitiz
   const github = createGitHubService(vault, async (url, input) => {
     assert.equal(input?.method, 'GET');
     if (String(url).endsWith('/repos/sample/work')) return Response.json({ id: 7, full_name: 'sample/work', private: false });
+    const pull = { number: 11, title: '[10] Change', body: 'Closes #10', state: 'open', updated_at: at, head: { sha: 'a'.repeat(40) }, merged_at: null, merge_commit_sha: null };
+    if (String(url).includes('/pulls?')) return Response.json([{ ...pull, number: 12, body: 'Other work' }, pull]);
     if (String(url).includes('/pulls/')) return Response.json({ ...f.getRemote(), number: 11, body: 'Closes #10', updated_at: at, head: { sha: 'a'.repeat(40) }, merged: false, merge_commit_sha: null, secret: 'private-token' });
     return Response.json({ ...f.getRemote(), updated_at: at, secret: 'private-token' });
   });
   const server = await startWorkspaceServer({ dataDirectory: f.root, github }); f.onCleanup(() => server.close());
   const client = createLinkedWorkClient((path, input) => fetch(server.origin + String(path), { ...input, headers: { ...input?.headers, Origin: server.origin } }));
   const state = await client.act(f.ticket.id, 'refresh'); assert.equal(state.matches, true); assert.doesNotMatch(JSON.stringify(state), /private-token/);
+  assert.equal(state.pullNumber, null);
   const linked = await client.act(f.ticket.id, 'link-pr', { ...decision(state), number: 11 }); assert.equal(linked.pullNumber, 11);
   assert.equal((await fetch(server.origin + `/api/project-tickets/${f.ticket.id}/linked-work/refresh`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 403);
   await assert.rejects(client.read(randomUUID()), /published coding ticket/);

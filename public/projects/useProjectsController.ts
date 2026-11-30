@@ -85,8 +85,14 @@ export function useProjectsController(initialProjectId?: string, initialTicketId
       if (mounted.current) setBusy(false);
     }
   }
+  // A view that came back from another window, such as splitting. A refresh under way is dropped.
+  function adopt(next: ProjectView, success: string) {
+    ++generation.current;
+    apply(next);
+    setError(''); setMessage(success);
+  }
   return {
-    view, milestoneId, busy, error, message, refresh, editing,
+    adopt, view, milestoneId, busy, error, message, refresh, editing,
     clearError: () => { if (!busyRef.current) setError(''); },
     clearFeedback: () => { if (!busyRef.current) { setError(''); setMessage(''); } },
     beginEdit: (kind: 'project' | 'milestone' | 'ticket', id: string) => {

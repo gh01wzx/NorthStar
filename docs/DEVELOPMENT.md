@@ -29,11 +29,9 @@ Use the [task template](../.github/ISSUE_TEMPLATE/task.md) and [PR template](../
 | `npm run build` | Always rebuild the ignored `dist` directory |
 | `npm run package:windows` / `npm run package:mac` | Build the Windows installer or, on a Mac, the Apple silicon disk image into the ignored `release` directory |
 | `npm run diagnose:desktop` | Try the built desktop runtime once without opening task data |
-| `npm run ai:install` | Install the pinned Codex runtime before first use |
 | `npm test` / `npm run test:source` | Run compiled tests or source tests in disposable folders, never against everyday data or a running app's build |
-| `npm run codex:write-trial -- --sandbox-only` | Check a disposable Windows write using the existing trial setup without a model |
 
-Use [Codex commands](CODEX.md) for runtime diagnostics and [GitHub connection](GITHUB_CONNECTION.md) for authorization. GitHub verification workflows are manual-only. With owner authorization, select **Desktop checks > mac-source** to open a fresh review workspace on a standard public macOS runner. It records native window readiness, the selected database and preview shutdown. Tests use disposable storage, simulated providers and no personal data. Record build checks, hosted results, Windows owner acceptance and live provider evidence separately.
+Use [GitHub connection](GITHUB_CONNECTION.md) for authorization. GitHub verification workflows are manual-only. With owner authorization, select **Desktop checks > mac-source** to open a fresh review workspace on a standard public macOS runner. It records native window readiness, the selected database and its shutdown. Tests use disposable storage, a simulated GitHub and no personal data. No test opens an AI app: checks replace the hook that opens links, and only the owner follows them. Record build checks, hosted results, Windows owner acceptance and live GitHub evidence separately.
 
 ## Releases
 
@@ -57,7 +55,7 @@ Each directory stores `data/tracker.db` and its own connection settings. The dat
 
 `FOCUSFLOW_TEST_PROFILE` overrides the desktop test directory. The browser development service accepts `FOCUSFLOW_DATA_DIR`. Use disposable directories for these overrides. The desktop rejects combinations of test, personal and review modes that would make the selected directory ambiguous.
 
-The selected profile also keeps `coding-workspaces\TICKET_ID`, run records, preview receipts and publication journals. Opening the app reconciles persisted state. It does not start another model turn or approve a pending write.
+Notes for an AI app are outside the profiles, in `FocusFlow-notes/PROFILE_ID/NOTE_ID` beside the platform root; a test profile keeps them inside itself. Versions up to 1.1 also kept `coding-workspaces`, AI keys and a Codex sign-in in the profile. Nothing uses them now; **Settings > Data** deletes the keys and the sign-in, and the rest stays until the owner removes it.
 
 ## Backup and recovery
 

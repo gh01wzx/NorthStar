@@ -8,8 +8,8 @@ export function ExecutionChoice({ id, value, disabled, onChange }: {
     <label htmlFor={id}>{t("Work type")}</label>
     <select id={id} value={value} disabled={disabled}
       onChange={event => onChange(event.target.value as ExecutionMode)}>
-      <option value="manual">{t("Manual")}</option><option value="codex">{t("Coding with Codex")}</option>
+      <option value="manual">{t("Anything")}</option><option value="codex">{t("Code")}</option>
     </select>
-    <p className="project-description">{t("Manual work stays local. Coding work is saved as an unpublished draft; publication and Start are separate actions.")}</p>
+    <p className="project-description">{t("A code ticket can be handed to your AI app and sent to GitHub. Both wait for your click.")}</p>
   </>;
 }

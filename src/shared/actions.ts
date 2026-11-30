@@ -1,5 +1,5 @@
 import type { ProjectTicket, ProjectView } from './projects.ts';
-import { canStartTicket,canStartCodingTicket } from './dependencies.ts';
+import { canStartTicket } from './dependencies.ts';
 export interface ActionTicket { ticket: ProjectTicket; project: string; milestone: string }
 export function projectActions(views: ProjectView[]) {
   const tickets: ActionTicket[] = views.flatMap(view => view.tickets.map(ticket => ({
@@ -10,5 +10,5 @@ export function projectActions(views: ProjectView[]) {
   return { review: tickets.filter(t => t.ticket.status === 'review'),
     active: tickets.filter(t => t.ticket.status === 'in_progress'),
     next: tickets.find(t => views.some(view => view.selectedProjectId === t.ticket.projectId
-      && (canStartTicket(t.ticket, view.tickets, view.dependencies)||canStartCodingTicket(t.ticket,view.tickets,view.dependencies)))) ?? null };
+      && canStartTicket(t.ticket, view.tickets, view.dependencies))) ?? null };
 }

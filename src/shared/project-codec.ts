@@ -52,7 +52,8 @@ export function parseProjectView(value: unknown): ProjectView {
     || !Array.isArray(value.tickets) || !value.tickets.every(ticket)
     || !Array.isArray(value.dependencies)
     || !value.dependencies.every(link => record(link) && typeof link.ticketId === 'string' && typeof link.prerequisiteId === 'string')
-    || (value.selectedProjectId !== null && typeof value.selectedProjectId !== 'string')) throw fail();
+    || (value.selectedProjectId !== null && typeof value.selectedProjectId !== 'string')
+    || value.planned !== undefined && (!record(value.planned) || !Object.values(value.planned).every(day => typeof day === 'string'))) throw fail();
   const selected = value.selectedProjectId;
   const milestones = value.milestones;
   if (selected !== null && !value.projects.some(item => item.id === selected)) throw fail();
@@ -64,5 +65,6 @@ export function parseProjectView(value: unknown): ProjectView {
   if (dependencies.some(link => !ids.has(link.ticketId) || !ids.has(link.prerequisiteId)
     || reachesTicket(link.prerequisiteId, link.ticketId, dependencies))
     || new Set(dependencies.map(link => link.ticketId + '/' + link.prerequisiteId)).size !== dependencies.length) throw fail();
-  return { projects: value.projects, selectedProjectId: selected, milestones: value.milestones, tickets: value.tickets, dependencies };
+  return { projects: value.projects, selectedProjectId: selected, milestones: value.milestones, tickets: value.tickets, dependencies,
+    ...(value.planned === undefined ? {} : { planned: value.planned as Record<string, string> }) };
 }

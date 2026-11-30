@@ -7,6 +7,7 @@ import { isTicketBlocked } from '../../src/shared/dependencies.ts';
 import { useActionsController } from './useActionsController.ts';
 import { ProjectNavigation } from './components/ProjectNavigation.tsx';
 import { TicketBlockerNotice } from './components/TicketBlockers.tsx';
+import { TicketTodayButton } from './components/TicketTodayButton.tsx';
 
 export function ActionCenter({ onWorkspaceChange, onProject, onTicket, onNewProject }: WorkspaceProps & {
   onProject(projectId: string): void;
@@ -22,16 +23,15 @@ export function ActionCenter({ onWorkspaceChange, onProject, onTicket, onNewProj
     const view = state.views!.find(view => view.selectedProjectId === ticket.projectId)!;
     const open = () => onTicket(ticket.projectId, ticket.id);
     const blocked = isTicketBlocked(ticket, view.tickets, view.dependencies);
-    const manualStart = next && ticket.executionMode === 'manual' && !blocked;
     return <li className="action-card" key={ticket.id}>
       <div className="action-card-content">
         <h3><button className="text-button" disabled={state.busy} onClick={open}>{ticket.title}</button></h3>
         <p>{item.project} / {item.milestone}</p>
+        <TicketTodayButton ticket={ticket} view={view} disabled={state.busy} className="text-button action-today" onApplied={() => void state.refresh()} />
       </div>
-      {manualStart ? <button className="primary" disabled={state.busy} onClick={() => void state.start(ticket.id)}>{t("Start ticket")}</button>
+      {next && !blocked ? <button className="primary" disabled={state.busy} onClick={() => void state.start(ticket.id)}>{t("Start ticket")}</button>
         : <button className={next ? 'primary' : 'secondary-button'} disabled={state.busy} onClick={open}>
-            {blocked ? t('Inspect blocker') : ticket.status === 'review' ? t('Review ticket')
-              : next ? t('Open coding task') : t('Open ticket')}
+            {blocked ? t('Inspect blocker') : ticket.status === 'review' ? t('Review ticket') : t('Open ticket')}
           </button>}
       {blocked && <div className="action-blockers">
         <TicketBlockerNotice ticket={ticket} view={view} busy={state.busy}
@@ -45,9 +45,9 @@ export function ActionCenter({ onWorkspaceChange, onProject, onTicket, onNewProj
       onOverview={() => {}} onProject={onProject} onNewProject={onNewProject} />}>
     <main className="actions-main">
       <header className="page-header"><h1>{t("Action center")}</h1></header>
-      {state.error && <div role="alert" className="error">{state.error}
+      {state.error && <div role="alert" className="error">{t(state.error)}
         <button disabled={state.busy} onClick={() => void state.refresh()}>{t("Retry")}</button></div>}
-      <p role="status" className="feedback">{state.message || (!state.views && !state.error ? t('Loading project actions.') : '')}</p>
+      <p role="status" className="feedback">{t(state.message) || (!state.views && !state.error ? t('Loading project actions.') : '')}</p>
       {state.views && <div className="action-board" role="region" aria-label={t("Project actions")} aria-busy={state.busy}>
         {actions.review.length > 0 && <section className="action-column" aria-label={t("Review")}>
           <header className="action-column-heading"><h2>{t("Review")}</h2><span className="count">{actions.review.length}</span></header>

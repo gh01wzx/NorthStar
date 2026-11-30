@@ -14,9 +14,6 @@ export function createProjectService(repository: ProjectRepository, transaction:
         || !('confirm' in input) || input.confirm !== true) {
         throw new ProjectInputError('Confirm the current project name before deleting.');
       }
-      if (repository.listTickets(id).some(ticket => repository.codingBusy(ticket.id))) {
-        throw new ProjectInputError('Stop active coding and reconcile uncertain work before deleting this project.');
-      }
       repository.deleteProject(id);
     }),
     assertRepositoryChange: (projectId: string, repositoryId: unknown): void => transaction(() => {
@@ -64,7 +61,6 @@ export function createProjectService(repository: ProjectRepository, transaction:
       if (!ticket) throw new ProjectNotFoundError('Ticket not found.');
       if (repository.isBreakdown(id)) throw new ProjectInputError('Complete the child tickets, then review the original requirements.');
       if (ticket.status !== 'backlog') throw new ProjectInputError('This ticket is no longer in Backlog. Refresh before choosing another task.');
-      if (ticket.executionMode === 'codex') throw new ProjectInputError('Publish this coding ticket, then use its workspace and coding controls to start it.');
       if (ticket.blockReason) throw new ProjectInputError('Clear this ticket\'s blocker before starting it.');
       if (!canStartTicket(ticket, repository.listTickets(ticket.projectId), repository.listDependencies(ticket.projectId))) {
         throw new ProjectInputError('Finish this ticket\'s prerequisites before starting it.');
@@ -137,8 +133,8 @@ export function createProjectService(repository: ProjectRepository, transaction:
       if (repository.isBreakdown(id) && status !== ticket.status && (ticket.status !== 'review' || status !== 'done')) {
         throw new ProjectInputError('Finish the child tickets and review their combined result.');
       }
-      if (ticket.executionMode === 'codex' && status !== ticket.status) {
-        throw new ProjectInputError('Coding progress comes from its run and Done requires an observed pull request merge.');
+      if (status === 'done' && status !== ticket.status && ticket.coding?.issueNumber && !repository.merged(id)) {
+        throw new ProjectInputError('This ticket is on GitHub, so it is done when its pull request merges.');
       }
       if (status === 'in_progress' && ticket.status !== 'in_progress' && ticket.blockReason) {
         throw new ProjectInputError('Clear this ticket\'s blocker before moving it to In Progress.');

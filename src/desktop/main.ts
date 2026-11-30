@@ -1,24 +1,17 @@
-import { app, BrowserWindow, dialog, safeStorage, shell } from 'electron';
-import { mkdirSync } from 'node:fs';
+import { app, BrowserWindow, clipboard, dialog, safeStorage, shell } from 'electron';
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { startWorkspaceServer } from '../workspace/server.ts';
 import type { LocalServer } from '../http/local-server.ts';
 import { MigrationError, NewerDatabaseError } from '../database/migrate.ts';
 import { SCHEMA_VERSION } from '../database/schema.ts';
-import { localDataDirectory, profilePorts, selectProfile } from '../runtime/profile.ts';
+import { localDataDirectory, notesDirectory, profilePorts, selectProfile } from '../runtime/profile.ts';
 import { dataLocationReady, readDataLocation, saveDataLocation } from '../runtime/location.ts';
 import { applyPendingImport } from '../database/data-file.ts';
-import { createAiService } from '../ai/service.ts';
-import { createAiRuntime } from '../ai/runtime.ts';
-import { createProviderCredential } from '../ai/credential.ts';
 import type { CredentialCrypto } from '../github/vault.ts';
-import { createCompatibleService } from '../ai/compatible.ts';
-import { createDshService } from '../ai/dsh.ts';
-import { AI_SETUP_URL, isAiSignInUrl } from '../shared/ai.ts';
-
 import { createGitHubVault } from '../github/vault.ts';
 import { createGitHubService } from '../github/service.ts';
-import { isGitHubIssueUrl, isGitHubPullUrl, isGitHubEvidenceUrl } from '../shared/github.ts';
+import { isGitHubIssueUrl, isGitHubPullUrl } from '../shared/github.ts';
 import { awaitInterfaceReady, StartupFailure } from '../runtime/startup.ts';
 import { RUNTIME_MARKER } from '../runtime/diagnostic.ts';
 import { keepInTray } from './tray.ts';
@@ -101,7 +94,6 @@ async function startDesktop(): Promise<void> {
       const dataFiles = [{ name: 'FocusFlow data', extensions: ['focusflow', 'db'] }];
       let confirmReady!: () => void;
       const ready = new Promise<void>(resolve => { confirmReady = resolve; });
-      const ai = createAiService(createAiRuntime(dataRoot, true, profileDirectory));
       const loginArgs = app.isPackaged ? ['--background'] : [app.getAppPath(), '--personal', '--background'];
       const crypto: CredentialCrypto = {
         available: async () => (process.platform === 'win32' || process.platform === 'darwin') && await safeStorage.isAsyncEncryptionAvailable(),
@@ -109,15 +101,14 @@ async function startDesktop(): Promise<void> {
         decrypt: async value => (await safeStorage.decryptStringAsync(value)).result,
       };
       const github = createGitHubService(createGitHubVault(join(profileDirectory, 'github'), crypto));
-      const dsh = createDshService(createProviderCredential(join(profileDirectory, 'ai'), crypto));
-      const compatible = createCompatibleService(createProviderCredential(join(profileDirectory, 'ai'), crypto, 'compatible'));
-      const namedApis = {
-        openai: createCompatibleService(createProviderCredential(join(profileDirectory, 'ai'), crypto, 'openai'), 'openai'),
-        claude: createCompatibleService(createProviderCredential(join(profileDirectory, 'ai'), crypto, 'claude'), 'claude'),
-        deepseek: createCompatibleService(createProviderCredential(join(profileDirectory, 'ai'), crypto, 'deepseek-api'), 'deepseek'),
+      // The protected key files and the Codex sign-in folder of earlier versions, by name and nothing else.
+      const savedKeys = () => {
+        const keys = join(profileDirectory, 'ai');
+        const files = existsSync(keys) ? readdirSync(keys).filter(name => /^(?:deepseek|compatible|openai|claude|deepseek-api)\.bin$/.test(name)).map(name => join(keys, name)) : [];
+        return [...files, join(profileDirectory, 'codex-profile')].filter(path => existsSync(path));
       };
       service = await startWorkspaceServer({ dataDirectory, profileDirectory, ports: profilePorts(profileDirectory), workspaceLabel: profile.workspaceLabel,
-        github, ai, dsh, compatible, namedApis, onShutdown: traceShutdown, onInterfaceReady: confirmReady, appVersion: app.getVersion(),
+        github, notesDirectory: notesDirectory(dataRoot, profileDirectory, !!process.env.FOCUSFLOW_TEST_PROFILE), onShutdown: traceShutdown, onInterfaceReady: confirmReady, appVersion: app.getVersion(),
         desktop: {
           chooseFolder: () => pickFolder('FocusFlow backups'),
           async saveFile(name: string) {
@@ -138,6 +129,18 @@ async function startDesktop(): Promise<void> {
             restart: () => { app.relaunch({ args: app.isPackaged ? [] : [app.getAppPath(), '--personal'] }); app.quit(); },
           } } : {}),
           reveal: path => shell.showItemInFolder(path),
+          // Only the two AI apps' own links, and only when an app on this computer opens them.
+          async openLink(url) {
+            if (!/^(?:claude:\/\/code\/new|codex:\/\/threads\/new)\?/.test(url) || !app.getApplicationNameForProtocol(url)) return false;
+            try { await shell.openExternal(url); return true; } catch { return false; }
+          },
+          copy: text => clipboard.writeText(text),
+          chooseProjectFolder: () => pickFolder('Project folder'),
+          // Versions up to 1.1 could save API keys and a Codex sign-in. They are not used any more.
+          savedKeys: {
+            exist: () => savedKeys().length > 0,
+            remove: () => { for (const path of savedKeys()) rmSync(path, { recursive: true, force: true }); },
+          },
           notify: (title, body) => tray?.notify(title, body),
           // Starting at login opens the everyday profile quietly in the tray. Windows only, because a
           // Mac source run cannot pass these arguments to its login item.
@@ -146,18 +149,6 @@ async function startDesktop(): Promise<void> {
             set: (on: boolean) => app.setLoginItemSettings({ openAtLogin: on, path: process.execPath, args: loginArgs }),
           } } : {}),
         } });
-      // Saved API keys only need decrypting, so those connections are usable at once. The Codex and
-      // DeepSeek Harness checks each start a separate runtime process, so they wait until the first
-      // screen has settled and run one at a time instead of competing with it.
-      void ready.then(() => Promise.allSettled([compatible.restore(), ...Object.values(namedApis).map(api => api.restore())]));
-      void ready.then(async () => {
-        await new Promise(resolve => setTimeout(resolve, 3000));
-        const checks: (() => Promise<unknown>)[] = [() => ai.check(), () => dsh.restore()];
-        for (const check of checks) {
-          if (closing) return;
-          await check().catch(() => {});
-        }
-      });
       const origin = service.origin;
       window = new BrowserWindow({
         width: 1120,
@@ -176,7 +167,7 @@ async function startDesktop(): Promise<void> {
       });
       if (process.platform !== 'darwin') window.removeMenu();
       window.webContents.setWindowOpenHandler(({ url }) => {
-        if (/^http:\/\/127\.0\.0\.1:\d{1,5}\/$/.test(url) || url === AI_SETUP_URL || isAiSignInUrl(url) || isGitHubIssueUrl(url) || isGitHubPullUrl(url) || isGitHubEvidenceUrl(url) ||
+        if (isGitHubIssueUrl(url) || isGitHubPullUrl(url) ||
             ['https://github.com/login/device', 'https://github.com/settings/apps', 'https://github.com/settings/personal-access-tokens/new'].includes(url)) {
           void shell.openExternal(url).catch(() => {});
         }

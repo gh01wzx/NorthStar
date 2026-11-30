@@ -59,7 +59,8 @@ export function createProjectRepository(db: DatabaseSync) {
       for (const statement of deleteTicketData) statement.run(id);
       for (const statement of deleteProjectData) statement.run(id);
     },
-    codingBusy:(id:string)=>!!db.prepare("SELECT 1 FROM coding_runs WHERE ticket_id=? AND stage IN ('starting','coding','permission','cancelling','publishing','uncertain')").get(id),
+    // Whether GitHub showed the pull request of this ticket as merged.
+    merged: (id: string) => !!db.prepare("SELECT 1 FROM linked_work WHERE ticket_id=? AND json_extract(remote_pull_json,'$.merged')=1").get(id),
     publicationLocked: (id: string) => !!db.prepare(`SELECT 1 FROM issue_publications i JOIN publication_batches b ON b.id=i.batch_id
       WHERE i.ticket_id=? AND b.approved_at IS NOT NULL`).get(id),
     publicationRepositoryChanged: (projectId: string, repositoryId: unknown) => !!db.prepare(`SELECT 1 FROM publication_batches

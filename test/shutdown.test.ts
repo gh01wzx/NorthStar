@@ -9,7 +9,6 @@ import { listenLocal } from '../src/http/local-server.ts';
 import { readJson, sendJson } from '../src/http/request.ts';
 import { startWorkspaceServer } from '../src/workspace/server.ts';
 import { openWorkspaceStore } from '../src/workspace/store.ts';
-import { createAiService } from '../src/ai/service.ts';
 import { createGitHubService } from '../src/github/service.ts';
 
 function deferred() {
@@ -107,8 +106,8 @@ test('workspace closes an incomplete request without a partial task, preserving 
     // A completed same-origin read orders the experiment after the body write.
     const read = await fetch(app.origin + '/api/tasks'); await read.arrayBuffer();
     await bounded(app.close());
-    assert.ok(phases.indexOf('transport:begin') < phases.indexOf('ai:end'));
-    assert.ok(phases.indexOf('ai:end') < phases.indexOf('database:begin'));
+    assert.ok(phases.indexOf('transport:begin') < phases.indexOf('transport:stopped'));
+    assert.ok(phases.indexOf('handlers:draining') < phases.indexOf('database:begin'));
     assert.ok(phases.indexOf('github:end') < phases.indexOf('database:begin'));
     assert.equal(phases.at(-1), 'workspace:closed');
     const reopened = await openWorkspaceStore(path);
@@ -117,18 +116,15 @@ test('workspace closes an incomplete request without a partial task, preserving 
   } finally { socket.destroy(); await app.close(); await rm(root, { recursive: true, force: true }); }
 });
 
-test('workspace awaits every owned service even when one cancellation fails', async () => {
+test('workspace closes its data even when an owned service fails to close', async () => {
   const root = await mkdtemp(join(tmpdir(), 'focusflow-close-owned-'));
   const phases: string[] = [];
-  const ai = createAiService({ installed: async () => false, run: async () => { throw new Error('No model'); } });
   const github = createGitHubService({ available: async () => false, read: async () => null, write: async () => {}, clear: async () => {} });
-  let githubClosed = false;
-  ai.close = async () => { throw new Error('Private runtime failure'); };
-  github.close = async () => { githubClosed = true; };
-  const app = await startWorkspaceServer({ dataDirectory: root, ai, github, onShutdown: stage => { phases.push(stage); } });
+  github.close = async () => { throw new Error('Private failure'); };
+  const app = await startWorkspaceServer({ dataDirectory: root, github, onShutdown: stage => { phases.push(stage); } });
   try {
     await assert.rejects(bounded(app.close()), /LOCAL_SERVER_SHUTDOWN_FAILED/);
-    assert.equal(githubClosed, true); assert.ok(phases.includes('database:end'));
+    assert.ok(phases.includes('database:end'));
     const reopened = await openWorkspaceStore(join(root, 'tracker.db')); reopened.close();
   } finally { await app.close().catch(() => {}); await rm(root, { recursive: true, force: true }); }
 });

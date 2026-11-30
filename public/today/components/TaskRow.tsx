@@ -3,7 +3,7 @@ import { t } from '../../workspace/locale.ts';
 import { useState } from 'react';
 import { points } from '../../../src/shared/personal.ts';
 import type { ScoringRule } from '../../../src/shared/personal.ts';
-import type { Task, TaskResolution } from '../../../src/shared/tasks.ts';
+import type { Task, TaskResolution, TaskTicket } from '../../../src/shared/tasks.ts';
 import { dateText, frequencyLabels, startText, whenText } from '../view-options.ts';
 import type { HabitInsight } from '../../../src/shared/habits.ts';
 import { HabitTrack, VoteCount } from './HabitCard.tsx';
@@ -24,9 +24,11 @@ interface TaskRowProps {
   focus?: { on: boolean; full: boolean; toggle(task: Task): void } | undefined;
   // Votes cast so far for the identity in this habit's plan.
   votes?: number;
+  // The project ticket this task was made from.
+  ticket?: { of: TaskTicket; open(): void } | undefined;
 }
 
-export function TaskRow({ task, today, busy, completable = true, rule, insight, onResolve, onReopen, onEdit, focus, votes = 0 }: TaskRowProps) {
+export function TaskRow({ task, today, busy, completable = true, rule, insight, onResolve, onReopen, onEdit, focus, votes = 0, ticket }: TaskRowProps) {
   // The circle fills at once; it empties again only if saving fails.
   const [checking, setChecking] = useState(false);
   const habit = isHabit(task);
@@ -56,6 +58,7 @@ export function TaskRow({ task, today, busy, completable = true, rule, insight, 
         <span className="task-title">{task.title}</span>
         <div className="task-meta">
           <span>{task.frequency ? t(frequencyLabels[task.frequency]) + ' · ' : ''}{dateText(task.plannedDate)}</span>
+          {ticket && <button type="button" className="task-project" disabled={busy} title={t("Open in Projects")} onClick={ticket.open}>{ticket.of.project}</button>}
           {late && <span className="overdue">{t("Overdue")}</span>}
           {pending && !completable && <span>{t(rule?.unit === 'count' ? "Log counts on the day" : "Log minutes on the day")}</span>}
           {where && pending && <span className="cue">{where}</span>}

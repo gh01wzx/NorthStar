@@ -1,6 +1,6 @@
 # GitHub project connection
 
-This product-owned connection is separate from the ChatGPT GitHub connector. Setup reads metadata and saves a local project link. Separate explicit decisions publish coding Issues/source/PRs or close the linked Issue after an observed merge. New live authorization and writes remain unverified.
+Setup reads metadata and saves a local project link. A separate explicit decision sends one ticket as an Issue. FocusFlow pushes no code, opens no pull request and merges nothing; your AI app and you do that with your own Git access. New live authorization and writes remain unverified.
 
 ## Authorization decision
 
@@ -9,9 +9,8 @@ This product-owned connection is separate from the ChatGPT GitHub connector. Set
 | GitHub App device flow | Client ID only; no embedded secret or callback server | Fine-grained permissions and selected installations; user reviews the App at GitHub | Implemented for review |
 | OAuth App device flow | Also avoids a client secret | Broad repository scopes for private work; less precise than a GitHub App | Not selected |
 | Fine-grained personal access token | Optional manual setup | User selects repositories/permissions, copies, rotates and revokes the secret | Implemented alternative; explicit encrypted-storage consent |
-| ChatGPT connector credentials | Belong to the connector | Not available to the installed product | Not reusable |
 
-Repository metadata read access is sufficient for connection. Issue publication needs Issues read/write; source branches/PRs need Contents and Pull requests read/write. Check evidence may need Checks/Commit statuses read access; missing evidence remains unknown. The owner grants access at GitHub explicitly; the app never broadens scopes. Creating workflow files can require further provider permission and may be refused.
+Repository metadata read access is sufficient for connection. Sending a ticket needs Issues read/write; following its pull request needs Pull requests read. The owner grants access at GitHub explicitly; the app never broadens scopes.
 
 ## Try with your own App
 
@@ -25,7 +24,7 @@ Repository metadata read access is sufficient for connection. Issue publication 
 
 Registering an App and live account authorization are owner actions, not automated test steps. No live authorization was performed during implementation.
 
-Alternatively, expand Connection settings, follow the official fine-grained token link, choose only the intended repository and permissions, paste the token into the password field and confirm encrypted local storage. Submit clears the input; the token is not returned in status responses or attached to coding/review prompts. A refused new token does not invalidate a different existing saved connection. Keep token creation/revocation under your own account control.
+Alternatively, expand Connection settings, follow the official fine-grained token link, choose only the intended repository and permissions, paste the token into the password field and confirm encrypted local storage. Submit clears the input; the token is not returned in status responses and is never part of a note. A refused new token does not invalidate a different existing saved connection. Keep token creation/revocation under your own account control.
 
 ## Storage and failures
 
@@ -35,7 +34,7 @@ Device codes are memory-only. The encrypted vault retains supported device-flow 
 
 The connection panel separates the account, repository selection and expandable connection settings. Setup is expanded when disconnected and collapsed after connection. All actions use the shared button styles; repository confirmation uses an explicit toggle card.
 
-The browser-only app keeps manual projects available but cannot connect GitHub. No automatic sign-in, App registration, account scope change or external test write runs on launch. Network failures, rejected permissions and rate limits provide readable messages. The user may cancel locally; an already issued device code remains governed by GitHub's expiry.
+The browser-only app keeps projects available but cannot connect GitHub. No automatic sign-in, App registration, account scope change or external test write runs on launch. Network failures, rejected permissions and rate limits provide readable messages. The user may cancel locally; an already issued device code remains governed by GitHub's expiry.
 
 ## Verification boundaries
 

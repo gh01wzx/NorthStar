@@ -19,6 +19,11 @@ export function issueFields(issue: LinkedIssue, ticketId?: string): LinkedFields
   if (!title.trim() || title.length > 300 || match[1]!.length > 2000 || match[2]!.length > 2000 || /^\[[0-9]+\]/.test(title)) return null;
   return { title: title.trim(), description: match[1]!, acceptanceCriteria: match[2]! };
 }
+// Whether a pull request says it closes this Issue of this repository.
+export function closesIssue(body: string, repository: GitHubRepository, number: number): boolean {
+  const name = repository.fullName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp('(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\\s+(?:#' + number + '\\b|' + name + '#' + number + '\\b|https://github\\.com/' + name + '/issues/' + number + '\\b)', 'i').test(body);
+}
 export function parseLinkedIssue(value: unknown): LinkedIssue {
   const item = value && typeof value === 'object' ? value as Record<string, unknown> : {};
   if (!Number.isSafeInteger(item.number) || Number(item.number) < 1 || typeof item.title !== 'string' || item.title.length > 1000

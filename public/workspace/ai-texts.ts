@@ -27,7 +27,7 @@ function ask(): string {
     '- ' + t('This is not medical advice. If the data worries you, say so and suggest talking to a professional.'),
     '- ' + t('Do not change any file except inside ai/. Do not send the data anywhere else.'), '',
     '## ' + t('What to write'), '',
-    t('Write ai/YYYY-MM.md for the month of the newest report, in the language of this file, with these parts:'), '',
+    t('Write ai/YYYY-MM.md for the month you were asked about, or else the month of the newest report, in the language of this file, with these parts:'), '',
     '1. ' + t('What went well, with evidence.'),
     '2. ' + t('Three things the report could not see, each with its counts and how sure you are.'),
     '3. ' + t('What may explain them. Separate what the person told you from what you guess.'),

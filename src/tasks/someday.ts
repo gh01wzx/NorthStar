@@ -36,6 +36,14 @@ export function createSomeday(repository: ReturnType<typeof createSomedayReposit
       addTask({ title: item.title, plannedDate }, () => repository.remove(id));
       return repository.list();
     },
+    // An idea too big for one task becomes a project. `create` runs in the same transaction.
+    toProject(id: string, create: (title: string) => string): { projectId: string; items: SomedayItem[] } {
+      const item = repository.find(id);
+      if (!item) throw new TaskInputError('This idea is no longer in Later.');
+      const projectId = create(item.title);
+      repository.remove(id);
+      return { projectId, items: repository.list() };
+    },
     remove(id: string) {
       repository.remove(id);
       return repository.list();

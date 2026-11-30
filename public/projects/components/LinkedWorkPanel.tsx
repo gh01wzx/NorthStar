@@ -33,7 +33,7 @@ export function LinkedWorkPanel({ ticketId, disabled, onLock, onChanged }: {
       {error && <p className="error" role="alert">{t(error)}</p>}
       {state && <>
         <p>{t("Last successful refresh:")} {state.lastSuccess ?? t('Never')}</p>
-        {state.error && <p className="error" role="alert">{state.error}</p>}
+        {state.error && <p className="error" role="alert">{t(state.error)}</p>}
         <p>{t("Local changed:")} {state.localChanged === null ? t('Unknown baseline') : state.localChanged ? t('Yes') : t('No')}{t(". GitHub changed:")} {state.remoteChanged === null ? t('Unknown baseline') : state.remoteChanged ? t('Yes') : t('No')}.</p>
         <p role="status">{state.matches ? t('Local and GitHub fields match.') : t('Fields differ or remote evidence is unavailable. Nothing is overwritten automatically.')}</p>
         <button type="button" className="secondary-button" disabled={busy || editing || disabled} onClick={() => void run('refresh')}>{t("Refresh linked work")}</button>

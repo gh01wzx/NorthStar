@@ -294,7 +294,9 @@ try {
     await page.screenshot({ path: join(artifacts, 'projects.png'), fullPage: true });
     mark('project-restart'); await closeApp(); page = await launch();
     const personalAfterProjects = await page.evaluate(async () => (await fetch('/api/tasks')).json()) as TaskView;
-    assert.deepEqual(personalAfterProjects, rolled);
+    // Projects adds to Personal only the task that was put into Today from a ticket.
+    assert.equal(Object.keys(personalAfterProjects.tickets).length, 1);
+    assert.deepEqual({ ...personalAfterProjects, tickets: {}, history: personalAfterProjects.history.filter(task => !personalAfterProjects.tickets[task.id]) }, rolled);
     await page.getByRole('navigation', { name: 'Workspaces', exact: true })
       .getByRole('button', { name: 'Projects', exact: true }).click();
     await page.getByRole('navigation', { name: 'Project list', exact: true })

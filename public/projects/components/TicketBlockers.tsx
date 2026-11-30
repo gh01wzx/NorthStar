@@ -14,7 +14,6 @@ export function TicketBlockerNotice({ ticket, view, busy, onVisit }: {
     {blockers.length > 0 && <><p>{t("Waiting for:")}</p><ul>{blockers.map(item => <li key={item.id}>
       <button type="button" className="blocker-link" disabled={busy} onClick={() => onVisit(item)}
         aria-label={t('Open prerequisite ') + item.title}>{item.title}</button>
-      <small>{view.milestones.find(milestone => milestone.id === item.milestoneId)?.title}</small>
     </li>)}</ul></>}
   </div>;
 }
@@ -45,6 +44,6 @@ export function TicketBlockerEditor({ ticket, busy, locked, editing, onEditingCh
         {ticket.blockReason && <button className="secondary-button" disabled={busy || locked} onClick={() => void onSave(ticket.id, '')}>{t("Clear blocker")}</button>}
       </div>
     </>}
-    <p className="blocker-help">{t("A blocker does not change status. Clearing it or finishing a prerequisite never starts work automatically.")}</p>
+    {editing && <p className="blocker-help">{t("A blocker does not change status. Clearing it or finishing a prerequisite never starts work automatically.")}</p>}
   </section>;
 }

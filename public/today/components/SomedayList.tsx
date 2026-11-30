@@ -1,7 +1,7 @@
 import { t } from '../../workspace/locale.ts';
 import { useEffect, useRef, useState } from 'react';
 import { addDays, localDay } from '../../../src/shared/calendar.ts';
-import { addSomeday, readSomeday, removeSomeday, scheduleSomeday } from '../../../src/client/someday.ts';
+import { addSomeday, makeProject, readSomeday, removeSomeday, scheduleSomeday } from '../../../src/client/someday.ts';
 import type { SomedayItem } from '../../../src/shared/someday.ts';
 import { dateText } from '../view-options.ts';
 import { CloseIcon, PlusIcon } from './Icons.tsx';
@@ -27,6 +27,12 @@ export function useSomeday(onPlanned: (title: string, date: string) => void) {
     items, busy, error,
     add: (title: string) => run(() => addSomeday(title)),
     remove: (id: string) => run(() => removeSomeday(id)),
+    // The idea becomes a project of the same name. Returns the project, or nothing if that failed.
+    async project(item: SomedayItem) {
+      let made: string | undefined;
+      await run(async () => { const result = await makeProject(item.id); made = result.projectId; return result.items; });
+      return made;
+    },
     async schedule(item: SomedayItem, date: string) {
       if (await run(() => scheduleSomeday(item.id, date))) onPlanned(item.title, date);
     },
@@ -51,8 +57,8 @@ export function SomedayAdd({ state, disabled }: { state: SomedayController; disa
   </>;
 }
 
-// Ideas without a date. Planning one makes it a task on a date.
-export function SomedayList({ state, today, disabled }: { state: SomedayController; today: string; disabled: boolean }) {
+// Ideas without a date. Planning one makes it a task on a date; a big one becomes a project.
+export function SomedayList({ state, today, disabled, onProject }: { state: SomedayController; today: string; disabled: boolean; onProject(id: string): void }) {
   const [picking, setPicking] = useState<{ id: string; date: string } | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const busy = disabled || state.busy;
@@ -81,6 +87,7 @@ export function SomedayList({ state, today, disabled }: { state: SomedayControll
           {picking?.id !== item.id && confirming !== item.id && <div className="someday-actions">
             <button type="button" className="quiet-button" disabled={busy} onClick={() => void state.schedule(item, today)}>{t("Today")}</button>
             <button type="button" className="text-button" disabled={busy} onClick={() => setPicking({ id: item.id, date: addDays(today, 1) })}>{t("Pick a date")}</button>
+            <button type="button" className="text-button" disabled={busy} onClick={() => void state.project(item).then(id => { if (id) onProject(id); })}>{t("Make a project")}</button>
             <button type="button" className="icon-button" disabled={busy} aria-label={t("Delete {0}", item.title)} title={t("Delete")}
               onClick={() => setConfirming(item.id)}><CloseIcon /></button>
           </div>}

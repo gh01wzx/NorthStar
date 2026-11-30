@@ -62,7 +62,7 @@ export function GitHubConnection({ projectId, onRepository }: { projectId: strin
       {error && <div className="error" role="alert">{t(error)}
         <button type="button" className="secondary-button" disabled={busy} onClick={() => setRefresh(value => value + 1)}>{t("Retry connection")}</button>
       </div>}
-      <p className="feedback" role="status" aria-live="polite">{status?.message ?? t('Loading GitHub connection.')}</p>
+      <p className="feedback" role="status" aria-live="polite">{t(status?.message ?? 'Loading GitHub connection.')}</p>
       {status?.available && <fieldset disabled={busy} aria-busy={busy}>
         <legend className="sr-only">{t("Project repository")}</legend>
         <div className="github-account-row">
@@ -120,7 +120,7 @@ export function GitHubConnection({ projectId, onRepository }: { projectId: strin
             <label htmlFor={'github-client-' + projectId}>{t("GitHub App client ID")}</label>
             <input id={'github-client-' + projectId} value={clientId} maxLength={100} autoCapitalize="none" spellCheck={false}
               onChange={event => setClientId(event.target.value)} />
-            <p className="github-hint">{t("Use your GitHub App with device flow enabled. Reading needs repository metadata; publishing coding work also needs Issues, Contents and Pull requests write access. This app cannot grant those permissions. No client secret is needed.")}</p>
+            <p className="github-hint">{t("Use your GitHub App with device flow enabled. It needs repository metadata. Sending a ticket also needs Issues write access, and following its pull request needs Pull requests read access. No client secret is needed.")}</p>
             <div className="github-actions">
               {!status.userCode && <button type="button" className="secondary-button" disabled={!clientId.trim()}
                 onClick={() => void act('start', { clientId })}>{t("Authorize GitHub")}</button>}
@@ -135,9 +135,8 @@ export function GitHubConnection({ projectId, onRepository }: { projectId: strin
               </div>
             </div>}
             <details><summary>{t("Use a fine-grained GitHub token instead")}</summary>
-              <p>{t("Create a token for only the selected repository. Reading needs Metadata; coding publication needs Issues, Contents and Pull requests write access. This app never grants permissions.")}</p>
+              <p>{t("Create a token for only the selected repository. It needs Metadata. Sending a ticket also needs Issues write access, and following its pull request needs Pull requests read access.")}</p>
               <p><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">{t("Create a fine-grained token at GitHub")}</a></p>
-              <p>{t("Choose only the intended repositories in GitHub. Reading needs metadata; code publication needs Contents, Issues and Pull requests access. No permission is added automatically.")}</p>
               <label>{t("Fine-grained token")}<input type="password" value={personalToken} autoComplete="off" maxLength={1100} spellCheck={false} onChange={event=>setPersonalToken(event.target.value)} /></label>
               <label><input type="checkbox" checked={tokenConsent} onChange={event=>setTokenConsent(event.target.checked)} />{t("Protect this token with my operating system and save it on this computer.")}</label>
               <button disabled={!personalToken||!tokenConsent} onClick={()=>{const token=personalToken;setPersonalToken('');setTokenConsent(false);void act('token',{token,confirmed:true});}}>{t("Connect with token")}</button>

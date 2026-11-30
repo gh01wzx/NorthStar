@@ -7,7 +7,7 @@ Source: the owner's Personal & Projects Tracker brief v0.1 and later approvals. 
 - Windows first with macOS source support, personal use, single user, local data, no Tracker account.
 - Run from source with Start-FocusFlow.cmd on Windows or Start-FocusFlow.command on macOS. Personal data uses a stable profile; --review NAME opens a separate workspace that starts empty.
 - Low effort daily use: open easily, show the next action, reveal detail when needed.
-- Personal opens Today. Projects opens an action center with Review, running work and the next eligible Ticket.
+- Personal opens Today. Projects opens an action center with Review, work in progress and the next eligible Ticket.
 - Source and published development records are public; personal data and credentials remain private.
 - The interface supports English and Simplified Chinese. Source and docs use English. User-entered data keeps its language.
 
@@ -31,27 +31,29 @@ These choices follow findings about what people tend to prefer across cultures. 
 - Missed recurring periods remain recorded without accumulating overdue instances.
 - Recurrence editing, timezone and week-boundary defaults need explicit design/tests.
 - Day, week, month and year reviews lead with what was achieved and never shame a bad day. Showing up, maintaining and reaching the goal are separate; below the goal is not "not done". A change is named only when it is more than chance, and no review claims a cause (owner decision, 2026-11-30).
-- Analysis by AI happens outside FocusFlow: it only writes files to a folder the owner picks, off by default (owner decision, 2026-11-30).
+- Analysis by AI happens outside FocusFlow: it only writes files to a folder the owner picks, off by default (owner decision, 2026-11-30). One **Ask AI** button in Reviews opens the owner's AI app there; there is no AI anywhere else in Personal (owner decision, 2026-12-01).
 
 ## Projects
 
 - Project > Milestone > Ticket; checklists/acceptance criteria, no unlimited nesting.
-- Ticket fields: title, description, status, acceptance criteria, milestone, manual/Codex execution mode and optional dependencies.
+- Ticket fields: title, description, status, acceptance criteria, milestone, work type (anything or code) and optional dependencies.
 - States: Backlog, In Progress, Review, Done. Blocked is an independent notice: unfinished prerequisites link to their tickets; a manual reason can be added and cleared explicitly. Only unblocked Backlog work is eligible to start.
-- Manual tasks have no irrelevant GitHub/Codex controls.
+- Tickets that are not code have no GitHub or coding controls.
+- Projects and Personal connect by hand only: a ticket can be put into Today, and an idea can become a project. A ticket and the task made from it share their status and nothing else (owner decision, 2026-12-01).
 - Full hierarchy and Kanban remain available behind the simpler action center.
 
 ## AI and GitHub
 
-1. AI proposes a plan; the user edits/approves it before any Issue publication or execution.
-2. Approved coding Tickets create linked GitHub Issues.
-3. The user starts each Ticket individually after dependency checks.
-4. Codex works in a controlled environment and creates a branch/PR. Project checks require the owner's per-run choice; otherwise report them as not run. Default: one Ticket, one Issue and one PR.
-5. Review starts with a short change/test/risk summary. Deeper code questions and natural-language revisions are available.
-6. Review distinguishes evidence from inference, uses actual diff/code and seeks an independent check. Evidence/approval belongs to a specific head SHA.
-7. The user chooses changes or merge. Only an observed PR merge makes a coding Ticket Done and synchronizes its Issue.
+FocusFlow is not an AI app. It uses no API and no key: it hands a note to the AI desktop app the owner already pays for, and reads back text (owner decision, 2026-12-01). This replaced the in-app planning, coding runs, previews and reviews of earlier versions.
 
-Do not control existing Codex App UI/sessions or automatically start the next Ticket. GitHub/Codex authorization is separate from the local Tracker.
+1. The owner starts everything with a click and presses send in the AI app, where the model, effort, permissions and limits are chosen.
+2. **Split** is the main use, for any project. The AI asks at most three questions and suggests at most seven short tickets that can start now. The owner chooses which to add. AI can only add; it never changes or deletes.
+3. **Let AI do it** is for code tickets: the owner's app opens in the project folder with the ticket filled in. Branches, checks and pull requests follow the repository's own rules.
+4. A ticket reaches GitHub only when the owner sends that ticket and has seen its full text.
+5. Only an observed PR merge makes a ticket on GitHub Done. Other tickets are Done when the owner says so.
+6. Notes hold one project and nothing of Personal. Answers are text: what cannot be read is shown and never acted on.
+
+Never press send for the owner, drive another app's window, start the next ticket automatically or use a subscription in the background.
 
 ## Personal-use delivery and quality
 
@@ -64,7 +66,7 @@ The owner requested implementation first and unified manual acceptance later. Lo
 ## MVP acceptance
 
 - Personal works across days and restarts: recurring instances reset correctly, temporary tasks remain pending and data persists.
-- A manual project can be planned, advanced and completed through the action center.
-- Tracker improves itself through approved planning, Issue creation, user-started coding, PR review/revision and observed merge synchronization. Reopening the same personal profile retains tasks; no formal update or distribution step is required.
+- A project can be split, advanced and completed through the action center and Today.
+- FocusFlow improves itself: a ticket is sent to GitHub, handed to the owner's AI app, and Done after its merge is observed. Reopening the same personal profile retains tasks.
 
 Mobile/cloud sync, Tracker accounts, multiple users, unattended execution/merge/deploy, complex calendars and unlimited nesting are out of scope. Simple habit reminders from the tray are in scope (owner decision, 2026-11-22): at a habit's planned time until it is checked in, and one evening note for habits still open.

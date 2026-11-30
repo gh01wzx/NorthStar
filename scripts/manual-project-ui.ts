@@ -14,7 +14,7 @@ const personalView = (page: Page) => page.evaluate(async () => (await fetch('/ap
 export async function completeManualProject(page: Page): Promise<ProjectView> {
   let forbidden = 0;
   const observe = (request: Request) => {
-    if (request.method() === 'POST' && /\/(?:plan-draft\/generate|publication\/publish|ai\/verify|github\/start)$/.test(new URL(request.url()).pathname)) forbidden++;
+    if (request.method() === 'POST' && /\/(?:publication\/publish|notes\/[^/]+\/[^/]+\/open|work|github\/start)$/.test(new URL(request.url()).pathname)) forbidden++;
   };
   page.on('request', observe);
   try {
@@ -67,7 +67,7 @@ export async function completeManualProject(page: Page): Promise<ProjectView> {
       await page.getByLabel('Milestone', { exact: true }).selectOption({ label: index === 0 ? 'Read' : 'Write and review' });
       const dialog = await openTicket(page, title);
       assert.equal(await dialog.getByRole('button', { name: 'Compare linked work', exact: true }).count(), 0);
-      assert.equal(await dialog.getByText(/Coding draft|Coding task/).count(), 0);
+      assert.equal(await dialog.getByRole('region', { name: 'Let AI do it', exact: true }).count(), 0);
       if (index === 1) {
         await dialog.getByRole('button', { name: 'Edit ticket ' + title, exact: true }).click();
         await dialog.getByLabel('Edit ticket description', { exact: true }).fill('Summary: Daily practice makes the next step manageable.');

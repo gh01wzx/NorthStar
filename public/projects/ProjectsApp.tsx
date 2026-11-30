@@ -4,23 +4,23 @@ import { ProjectSettingsPanel } from './components/ProjectSettingsPanel.tsx';
 import { GitHubConnection } from './components/GitHubConnection.tsx';
 import { ActionCenter } from './ActionCenter.tsx';
 import { WorkspaceShell } from '../workspace/WorkspaceShell.tsx';
-import type { WorkspaceProps } from '../workspace/WorkspaceShell.tsx';
+import type { Destination, WorkspaceProps } from '../workspace/WorkspaceShell.tsx';
 import { useProjectsController } from './useProjectsController.ts';
 import { EntityComposer } from './components/EntityComposer.tsx';
 import { TicketComposer } from './components/TicketComposer.tsx';
 import { ProjectTicketCard } from './components/ProjectTicketCard.tsx';
 import type { GitHubRepository } from '../../src/shared/github.ts';
 import { ProjectBoard } from './components/ProjectBoard.tsx';
-import { PlanDraftPanel } from './components/PlanDraftPanel.tsx';
-import { PublicationPanel } from './components/PublicationPanel.tsx';
+import { SplitPanel } from './components/SplitPanel.tsx';
 import { ProjectNavigation } from './components/ProjectNavigation.tsx';
 import { ProjectDialog } from './components/ProjectDialog.tsx';
 import { DetailsEditor } from './components/DetailsEditor.tsx';
 import type { EntityDraft, ProjectTicket } from '../../src/shared/projects.ts';
 import type { EditKind } from './components/DetailsEditor.tsx';
 
-export function ProjectsApp(props: WorkspaceProps) {
-  const [destination, setDestination] = useState<{ projectId?: string; ticketId?: string } | null>(null);
+// `start` opens one project or ticket, as from a task in Personal.
+export function ProjectsApp({ start, ...props }: WorkspaceProps & { start?: Destination | undefined }) {
+  const [destination, setDestination] = useState<{ projectId?: string; ticketId?: string } | null>(start ?? null);
   return destination ? <ProjectHierarchy {...props} initialProjectId={destination.projectId} initialTicketId={destination.ticketId} onBack={() => setDestination(null)} />
     : <ActionCenter {...props} onProject={projectId => setDestination({ projectId })}
         onTicket={(projectId, ticketId) => setDestination({ projectId, ticketId })} onNewProject={() => setDestination({})} />;
@@ -32,12 +32,12 @@ function ProjectHierarchy({ onWorkspaceChange, onBack, initialProjectId, initial
   const [openingTicket, setOpeningTicket] = useState<string | null>(initialTicketId ?? null);
   const [editingPrerequisites, setEditingPrerequisites] = useState(false);
   const [layout, setLayout] = useState<'milestones' | 'board'>('milestones');
-  const [planning, setPlanning] = useState(false);
+  const [splitting, setSplitting] = useState(false);
   const [deletion, setDeletion] = useState<{ id: string; title: string } | null>(null);
   const [deletionName, setDeletionName] = useState('');
   const [repository, setRepository] = useState<{ projectId: string; value: GitHubRepository | null } | null>(null);
   const { view, busy, milestoneId, error, message } = state;
-  const locked = busy || planning || editingPrerequisites || !!state.editing || openTicketId !== null || !!deletion
+  const locked = busy || splitting || editingPrerequisites || !!state.editing || openTicketId !== null || !!deletion
     || (composing !== null && view !== null);
   const project = view?.projects.find(item => item.id === view.selectedProjectId);
   const milestone = view?.milestones.find(item => item.id === milestoneId);
@@ -67,6 +67,8 @@ function ProjectHierarchy({ onWorkspaceChange, onBack, initialProjectId, initial
       error={error} message={message} onStatus={state.setStatus}
       onOpen={() => { state.clearFeedback(); setOpenTicketId(ticket.id); }}
       onClose={() => { setOpenTicketId(null); state.clearFeedback(); }} onEdit={() => state.beginEdit('ticket', ticket.id)}
+      onToday={next => state.adopt(next, 'In Today. Finishing it there finishes the ticket.')}
+      onSplit={next => { setOpenTicketId(null); state.adopt(next, 'Tickets added. The split ticket waits for them.'); }}
       editor={editor('ticket', ticket.id, ticket, ticket.acceptanceCriteria)} onChanged={() => { void state.refresh(); }} />;
   }
   function openComposer(kind: 'project' | 'milestone' | 'ticket') { state.clearError(); setComposing(kind); }
@@ -85,7 +87,7 @@ function ProjectHierarchy({ onWorkspaceChange, onBack, initialProjectId, initial
         </header>
         {error && !state.editing && !openTicketId && !deletion && (!composing || !view) && <div className="error" role="alert">{t(error)}
           <button disabled={busy} onClick={() => void state.refresh()}>{t("Retry")}</button></div>}
-        {!openTicketId && <p className="feedback" role="status" aria-live="polite">{message || (!view && !error ? t('Loading projects.') : '')}</p>}
+        {!openTicketId && <p className="feedback" role="status" aria-live="polite">{t(message) || (!view && !error ? t('Loading projects.') : '')}</p>}
         {state.editing && state.editing.kind !== 'ticket' && <p className="editing-note">{t("Save or cancel your changes before switching views.")}</p>}
         {view && <>
           {deletion && <ProjectDialog title={t("Delete project")} locked={busy} onClose={() => { setDeletion(null); state.clearError(); }}>
@@ -110,8 +112,8 @@ function ProjectHierarchy({ onWorkspaceChange, onBack, initialProjectId, initial
             <section className="project-detail" aria-label={t("Selected project")} aria-busy={busy}>
               <div className="detail-heading">
                 <div className="project-tools">
-                  <PlanDraftPanel key={project.id} projectId={project.id} disabled={locked} onOpenChange={setPlanning} onApproved={() => { void state.refresh(); }} />
-                  <PublicationPanel projectId={project.id} disabled={locked} onOpenChange={setPlanning} onChanged={() => { void state.refresh(); }} />
+                  <SplitPanel key={project.id} view={view} ticket={null} milestoneId={milestoneId} disabled={locked} onOpenChange={setSplitting}
+                    onApplied={next => state.adopt(next, 'Tickets added.')} />
                   <button className="text-button" disabled={locked} onClick={() => state.beginEdit('project', project.id)}>{t("Edit project")}</button>
                   <button className="text-button" disabled={locked} onClick={() => {
                     state.clearFeedback(); setDeletionName(''); setDeletion({ id: project.id, title: project.title });
@@ -154,7 +156,7 @@ function ProjectHierarchy({ onWorkspaceChange, onBack, initialProjectId, initial
                     </ul>
                   ) : <p className="project-empty">{t("No tickets yet. Use New ticket to add the first step.")}</p>}
                 </>
-              ) : <p className="project-empty">{t("Use New milestone to break this project into smaller goals.")}</p>}
+              ) : <p className="project-empty">{t("Split this project into small tickets with your AI app, or use New milestone to do it by hand.")}</p>}
             </section>
           ) : <div className="empty"><h3>{t("Your first project starts here")}</h3><p>{t("Use New project in the sidebar to organize your work.")}</p></div>}
         </>}

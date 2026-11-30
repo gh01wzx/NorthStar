@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { exerciseProjectBoard } from './project-board-ui.ts';
-import { exercisePlanUI, exercisePublicationUI, exerciseLinkedWorkUI } from './plan-ui.ts';
+import { exerciseLinkedWorkUI, exercisePublicationUI, exerciseSplitUI, exerciseTicketToday } from './ticket-work-ui.ts';
 import type { Page } from 'playwright-core';
 import type { ProjectView, TicketStatus } from '../src/shared/projects.ts';
 import { openTicket, closeTicket, setTicketStatus, exerciseProjectEdits } from './project-edit-ui.ts';
@@ -221,9 +221,11 @@ export async function exerciseProjectUI(page: Page, actionScreenshot?: string, e
   await page.getByRole('heading', { name: 'Learning project', exact: true }).waitFor();
   await exerciseProjectEdits(page, PROJECT_SMOKE_TITLE, editScreenshot);
   await exerciseProjectBoard(page);
-  await exercisePlanUI(page);
-  await exercisePublicationUI(page);
+  await page.getByRole('button', { name: 'Milestones', exact: true }).click();
+  await exerciseSplitUI(page);
+  await exerciseTicketToday(page);
   await exerciseCodingIntent(page);
+  await exercisePublicationUI(page, 'Unpublished coding example');
   await exerciseLinkedWorkUI(page);
   return await page.evaluate(async () => (await fetch('/api/projects')).json()) as ProjectView;
 }
@@ -235,17 +237,17 @@ async function exerciseCodingIntent(page: Page) {
   await page.getByLabel('Work type', { exact: true }).selectOption('codex');
   await page.getByRole('button', { name: 'Add ticket', exact: true }).click();
   const draft = await openTicket(page, 'Unpublished coding example');
-  await draft.getByText('Coding draft / Unpublished', { exact: true }).waitFor();
-  assert.equal(await draft.getByRole('button', { name: 'Done', exact: true }).count(), 0);
-  assert.equal(await draft.getByRole('button', { name: /Start/ }).count(), 0);
+  const work = draft.getByRole('region', { name: 'Let AI do it', exact: true });
+  await work.getByRole('button', { name: 'Choose the project folder', exact: true }).waitFor();
+  assert.equal(await draft.getByRole('button', { name: 'Send to GitHub', exact: true }).count(), 0, 'Without a repository nothing can be sent.');
   await draft.getByRole('button', { name: 'Edit ticket Unpublished coding example', exact: true }).click();
   await draft.getByLabel('Work type', { exact: true }).selectOption('manual');
   await draft.getByRole('button', { name: 'Save changes', exact: true }).click();
   await draft.getByRole('button', { name: 'Done', exact: true }).waitFor();
-  assert.equal(await draft.getByText('Coding draft / Unpublished', { exact: true }).count(), 0);
+  assert.equal(await work.count(), 0);
   await draft.getByRole('button', { name: 'Edit ticket Unpublished coding example', exact: true }).click();
   await draft.getByLabel('Work type', { exact: true }).selectOption('codex');
   await draft.getByRole('button', { name: 'Save changes', exact: true }).click();
-  await draft.getByText('Coding draft / Unpublished', { exact: true }).waitFor();
+  await work.waitFor();
   await closeTicket(page, 'Unpublished coding example');
 }

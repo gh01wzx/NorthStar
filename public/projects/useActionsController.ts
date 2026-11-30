@@ -26,10 +26,18 @@ export function useActionsController() {
       if (mounted.current && token === generation.current) { show(next); setError(''); }
     } catch { if (mounted.current && token === generation.current) setError('Could not load project actions. Try again.'); }
   }
+  // Asks GitHub about the pull requests of tickets there. Without a connection the lists stay as they are.
+  async function check() {
+    const token = generation.current;
+    try {
+      const next = await client.check();
+      if (mounted.current && !pending.current && token === generation.current) show(next);
+    } catch { /* The next look tries again. */ }
+  }
   useEffect(() => {
     mounted.current = true;
-    void refresh();
-    const visible = () => { if (!document.hidden) void refresh(); };
+    void refresh().then(check);
+    const visible = () => { if (!document.hidden) void refresh().then(check); };
     const timer = setInterval(visible, 30_000);
     window.addEventListener('focus', visible);
     document.addEventListener('visibilitychange', visible);

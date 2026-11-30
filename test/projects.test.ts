@@ -195,7 +195,7 @@ test('project client uses the real API, keeps project selection and enforces req
   const client = createProjectClient((path, options) => fetch(server.origin + String(path), {
     ...options, headers: { ...options?.headers, Origin: server.origin },
   }));
-  assert.deepEqual(await client.read(), { projects: [], selectedProjectId: null, milestones: [], tickets: [], dependencies: [] });
+  assert.deepEqual(await client.read(), { projects: [], selectedProjectId: null, milestones: [], tickets: [], dependencies: [], planned: {} });
   await client.addProject({ title: 'First', description: '' });
   const second = await client.addProject({ title: 'Second', description: '\u9879'.repeat(2000) });
   const projectId = second.selectedProjectId!;

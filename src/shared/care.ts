@@ -19,6 +19,8 @@ export interface CareStatus {
   canMoveData: boolean;
   canReveal: boolean;
   canImport: boolean;
+  // API keys or a Codex sign-in from an earlier version are still on this computer.
+  savedKeys: boolean;
 }
 
 // A folder chosen for the data, before it is used. `existing` is when the FocusFlow data already
@@ -35,7 +37,7 @@ export function parseCareStatus(value: unknown): CareStatus {
     || typeof record.folder !== 'string' || typeof record.folderError !== 'string' || typeof record.canChooseFolder !== 'boolean'
     || (record.loginItem !== null && typeof record.loginItem !== 'boolean') || typeof record.reminders !== 'boolean'
     || typeof record.dataFile !== 'string' || typeof record.defaultData !== 'boolean' || typeof record.canMoveData !== 'boolean'
-    || typeof record.canReveal !== 'boolean' || typeof record.canImport !== 'boolean') {
+    || typeof record.canReveal !== 'boolean' || typeof record.canImport !== 'boolean' || typeof record.savedKeys !== 'boolean') {
     throw new Error('Could not read backup and reminder settings.');
   }
   return record as unknown as CareStatus;

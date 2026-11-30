@@ -1,5 +1,5 @@
 export const APPLICATION_ID = 0x46464c57;
-export const SCHEMA_VERSION = 34;
+export const SCHEMA_VERSION = 35;
 // Schema 1 is an explicit synthetic prior product schema, not a historic release.
 export const MIGRATIONS = [
   { version: 1, sql: `PRAGMA application_id=${APPLICATION_ID};
@@ -304,4 +304,11 @@ export const MIGRATIONS = [
     baseline_done INTEGER NOT NULL, baseline_total INTEGER NOT NULL,
     status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','stopped')), created_at TEXT NOT NULL
   );` },
+  // A ticket put into Today and the task made from it, and the note a project or ticket waits on.
+  { version: 35, sql: `CREATE TABLE ticket_tasks (
+    task_id TEXT PRIMARY KEY, ticket_id TEXT NOT NULL REFERENCES project_tickets(id) ON DELETE CASCADE,
+    before_status TEXT NOT NULL, task_status TEXT NOT NULL, added_at TEXT NOT NULL
+  );
+  CREATE INDEX ticket_tasks_ticket ON ticket_tasks(ticket_id);
+  CREATE TABLE ai_notes (subject TEXT PRIMARY KEY, id TEXT NOT NULL, created_at TEXT NOT NULL);` },
 ] as const;

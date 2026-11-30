@@ -6,7 +6,7 @@ import { defaultInterface, type InterfaceSettings } from '../../src/shared/inter
 import { TodayApp } from '../today/TodayApp.tsx';
 import { ProjectsApp } from '../projects/ProjectsApp.tsx';
 import { InterfaceContext } from './interface-context.ts';
-import type { Workspace } from './WorkspaceShell.tsx';
+import type { Destination, Workspace } from './WorkspaceShell.tsx';
 import { useReminders } from './useReminders.ts';
 
 function apply(settings: InterfaceSettings) {
@@ -18,6 +18,7 @@ function apply(settings: InterfaceSettings) {
 export function WorkspaceApp() {
   const [settings, setSettings] = useState(defaultInterface);
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
+  const [destination, setDestination] = useState<Destination | undefined>();
   const [readError, setReadError] = useState(false);
   useReminders();
   useEffect(() => {
@@ -45,8 +46,9 @@ export function WorkspaceApp() {
     apply(value);
     setSettings(value);
   }
+  function change(next: Workspace, place?: Destination) { setDestination(place); setWorkspace(next); }
   return <InterfaceContext.Provider value={{settings, save, reload, readError}}>
-    {workspace === 'personal' ? <TodayApp onWorkspaceChange={setWorkspace} /> :
-      workspace === 'projects' ? <ProjectsApp onWorkspaceChange={setWorkspace} /> : null}
+    {workspace === 'personal' ? <TodayApp onWorkspaceChange={change} /> :
+      workspace === 'projects' ? <ProjectsApp onWorkspaceChange={change} start={destination} /> : null}
   </InterfaceContext.Provider>;
 }

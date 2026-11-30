@@ -1,7 +1,7 @@
 import { t } from './locale.ts';
 import { useEffect, useState } from 'react';
 import { backupNow, chooseBackupFolder, chooseDataFolder, chooseImport, clearBackupFolder, defaultDataFolder, exportData, importData,
-  moveData, readCare, revealData, saveCarePreferences } from '../../src/client/care.ts';
+  moveData, readCare, removeSavedKeys, revealData, saveCarePreferences } from '../../src/client/care.ts';
 import type { CareStatus, DataImport, DataMove, DataMoveMode } from '../../src/shared/care.ts';
 
 const when = (iso: string) => new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
@@ -141,6 +141,11 @@ export function DataSettings({ care }: { care: Care }) {
         <button type="button" className="secondary-button" disabled={care.busy} onClick={() => void care.run(() => exportData('csv'), exported)}>{t("Export CSV")}</button>
       </div>
     </section>
+    {status.savedKeys && <section className="settings-section" aria-labelledby="settings-keys">
+      <h3 id="settings-keys">{t("Keys from earlier versions")}</h3>
+      <p className="group-note">{t("Earlier versions of FocusFlow saved AI keys or a Codex sign-in, protected by your operating system. Nothing uses them any more.")}</p>
+      <div className="care-actions"><button type="button" className="danger-button" disabled={care.busy} onClick={() => void care.run(removeSavedKeys, () => t('Deleted.'))}>{t("Delete them")}</button></div>
+    </section>}
     <Feedback care={care} />
   </>;
 }

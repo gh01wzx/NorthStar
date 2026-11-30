@@ -16,7 +16,7 @@ function allowedDependency(from: string, to: string, typeOnly: boolean): boolean
     return to.startsWith('public/') || to.startsWith('src/shared/') || to.startsWith('src/client/')
       || /^react(?:-dom)?(?:\/|$)/.test(to) || to === 'motion/react';
   }
-  for (const layer of ['http', 'database', 'codex']) {
+  for (const layer of ['http', 'database']) {
     if (from.startsWith(`src/${layer}/`) && to.startsWith('src/')) {
       return to.startsWith(`src/${layer}/`) || to.startsWith('src/shared/');
     }

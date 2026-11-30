@@ -3,8 +3,6 @@ import { repositoryName, parseGitHubRepository, unavailableGitHub } from '../sha
 import type { GitHubVault, StoredGitHub } from './vault.ts';
 import { createIssueProvider } from './issues.ts';
 import type { RepositoryRequest } from './issues.ts';
-import {createCodingProvider} from './coding.ts';
-import {createReviewProvider} from './review.ts';
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -50,7 +48,7 @@ export function createGitHubService(vault: GitHubVault, transport: typeof fetch 
       }
       if (response.status === 403 || response.status === 429) throw new GitHubFailure('GitHub refused access or reached a rate limit. Check the App permissions, repository access and retry time.', options.method === 'POST');
       if (response.status === 404) throw new GitHubFailure('Repository not accessible. Check owner/name and the GitHub App installation.', options.method === 'POST');
-      if (response.status === 400 || response.status === 422) throw new GitHubFailure('GitHub rejected the Issue content. Correct the approved plan before another publication.', options.method === 'POST');
+      if (response.status === 400 || response.status === 422) throw new GitHubFailure('GitHub rejected the Issue content. Correct the ticket before another publication.', options.method === 'POST');
       throw new GitHubFailure('GitHub could not complete the request. Retry later.');
     }
     try { return await response.json() as unknown; }
@@ -131,8 +129,6 @@ export function createGitHubService(vault: GitHubVault, transport: typeof fetch 
   };
   return {
     issues: createIssueProvider(repositoryRequest),
-    coding: createCodingProvider(repositoryRequest),
-    review: createReviewProvider(repositoryRequest),
     token: (projectId:string,token:unknown,confirmed:unknown)=>run(projectId,async()=>{
       if(confirmed!==true||typeof token!=='string'||!/^github_pat_[A-Za-z0-9_]{20,1000}$/.test(token))throw new GitHubFailure('Enter a fine-grained GitHub token and explicitly confirm protected local storage.');
       const login=await account(token);

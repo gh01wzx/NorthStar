@@ -1,11 +1,11 @@
 import { t } from './locale.ts';
 import type { ReactNode } from 'react';
-import { AiPanel } from './AiPanel.tsx';
 import { SettingsPanel } from './SettingsPanel.tsx';
 
 export type Workspace = 'personal' | 'projects';
+export interface Destination { projectId: string; ticketId?: string }
 export interface WorkspaceProps {
-  onWorkspaceChange(value: Workspace): void;
+  onWorkspaceChange(value: Workspace, destination?: Destination): void;
 }
 
 interface ShellProps extends WorkspaceProps {
@@ -35,7 +35,6 @@ export function WorkspaceShell({ workspace, busy, navigation, children, onWorksp
         </nav>
         {navigation}
         <div className="workspace-settings">
-          <AiPanel disabled={busy} />
           <SettingsPanel disabled={busy} />
         </div>
       </aside>

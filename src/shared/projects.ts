@@ -38,6 +38,8 @@ export interface ProjectView {
   milestones: Milestone[];
   tickets: ProjectTicket[];
   dependencies: TicketDependency[];
+  // Ticket -> the day it is planned for in Personal, while that task is open.
+  planned?: Record<string, string>;
 }
 export interface TicketDependency { ticketId: string; prerequisiteId: string }
 export interface EntityDraft {
