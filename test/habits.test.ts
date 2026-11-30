@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { doneToday, fullDaysBefore, goalBonus, habitInsight, nextTier, nextUp, outcomeOf, reviewHabits, tierLevel, tiersOf } from '../src/shared/habits.ts';
+import { doneToday, fullDaysBefore, goalBonus, habitInsight, nextTier, nextUp, quickAmounts, outcomeOf, reviewHabits, tierLevel, tiersOf } from '../src/shared/habits.ts';
 import { addDays } from '../src/shared/calendar.ts';
 import type { Outcome, ScoringRule } from '../src/shared/personal.ts';
 import type { RecurrenceRule, Task, TaskStatus } from '../src/shared/tasks.ts';
@@ -127,4 +127,19 @@ test('only items whose day or period is still current count as done today', () =
   // An older weekly schedule keeps its seven-day period.
   const weekly = { ...schedule, frequency: 'weekly' } as RecurrenceRule;
   assert.equal(doneToday({ ...done('2026-11-16'), frequency: 'weekly' }, '2026-11-19', [weekly]), true);
+});
+
+test('quick amounts fit what is left and never pass the target', () => {
+  assert.deepEqual(quickAmounts(0, 5, 1), [1, 2, 3, 5]);
+  assert.deepEqual(quickAmounts(1, 3, 2), [1, 2]);
+  assert.deepEqual(quickAmounts(0, 1, 1), [1]);
+  assert.deepEqual(quickAmounts(0, 13, 2), [2, 5, 10, 13]);
+  assert.deepEqual(quickAmounts(2, 30, 14), [10, 14, 20, 28]);
+  // Once the target is met, the amounts fit the target itself.
+  assert.deepEqual(quickAmounts(7, 5), [2, 3, 5]);
+  for (let target = 1; target <= 1440; target++) for (const total of [0, 1, target >> 1, target - 1, target, target + 5]) {
+    const left = total < target ? target - total : target, step = Math.max(1, left >> 2), amounts = quickAmounts(total, target, step);
+    assert.ok(amounts.includes(step) && amounts.includes(left) && amounts.length <= 4, target + '/' + total);
+    assert.ok(amounts.every((value, index) => value >= 1 && value <= left && (index === 0 || value > amounts[index - 1]!)), target + '/' + total);
+  }
 });

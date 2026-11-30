@@ -2,7 +2,7 @@ import { copyFile, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { pruneSnapshots, restoreSnapshot, snapshotsNamed } from '../database/backup.ts';
 import type { Snapshot } from '../database/backup.ts';
-import { DATA_FILE, DataFileError, IMPORT_FILE, inspectDataFile, setAside } from '../database/data-file.ts';
+import { DATA_FILE, DataFileError, IMPORT_FILE, copyDataFile, inspectDataFile, setAside } from '../database/data-file.ts';
 import { toCsv } from '../database/export.ts';
 import { SCHEMA_VERSION } from '../database/schema.ts';
 import { localDay } from '../shared/calendar.ts';
@@ -215,8 +215,12 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
       if (!location || !chosen || value.file !== chosen.file) throw new CareInputError('Choose the file again.');
       return serial(async () => {
         const staged = join(paths.data, IMPORT_FILE);
-        await copyFile(chosen.file, staged);
-        try { inspect(staged); } catch (error) { await rm(staged, { force: true }); throw error; }
+        await rm(staged, { force: true });
+        try { await copyDataFile(chosen.file, staged); inspect(staged); }
+        catch (error) {
+          await rm(staged, { force: true });
+          throw error instanceof CareInputError ? error : new CareInputError('This file could not be opened as FocusFlow data.');
+        }
         pendingImport = null;
         return restart(location);
       });

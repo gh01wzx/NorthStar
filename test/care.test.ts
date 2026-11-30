@@ -164,6 +164,26 @@ test('a staged import takes the data file\'s place and keeps the old data in bac
   assert.ok(kept[1]!.endsWith('.db-journal'));
 });
 
+test('an import keeps changes the source still holds in its -wal file', async t => {
+  const f = await fixture(t);
+  const other = join(f.root, 'running.db');
+  const store = await openWorkspaceStore(other);
+  store.someday.add({ title: 'In the main file' });
+  store.close();
+  // Another copy of the app still has the file open with a committed change outside the main file.
+  const running = new DatabaseSync(other);
+  try {
+    running.exec("PRAGMA journal_mode=WAL; INSERT INTO someday_items SELECT 'wal-row','Only in the log',created_at FROM someday_items LIMIT 1");
+    f.pickFile(other);
+    const chosen = await f.care.chooseImport();
+    await f.care.importData({ file: chosen!.file });
+    assert.deepEqual(titles(join(f.data, 'tracker.db.import')).sort(), ['In the main file', 'Only in the log']);
+    assert.deepEqual((await readdir(f.data)).filter(name => name.startsWith('tracker.db.import')), ['tracker.db.import']);
+    assert.equal(running.prepare('SELECT COUNT(*) AS n FROM someday_items').get()?.n, 2, 'The source is not changed.');
+  } finally { running.close(); }
+  await settle();
+});
+
 test('backups can wait until the app quits', async t => {
   const f = await fixture(t);
   assert.equal((await f.care.status()).backupMode, 'daily');

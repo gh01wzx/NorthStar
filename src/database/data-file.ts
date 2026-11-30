@@ -1,4 +1,4 @@
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, backup } from 'node:sqlite';
 import { existsSync, mkdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { APPLICATION_ID, SCHEMA_VERSION } from './schema.ts';
@@ -24,6 +24,15 @@ export function inspectDataFile(path: string): void {
   } catch (error) {
     throw error instanceof DataFileError ? error : new DataFileError('This file could not be opened as FocusFlow data.');
   } finally { db?.close(); }
+}
+
+// Copies a data file through SQLite, so changes an open or crashed app still holds in a -wal file come
+// along; copying the file alone would lose them. The copy is one file and the source is not changed.
+export async function copyDataFile(source: string, target: string): Promise<void> {
+  const from = new DatabaseSync(source, { readOnly: true });
+  try { await backup(from, target); } finally { from.close(); }
+  const copy = new DatabaseSync(target);
+  try { copy.exec('PRAGMA journal_mode=DELETE;'); } finally { copy.close(); }
 }
 
 // Moves the data file and any journal beside it into backups as replaced-<time>.db, so nothing is

@@ -146,6 +146,15 @@ export function nextTier(amount: number, tiers: Tiers): { level: 1 | 2 | 3; amou
   }
   return null;
 }
+// Amounts offered for one tap: the rest of the current step, and about a third, two thirds and all
+// of what is left to the target. None passes the target; once it is met they fit the target itself.
+export function quickAmounts(total: number, target: number, step?: number): number[] {
+  const left = total < target ? target - total : target;
+  const unit = left <= 10 ? 1 : left <= 60 ? 5 : left <= 120 ? 10 : 30;
+  const round = (value: number) => Math.max(1, Math.round(value / unit) * unit);
+  return [...new Set([step ?? left, round(left / 3), round(left * 2 / 3), left])]
+    .filter(value => value >= 1 && value <= left).sort((a, b) => a - b);
+}
 // Days in a flexible habit's period, from its first day, whose amount reaches the check-in.
 export function weekSessions(days: Record<string, number>, from: string, start: number): number {
   return Object.entries(days).filter(([day, amount]) => day >= from && amount >= start).length;

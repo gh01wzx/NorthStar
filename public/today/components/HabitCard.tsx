@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { points } from '../../../src/shared/personal.ts';
 import type { ScoringRule } from '../../../src/shared/personal.ts';
 import type { Task } from '../../../src/shared/tasks.ts';
-import { identityKey, nextTier, tierLevel, tiersOf } from '../../../src/shared/habits.ts';
+import { identityKey, nextTier, quickAmounts, tierLevel, tiersOf } from '../../../src/shared/habits.ts';
 import type { HabitInsight, Mark, TierLevel } from '../../../src/shared/habits.ts';
 import type { PersonalController } from '../usePersonal.ts';
 import { afterCue, cueText } from '../view-options.ts';
@@ -109,7 +109,7 @@ export function HabitCard({ task, rule, insight, state, logged, week, onEdit, on
     event.preventDefault();
     void log(Number(draft?.amount));
   }
-  const quick = [...new Set([next?.remaining ?? 0, ...(counted ? [1, 5, 10] : [5, 10, 15])])].filter(value => value > 0);
+  const quick = quickAmounts(total, rule.target, next?.remaining);
   const badge = week ? <span className="consistency">{t("{0} of {1} days this week", Math.min(week.done, week.times), week.times)}</span>
     : habit && insight.missedLast && !total ? <span className="nudge">{t("Never miss twice")}</span>
     : habit && insight.chain > 1 ? <span className="streak">{t("Chain {0}", insight.chain)}</span> : null;
@@ -141,7 +141,7 @@ export function HabitCard({ task, rule, insight, state, logged, week, onEdit, on
     {draft && <form className="log-panel" onSubmit={save}
       onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); setDraft(undefined); } }}>
       <div className="chip-row" role="group" aria-label={t("Record {0}", task.title)}>
-        {quick.map((value, index) => <button key={value} type="button" className={`chip ${index === 0 && next ? 'selected' : ''}`}
+        {quick.map(value => <button key={value} type="button" className={`chip ${value === next?.remaining ? 'selected' : ''}`}
           disabled={busy || draft.day !== state.data?.day} onClick={() => void log(value)}>+{amount(value)}</button>)}
       </div>
       <div className="log-fields">
