@@ -3,6 +3,7 @@ import type { HabitChoice, StepHabit } from '../shared/projects.ts';
 import type { HabitStep } from '../shared/tasks.ts';
 import type { ProjectRepository } from './repository.ts';
 import type { ProjectTransaction } from './service.ts';
+import { DEATH } from './today.ts';
 import { ProjectInputError, ProjectNotFoundError } from './validation.ts';
 
 // SQL for the habit that carries a step. What is logged for the habit stays in Personal; a step only
@@ -15,7 +16,7 @@ export function createTicketHabitRepository(db: DatabaseSync) {
     JOIN project_tickets t ON t.id=h.ticket_id JOIN milestones m ON m.id=t.milestone_id`;
   const open = db.prepare(links + " WHERE t.status<>'done'");
   // The steps in front of the owner: only those of a stage that is being worked on.
-  const current = db.prepare(`SELECT q.*,t.title AS step,m.project_id AS projectId,p.title AS project FROM (${links} WHERE t.status<>'done') q
+  const current = db.prepare(`SELECT q.*,t.title AS step,m.project_id AS projectId,p.title AS project,${DEATH} FROM (${links} WHERE t.status<>'done') q
     JOIN project_tickets t ON t.id=q.ticketId JOIN milestones m ON m.id=t.milestone_id JOIN projects p ON p.id=m.project_id
     WHERE m.finished_at IS NULL AND NOT EXISTS (SELECT 1 FROM milestones o WHERE o.project_id=m.project_id AND o.finished_at IS NULL AND o.position<m.position)
     ORDER BY p.created_at DESC,t.position DESC`);
@@ -26,7 +27,7 @@ export function createTicketHabitRepository(db: DatabaseSync) {
       unit: row.unit === 'count' ? 'count' : 'minutes', amount: Number(row.amount), target: row.target === null ? null : Number(row.target) }])) as Record<string, StepHabit>,
     choices: () => choices.all().map(row => ({ id: String(row.id), title: String(row.title), unit: row.unit === 'count' ? 'count' : 'minutes' })) as HabitChoice[],
     // The first such step of the first project wins when a habit carries more than one.
-    steps: () => Object.fromEntries(current.all().map(row => [String(row.id), { id: String(row.ticketId), step: String(row.step), projectId: String(row.projectId), project: String(row.project),
+    steps: () => Object.fromEntries(current.all().map(row => [String(row.id), { id: String(row.ticketId), step: String(row.step), projectId: String(row.projectId), project: String(row.project), death: String(row.death),
       unit: row.unit === 'count' ? 'count' : 'minutes', amount: Number(row.amount), target: row.target === null ? null : Number(row.target) }])) as Record<string, HabitStep>,
     find: (ticketId: string) => db.prepare('SELECT recurrence_id AS id FROM ticket_habits WHERE ticket_id=?').get(ticketId) as { id: string } | undefined,
     save(ticketId: string, habitId: string, target: number | null, since: string) {

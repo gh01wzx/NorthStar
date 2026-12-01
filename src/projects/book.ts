@@ -1,0 +1,119 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { cleanAnswers, emptyAnswers, endOf, isAnswers, isEntry, missingAnswers, REMOVABLE } from '../shared/book.ts';
+import type { Answers, Book, Effort, LogEntry } from '../shared/book.ts';
+import type { HabitChoice } from '../shared/projects.ts';
+import { localDay } from '../shared/calendar.ts';
+import { mondayOf } from '../shared/insights.ts';
+import type { ProjectRepository } from './repository.ts';
+import type { ProjectTransaction } from './service.ts';
+import { ProjectInputError, ProjectNotFoundError } from './validation.ts';
+
+// SQL for the book of a project: the answers given before it began, the log, and the minutes it got.
+export function createBookRepository(db: DatabaseSync) {
+  const log = db.prepare('SELECT id,kind,ticket_id AS ticketId,milestone_id AS milestoneId,data_json AS data,created_at AS at FROM project_log WHERE project_id=? ORDER BY created_at,rowid');
+  // What was logged for the habit of the book from the start until the end, and for a habit that carries a
+  // step from the day the two were linked until the step was done. A record counts once. Only minutes are
+  // effort.
+  const logged = db.prepare(`WITH carried(id,since,until) AS (
+      SELECT json_extract(b.answers_json,'$.habitId'),b.locked_at,?2
+        FROM project_books b WHERE b.project_id=?1 AND b.locked_at IS NOT NULL
+      UNION ALL SELECT h.recurrence_id,h.since,COALESCE(t.done_at,?2) FROM ticket_habits h JOIN project_tickets t ON t.id=h.ticket_id JOIN milestones m ON m.id=t.milestone_id WHERE m.project_id=?1)
+    SELECT e.day,e.minutes+COALESCE((SELECT SUM(x.minutes) FROM personal_entries x WHERE x.reference=e.id),0) AS minutes
+    FROM personal_entries e JOIN tasks o ON o.id=e.subject JOIN personal_scoring s ON s.subject=o.recurrence_id
+    WHERE e.kind='earn' AND s.mode='minutes' AND s.unit='minutes'
+      AND EXISTS (SELECT 1 FROM carried c WHERE c.id=o.recurrence_id AND e.logged_at>=c.since AND (c.until IS NULL OR e.logged_at<=c.until))`);
+  return {
+    find(projectId: string): Book | null {
+      const row = db.prepare('SELECT answers_json AS answers,started_at AS startedAt,locked_at AS lockedAt FROM project_books WHERE project_id=?').get(projectId);
+      return row ? { answers: { ...emptyAnswers, ...JSON.parse(String(row.answers)) as Partial<Answers> }, startedAt: String(row.startedAt), lockedAt: row.lockedAt === null ? null : String(row.lockedAt) } as Book : null;
+    },
+    save(projectId: string, book: Book) {
+      db.prepare('INSERT INTO project_books(project_id,answers_json,started_at,locked_at) VALUES(?1,?2,?3,?4) ON CONFLICT(project_id) DO UPDATE SET answers_json=?2,locked_at=?4')
+        .run(projectId, JSON.stringify(book.answers), book.startedAt, book.lockedAt);
+    },
+    log: (projectId: string) => log.all(projectId).map(row => ({ ...row, data: JSON.parse(String(row.data)) as unknown })) as unknown as LogEntry[],
+    entry: (id: string) => db.prepare('SELECT project_id AS projectId,kind FROM project_log WHERE id=?').get(id) as { projectId: string; kind: string } | undefined,
+    add(projectId: string, entry: LogEntry) {
+      db.prepare('INSERT INTO project_log(id,project_id,kind,ticket_id,milestone_id,data_json,created_at) VALUES(?,?,?,?,?,?,?)')
+        .run(entry.id, projectId, entry.kind, entry.ticketId, entry.milestoneId, JSON.stringify(entry.data), entry.at);
+    },
+    remove(id: string) { db.prepare('DELETE FROM project_log WHERE id=?').run(id); },
+    minutes(projectId: string, until: string | null): { day: string; minutes: number }[] {
+      const carried = logged.all(projectId, until) as { day: string; minutes: number }[];
+      const noted = log.all(projectId).filter(row => row.kind === 'feeling').map(row => ({ at: String(row.at), minutes: (JSON.parse(String(row.data)) as { minutes: number | null }).minutes }))
+        .filter(item => item.minutes).map(item => ({ day: localDay(new Date(item.at)), minutes: item.minutes! }));
+      return [...carried, ...noted];
+    },
+  };
+}
+
+export function createBooks(repository: ReturnType<typeof createBookRepository>, projects: ProjectRepository, transaction: ProjectTransaction, nextId: () => string, habits: () => HabitChoice[]) {
+  function project(id: string) {
+    if (!projects.findProject(id)) throw new ProjectNotFoundError('Project not found.');
+    return id;
+  }
+  return {
+    read: repository.find,
+    log: repository.log,
+    effort(projectId: string, today: string): Effort {
+      const weeks: Record<string, number> = {}, log = repository.log(projectId);
+      const closed = endOf({ milestones: projects.listMilestones(projectId), log, book: repository.find(projectId) }) === 'closed';
+      const until = closed ? log.filter(entry => entry.kind === 'review').at(-1)?.at ?? null : null;
+      for (const { day, minutes } of repository.minutes(projectId, until)) weeks[mondayOf(day)] = (weeks[mondayOf(day)] ?? 0) + minutes;
+      return { total: Object.values(weeks).reduce((sum, minutes) => sum + minutes, 0), week: weeks[mondayOf(today)] ?? 0,
+        weeks: Object.entries(weeks).sort(([a], [b]) => a < b ? -1 : 1).map(([week, minutes]) => ({ week, minutes })) };
+    },
+    // Saves a draft, or with `lock` starts the project. After that the answers never change.
+    save: (projectId: string, input: unknown): string => transaction(now => {
+      const { answers, lock } = input && typeof input === 'object' ? input as Record<string, unknown> : {};
+      const book = repository.find(project(projectId));
+      if (book?.lockedAt) throw new ProjectInputError('This was locked when the project started. You can add to it.');
+      if (!isAnswers(answers)) throw new ProjectInputError('Shorten your answers.');
+      const at = now.toISOString(), final = lock === true ? cleanAnswers(answers) : answers;
+      if (lock === true && missingAnswers(final).length) throw new ProjectInputError('Write what you want and how it may die first.');
+      repository.save(projectId, { answers: final, startedAt: book?.startedAt ?? at, lockedAt: lock === true ? at : null });
+      // What it looks like when it is done shows at its name.
+      if (lock === true && final.minimum && !projects.findProject(projectId)!.description) projects.editProject(projectId, { ...projects.findProject(projectId)!, description: final.minimum });
+      return projectId;
+    }),
+    // Which habit gives its time to the project. This is a link and no expectation, so it may change.
+    link: (projectId: string, input: unknown): string => transaction(() => {
+      const { habitId } = input && typeof input === 'object' ? input as Record<string, unknown> : {}, book = repository.find(project(projectId));
+      if (!book) throw new ProjectInputError('Answer the questions of this project first.');
+      if (habitId !== null && (typeof habitId !== 'string' || book.answers.habitId !== habitId && !habits().some(item => item.id === habitId && item.unit === 'minutes'))) throw new ProjectInputError('Choose one of your timed habits.');
+      repository.save(projectId, { ...book, answers: { ...book.answers, habitId } });
+      return projectId;
+    }),
+    add: (projectId: string, input: unknown): string => transaction(now => {
+      const { kind, data, ticketId, milestoneId } = input && typeof input === 'object' ? input as Record<string, unknown> : {};
+      const entry = { kind, data };
+      project(projectId);
+      if (!isEntry(entry)) throw new ProjectInputError('Write a line first, and not too long.');
+      const ticket = typeof ticketId === 'string' ? projects.findTicket(ticketId) : undefined, stage = typeof milestoneId === 'string' ? projects.findMilestone(milestoneId) : undefined;
+      if (ticketId && ticket?.projectId !== projectId || milestoneId && stage?.projectId !== projectId) throw new ProjectInputError('Choose something of this project.');
+      const book = repository.find(projectId);
+      if (entry.kind === 'addition' && !book?.lockedAt) throw new ProjectInputError('Nothing is locked yet, so you can still change the answer.');
+      const at = now.toISOString();
+      repository.add(projectId, { ...entry, id: nextId(), ticketId: ticket?.id ?? null, milestoneId: stage?.id ?? null, at });
+      if (entry.kind === 'gate' && stage && entry.data.decision !== 'stop') projects.finishMilestone(stage.id, at);
+      // The sign was foreseen, and so was what to do: it becomes the step in front.
+      if (entry.kind === 'signal' && entry.data.response.trim()) {
+        const current = projects.listMilestones(projectId).find(item => !item.finishedAt);
+        if (current) {
+          const id = nextId(), others = projects.listTickets(projectId).filter(item => item.milestoneId === current.id).map(item => item.id);
+          projects.insertTicket({ id, projectId, milestoneId: current.id, title: entry.data.response.trim().slice(0, 300), description: '', acceptanceCriteria: '', firstStep: '', minutes: null,
+            status: 'backlog', blockReason: '', executionMode: 'manual', createdAt: at, updatedAt: at, doneAt: null });
+          projects.order([id, ...others]);
+        }
+      }
+      return projectId;
+    }),
+    remove: (id: string): string => transaction(() => {
+      const entry = repository.entry(id);
+      if (!entry) throw new ProjectNotFoundError('This line is gone.');
+      if (!REMOVABLE.includes(entry.kind)) throw new ProjectInputError('This is part of the record, so it stays.');
+      repository.remove(id);
+      return entry.projectId;
+    }),
+  };
+}

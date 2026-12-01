@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { chooseProjectFolder, projectSettings, repositoryContext } from '../../../src/client/project-settings.ts';
 import type { GitHubRepository } from '../../../src/shared/github.ts';
 import type { ProjectSettings, RepositoryContext } from '../../../src/shared/project-settings.ts';
-import type { Project } from '../../../src/shared/projects.ts';
+import type { Project, ProjectView } from '../../../src/shared/projects.ts';
 import { projectClient as client } from '../useProject.ts';
 import type { ProjectController } from '../useProject.ts';
 import { GitHubConnection } from './GitHubConnection.tsx';
@@ -13,8 +13,8 @@ type Tab = 'basics' | 'context' | 'code';
 const tabText: Record<Tab, string> = { basics: 'Basics', context: 'Background', code: 'Code and GitHub' };
 
 // Settings of one project, in a window. Code and GitHub have their own section, only when they matter.
-export function ProjectSettingsWindow({ project, state, onRepository, onDeleted, onClose }: {
-  project: Project; state: ProjectController; onRepository(value: GitHubRepository | null): void; onDeleted(): void; onClose(): void;
+export function ProjectSettingsWindow({ project, view, state, onRepository, onDeleted, onClose }: {
+  project: Project; view: ProjectView; state: ProjectController; onRepository(value: GitHubRepository | null): void; onDeleted(): void; onClose(): void;
 }) {
   const [tab, setTab] = useState<Tab>('basics');
   const tabs: Tab[] = project.coding ? ['basics', 'context', 'code'] : ['basics', 'context'];
@@ -24,23 +24,29 @@ export function ProjectSettingsWindow({ project, state, onRepository, onDeleted,
         {tabs.map(item => <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => setTab(item)}>{t(tabText[item])}</button>)}
       </div>
       <div className="settings-pane" role="tabpanel" aria-label={t(tabText[tab])}>
-        {tab === 'basics' ? <Basics project={project} state={state} onDeleted={onDeleted} /> : <Details key={tab} project={project} part={tab} onRepository={onRepository} />}
+        {tab === 'basics' ? <Basics project={project} view={view} state={state} onDeleted={onDeleted} /> : <Details key={tab} project={project} part={tab} onRepository={onRepository} />}
       </div>
     </div>
   </ProjectDialog>;
 }
 
-function Basics({ project, state, onDeleted }: { project: Project; state: ProjectController; onDeleted(): void }) {
+function Basics({ project, view, state, onDeleted }: { project: Project; view: ProjectView; state: ProjectController; onDeleted(): void }) {
   const [title, setTitle] = useState(project.title);
   const [goal, setGoal] = useState(project.description);
   const [deleting, setDeleting] = useState(false);
   const [name, setName] = useState('');
+  const habits = (view.habitChoices ?? []).filter(item => item.unit === 'minutes');
   return <>
     <form className="settings-section" onSubmit={event => { event.preventDefault(); void state.run(() => client.editProject(project.id, { title, description: goal }), 'Saved.'); }}>
       <label>{t("Name of the project")}<input value={title} maxLength={300} required disabled={state.busy} onChange={event => setTitle(event.target.value)} /></label>
       <label>{t("What it looks like when it is done")}<textarea rows={2} value={goal} maxLength={2000} disabled={state.busy} onChange={event => setGoal(event.target.value)} /></label>
-      <div className="care-actions"><button className="primary" disabled={state.busy || !title.trim() || title === project.title && goal === project.description}>{t("Save")}</button></div>
+      <div className="actions"><button className="primary" disabled={state.busy || !title.trim() || title === project.title && goal === project.description}>{t("Save")}</button></div>
     </form>
+    {view.book?.lockedAt && habits.length > 0 && <section className="settings-section">
+      <label>{t("Which habit gives its time to this project")}<select value={view.book.answers.habitId ?? ''} disabled={state.busy} onChange={event => void state.run(() => client.linkHabit(project.id, event.target.value || null), 'Saved.')}>
+        <option value="">{t("None")}</option>{habits.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>
+      <p className="group-note">{t("Its minutes since the start count as the effort of this project.")}</p>
+    </section>}
     <section className="settings-section">
       <label className="toggle-row"><input type="checkbox" checked={project.coding} disabled={state.busy}
         onChange={event => { const coding = event.target.checked; void state.run(() => client.editProject(project.id, { title: project.title, description: project.description, coding })); }} />{t("This project is about code")}</label>
@@ -52,8 +58,8 @@ function Basics({ project, state, onDeleted }: { project: Project; state: Projec
       {deleting ? <form className="step-form" onSubmit={event => { event.preventDefault(); if (name === project.title) void state.run(() => client.deleteProject(project.id, name)).then(saved => { if (saved) onDeleted(); }); }}>
         <p>{t("This deletes the project with its stages, steps and ideas. Issues and pull requests on GitHub stay.")}</p>
         <label>{t("Type the project name to confirm")}<input value={name} disabled={state.busy} onChange={event => setName(event.target.value)} /></label>
-        <div className="care-actions"><button className="danger-button" disabled={state.busy || name !== project.title}>{t("Delete project permanently")}</button><button type="button" className="secondary-button" onClick={() => setDeleting(false)}>{t("Keep")}</button></div>
-      </form> : <div className="care-actions"><button type="button" className="text-button danger-text" disabled={state.busy} onClick={() => setDeleting(true)}>{t("Delete project")}</button></div>}
+        <div className="actions"><button type="button" className="secondary-button" onClick={() => setDeleting(false)}>{t("Keep")}</button><button className="danger-button" disabled={state.busy || name !== project.title}>{t("Delete project permanently")}</button></div>
+      </form> : <div className="actions"><button type="button" className="secondary-button delete" disabled={state.busy} onClick={() => setDeleting(true)}>{t("Delete project")}</button></div>}
     </section>
   </>;
 }
@@ -82,31 +88,31 @@ function Details({ project, part, onRepository }: { project: Project; part: 'con
       <p className="group-note">{t("Every note to your AI app includes this, so write it once here. Your habits are never part of a note.")}</p>
       <label>{t("What matters in this project")}<textarea rows={5} value={draft.requirements} maxLength={12000} disabled={busy} onChange={event => setDraft({ ...draft, requirements: event.target.value })} /></label>
       <label>{t("What is already decided")}<textarea rows={4} value={draft.decisions} maxLength={6000} disabled={busy} onChange={event => setDraft({ ...draft, decisions: event.target.value })} /></label>
-      <div className="care-actions"><button className="primary" disabled={busy}>{t("Save")}</button></div>
+      <div className="actions"><button className="primary" disabled={busy}>{t("Save")}</button></div>
     </form> : <>
       <form className="settings-section" onSubmit={event => { event.preventDefault(); void save(); }}>
         <label>{t("Project folder")}<input value={draft.sourcePath} maxLength={2000} disabled={busy} onChange={event => setDraft({ ...draft, sourcePath: event.target.value })} /></label>
         <label>{t("Relevant files and commands")}<textarea rows={3} value={draft.references} maxLength={2000} disabled={busy} onChange={event => setDraft({ ...draft, references: event.target.value })} /></label>
-        <div className="care-actions">
-          <button className="primary" disabled={busy}>{t("Save")}</button>
+        <div className="actions">
           <button type="button" className="secondary-button" disabled={busy} onClick={() => void run(async () => {
             const saved = await chooseProjectFolder(project.id);
             setDraft({ ...draft, sourcePath: saved.sourcePath, revision: saved.revision });
             return '';
           })}>{t("Choose the project folder")}</button>
-          <button type="button" className="text-button" disabled={busy || !draft.sourcePath} onClick={() => void run(async () => {
+          <button type="button" className="secondary-button" disabled={busy || !draft.sourcePath} onClick={() => void run(async () => {
             setSources(undefined); setChosen('');
             const found = await repositoryContext(project.id);
             setSources(found);
             return found.files.length ? '' : 'No supported project documents were found in the saved repository revision.';
           })}>{t("Read repository references")}</button>
+          <button className="primary" disabled={busy}>{t("Save")}</button>
         </div>
         {!!sources?.files.length && <label>{t("Repository document at")} {sources.revision.slice(0, 12)}<select value={chosen} onChange={event => {
           setChosen(event.target.value); setExcerpt(sources.files.find(file => file.path === event.target.value)?.excerpt ?? '');
         }}><option value="">{t("Choose a document")}</option>{sources.files.map(file => <option key={file.path} value={file.path}>{file.path}</option>)}</select></label>}
         {source && <>
           <label>{t(source.truncated ? "Edit this excerpt before adding it" : "Edit this text before adding it")}<textarea rows={4} value={excerpt} maxLength={1500} onChange={event => setExcerpt(event.target.value)} /></label>
-          <div className="care-actions"><button type="button" className="secondary-button" disabled={busy || !excerpt.trim()} onClick={() => {
+          <div className="actions"><button type="button" className="secondary-button" disabled={busy || !excerpt.trim()} onClick={() => {
             const next = [draft.references, source.path + ' @ ' + sources!.revision.slice(0, 12) + '\n' + excerpt.trim()].filter(Boolean).join('\n\n');
             if (next.length > 2000) { setStatus('Shorten the excerpt or existing references to fit 2,000 characters.'); return; }
             setDraft({ ...draft, references: next }); setChosen(''); setStatus('Reference added to the draft. Save settings to keep it.');

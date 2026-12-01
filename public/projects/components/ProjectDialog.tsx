@@ -1,4 +1,5 @@
 import { t } from '../../workspace/locale.ts';
+import { CloseIcon } from '../../today/components/Icons.tsx';
 import { useLayoutEffect, useId, useRef } from 'react';
 import type { ReactNode } from 'react';
 
@@ -26,8 +27,7 @@ export function ProjectDialog({ title, locked = false, onClose, children, return
     onCancel={event => { event.preventDefault(); if (event.target === event.currentTarget && !locked) onClose(); }}>
     <header className="dialog-heading">
       <h2 id={heading}>{title}</h2>
-      <button type="button" className="secondary-button" disabled={locked} onClick={onClose}
-        aria-label={t('Close ') + title}>{t("Close")}</button>
+      <button type="button" className="icon-button" disabled={locked} onClick={onClose} title={t("Close")} aria-label={t('Close ') + title}><CloseIcon /></button>
     </header>
     <div className="dialog-body">{children}</div>
   </dialog>;

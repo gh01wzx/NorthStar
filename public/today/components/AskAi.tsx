@@ -26,7 +26,7 @@ export function AskAi({ today, month, about }: { today: string; month: string; a
           return await askInAiFolder(app, t('Read ASK.md in this folder and follow it.') + ' ' + request) ? 'filled' : 'no';
         }} />
         : <><p className="review-note">{t("Choose a folder first. FocusFlow writes your records there, and the AI app you open reads them.")}</p>
-          {status.canChoose && <div className="care-actions"><button type="button" className="primary" onClick={() => void read(chooseAiFolder)}>{t("Choose a folder")}</button></div>}</>}
+          {status.canChoose && <div className="actions"><button type="button" className="primary" onClick={() => void read(chooseAiFolder)}>{t("Choose a folder")}</button></div>}</>}
     </div>}
     {error && <p role="alert" className="error">{t(error)}</p>}
   </div>;

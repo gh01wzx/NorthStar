@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { isGoalBonus, points } from '../../../src/shared/personal.ts';
 import type { ActivityEntry, Reward } from '../../../src/shared/personal.ts';
 import type { PersonalController } from '../usePersonal.ts';
+import { CloseIcon, PencilIcon, StarIcon, UndoIcon } from './Icons.tsx';
 import { PAGE, ShowMore } from './ShowMore.tsx';
 
 function RewardForm({ initial, state, onClose }: { initial: Reward; state: PersonalController; onClose: () => void }) {
@@ -16,8 +17,8 @@ function RewardForm({ initial, state, onClose }: { initial: Reward; state: Perso
     <label>{t("Cost")} <input type="number" required min=".01" max="1000000" step=".01" value={cost} onChange={event => setCost(event.target.value)} /></label>
     <label>{t("Note")} <input value={draft.note} maxLength={500} onChange={event => setDraft({ ...draft, note: event.target.value })} /></label>
     <label className="check-label"><input type="checkbox" checked={draft.onceOnly} onChange={event => setDraft({ ...draft, onceOnly: event.target.checked })} /> {t("Redeem once")}</label>
-    <button className="primary" disabled={state.busy}>{t("Save reward")}</button>
-    <button type="button" className="secondary-button" disabled={state.busy} onClick={onClose}>{t("Cancel")}</button>
+    <div className="actions"><button type="button" className="secondary-button" disabled={state.busy} onClick={onClose}>{t("Cancel")}</button>
+      <button className="primary" disabled={state.busy}>{t("Save reward")}</button></div>
   </form>;
 }
 
@@ -32,7 +33,7 @@ export function RewardShop({ state }: { state: PersonalController }) {
     <div className="rewards-heading glass">
       <p><strong>{points(data.balance)}</strong> {t("points available")}</p>
       <p className="group-note">{t("Choose rewards you genuinely look forward to. They make the habit worth repeating.")}</p>
-      {!editing && <button className="primary" disabled={state.busy} onClick={() => setEditing({
+      {!editing && <button type="button" className="secondary-button" disabled={state.busy} onClick={() => setEditing({
         id: crypto.randomUUID(), title: '', cost: 3000, note: '', onceOnly: false, archived: false, used: false,
       })}>{t("Add reward")}</button>}
     </div>
@@ -47,27 +48,28 @@ export function RewardShop({ state }: { state: PersonalController }) {
           <span className="meter" aria-hidden="true"><span style={{ transform: `scaleX(${share})` }} /></span>
         </div>
         {redeeming?.item.id === item.id ? <div className="confirm-actions">
-          <button className="primary" disabled={state.busy} onClick={async () => {
+          <button type="button" className="secondary-button" disabled={state.busy} onClick={() => setRedeeming(undefined)}>{t("Cancel")}</button>
+          <button type="button" className="primary" disabled={state.busy} onClick={async () => {
             if (await state.mutate('redeem', { id: redeeming.id, subject: item.id, cost: redeeming.item.cost })) setRedeeming(undefined);
           }}>{t("Spend")} {points(redeeming.item.cost)} {t("points")}</button>
-          <button className="secondary-button" disabled={state.busy} onClick={() => setRedeeming(undefined)}>{t("Cancel")}</button>
         </div> : archiving === item.id ? <div className="confirm-actions" role="group" aria-label={t("Archive {0}?", item.title)}>
           <span>{t("Remove from the shop? History stays.")}</span>
-          <button className="danger-button" disabled={state.busy} onClick={async () => {
+          <button type="button" className="secondary-button" disabled={state.busy} onClick={() => setArchiving(undefined)}>{t("Keep")}</button>
+          <button type="button" className="danger-button" disabled={state.busy} onClick={async () => {
             if (await state.mutate('reward', { ...item, archived: true })) setArchiving(undefined);
           }}>{t("Archive")}</button>
-          <button className="secondary-button" disabled={state.busy} onClick={() => setArchiving(undefined)}>{t("Keep")}</button>
-        </div> : <div className="reward-actions">
-          <button className="primary" disabled={state.busy || data.balance < item.cost || (item.onceOnly && item.used)}
+        </div> : <div className="row-actions">
+          <button type="button" className="secondary-button" disabled={state.busy || data.balance < item.cost || (item.onceOnly && item.used)}
             onClick={() => setRedeeming({ item, id: crypto.randomUUID() })}>
             {item.onceOnly && item.used ? t('Redeemed') : data.balance < item.cost ? t('{0} points to go', points(item.cost - data.balance)) : t('Redeem')}
           </button>
-          <button className="quiet-button" disabled={state.busy} onClick={() => setEditing(item)}>{t("Edit")}</button>
-          <button className="quiet-button" disabled={state.busy} onClick={() => void state.mutate('pin', {
-            pinnedReward: data.preferences.pinnedReward === item.id ? '' : item.id,
-          })}>{data.preferences.pinnedReward === item.id ? t('Unpin') : t('Pin')}</button>
-          <button className="quiet-button" disabled={state.busy} aria-label={t("Archive {0}", item.title)}
-            onClick={() => setArchiving(item.id)}>{t("Archive")}</button>
+          <button type="button" className={`icon-button star ${data.preferences.pinnedReward === item.id ? 'on' : ''}`} disabled={state.busy} aria-pressed={data.preferences.pinnedReward === item.id}
+            aria-label={t("Pin {0}", item.title)} title={data.preferences.pinnedReward === item.id ? t('Unpin') : t('Pin')} onClick={() => void state.mutate('pin', {
+              pinnedReward: data.preferences.pinnedReward === item.id ? '' : item.id,
+            })}><StarIcon /></button>
+          <button type="button" className="icon-button" disabled={state.busy} aria-label={t("Edit {0}", item.title)} title={t("Edit")} onClick={() => setEditing(item)}><PencilIcon /></button>
+          <button type="button" className="icon-button" disabled={state.busy} aria-label={t("Archive {0}", item.title)} title={t("Archive")}
+            onClick={() => setArchiving(item.id)}><CloseIcon /></button>
         </div>}
       </li>;
     })}</ul>}
@@ -103,15 +105,15 @@ export function ActivityHistory({ state }: { state: PersonalController }) {
           t('{0} points', (entry.amount > 0 ? '+' : '') + points(entry.amount)), entry.minutes ? entry.minutes + ' ' + t(entry.unit === 'count' ? 'counts' : 'min') : ''].filter(Boolean).join(' · ')}</p></div>
         {original && !undone && (undoing === entry.id ? <div className="confirm-actions" role="group" aria-label={t("Undo {0}?", entry.title)}>
           <span>{entry.kind === 'redeem' ? t('Refund these points?') : t('Remove these points?')}</span>
-          <button className="danger-button" disabled={state.busy} onClick={async () => {
+          <button type="button" className="secondary-button" disabled={state.busy} onClick={() => setUndoing(undefined)}>{t("Keep")}</button>
+          <button type="button" className="danger-button" disabled={state.busy} onClick={async () => {
             if (await state.mutate('reverse', { subject: entry.id, id: crypto.randomUUID() })) setUndoing(undefined);
           }}>{t("Undo")}</button>
-          <button className="secondary-button" disabled={state.busy} onClick={() => setUndoing(undefined)}>{t("Keep")}</button>
-        </div> : <div className="reward-actions">
-          {entry.minutes > 0 && <button className="quiet-button" disabled={state.busy} onClick={() => setEdit({
+        </div> : <div className="row-actions">
+          {entry.minutes > 0 && <button type="button" className="icon-button" disabled={state.busy} aria-label={t("Correct the log of {0}", entry.title)} title={t("Correct log")} onClick={() => setEdit({
             entry, id: crypto.randomUUID(), day: entry.day, minutes: String(entry.minutes + (adjustments.minutes.get(entry.id) ?? 0)),
-          })}>{t("Correct log")}</button>}
-          <button className="quiet-button" disabled={state.busy} onClick={() => setUndoing(entry.id)}>{t("Undo")}</button>
+          })}><PencilIcon /></button>}
+          <button type="button" className="icon-button" disabled={state.busy} aria-label={t("Undo {0}", entry.title)} title={t("Undo")} onClick={() => setUndoing(entry.id)}><UndoIcon /></button>
         </div>)}
         {edit?.entry.id === entry.id && <form className="inline-settings" onSubmit={async event => {
           event.preventDefault();
@@ -120,8 +122,8 @@ export function ActivityHistory({ state }: { state: PersonalController }) {
           onChange={event => setEdit({ ...edit, minutes: event.target.value })} /></label>
           <label>{t("Activity date")} <input type="date" required value={edit.day} max={state.data?.day}
             onChange={event => setEdit({ ...edit, day: event.target.value })} /></label>
-          <button className="primary" disabled={state.busy}>{t("Save correction")}</button>
-          <button type="button" className="secondary-button" onClick={() => setEdit(undefined)}>{t("Cancel")}</button>
+          <div className="actions"><button type="button" className="secondary-button" onClick={() => setEdit(undefined)}>{t("Cancel")}</button>
+            <button className="primary" disabled={state.busy}>{t("Save correction")}</button></div>
         </form>}
       </li>;
     })}</ul>}

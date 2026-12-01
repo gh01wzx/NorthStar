@@ -7,7 +7,7 @@ import type { Task, TaskResolution, TaskTicket } from '../../../src/shared/tasks
 import { dateText, frequencyLabels, startText, whenText } from '../view-options.ts';
 import type { HabitInsight } from '../../../src/shared/habits.ts';
 import { HabitTrack, VoteCount } from './HabitCard.tsx';
-import { CheckIcon, CloseIcon, DashIcon, MoonIcon, PencilIcon, StarIcon } from './Icons.tsx';
+import { CheckIcon, CloseIcon, DashIcon, MoonIcon, PencilIcon, StarIcon, UndoIcon } from './Icons.tsx';
 
 interface TaskRowProps {
   task: Task;
@@ -67,6 +67,7 @@ export function TaskRow({ task, today, busy, completable = true, rule, insight, 
             {task.resolvedAt && <span>{new Intl.DateTimeFormat(document.documentElement.lang, { month: 'short', day: 'numeric' }).format(new Date(task.resolvedAt))}</span>}
           </>}
         </div>
+        {pending && ticket?.of.death && <p className="danger-line">{t("Most likely it dies of: {0}", ticket.of.death)}</p>}
         {pending && start && <p className="starter">{start}</p>}
         {pending && rule?.identity && <p className="identity">{rule.identity}<VoteCount votes={votes} /></p>}
         {insight && <HabitTrack insight={insight} />}
@@ -83,8 +84,8 @@ export function TaskRow({ task, today, busy, completable = true, rule, insight, 
         title={t("Rest today")} onClick={() => void onResolve(task.id, 'cancelled')}><MoonIcon /></button>}
       {pending && !habit && <button className="icon-button" disabled={busy || checking} aria-label={t("Cancel {0}", task.title)}
         title={t("Cancel")} onClick={() => void onResolve(task.id, 'cancelled')}><CloseIcon /></button>}
-      {!pending && onReopen && <button className="text-button" disabled={busy} aria-label={t("Reopen {0}", task.title)}
-        onClick={() => onReopen(task.id)}>{t("Reopen")}</button>}
+      {!pending && onReopen && <button type="button" className="icon-button" disabled={busy} aria-label={t("Reopen {0}", task.title)} title={t("Reopen")}
+        onClick={() => onReopen(task.id)}><UndoIcon /></button>}
     </div>
   );
 }

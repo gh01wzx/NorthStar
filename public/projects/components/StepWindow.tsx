@@ -69,15 +69,15 @@ export function StepWindow({ view, step, state, coding, repository, onDone, onVi
       {coding && !cut && <label className="field">{t("Work type")}<select value={mode} disabled={state.busy || published || step.status !== 'backlog'} onChange={event => setMode(event.target.value as ExecutionMode)}>
         <option value="manual">{t("Anything")}</option><option value="codex">{t("Code")}</option></select></label>}
       {state.error && <p role="alert" className="error">{t(state.error)}</p>}
-      <div className="step-form-actions">
-        <button className="primary" disabled={state.busy || !title.trim()}>{t("Save")}</button>
+      <div className="actions">
+        {!published && (deleting ? <span className="confirm-actions" role="group" aria-label={t("Delete {0}?", step.title)}>
+          <button type="button" className="secondary-button" onClick={() => setDeleting(false)}>{t("Keep")}</button>
+          <button type="button" className="danger-button" disabled={state.busy} onClick={() => void state.run(() => client.removeTicket(step.id), 'Step deleted.').then(saved => { if (saved) onClose(); })}>{t("Delete")}</button>
+        </span> : <button type="button" className="secondary-button delete" disabled={state.busy} onClick={() => setDeleting(true)}>{t("Delete")}</button>)}
         {!cut && !published && (step.status === 'done'
           ? <button type="button" className="secondary-button" disabled={state.busy} onClick={() => void state.run(() => client.setStatus(step.id, 'backlog')).then(saved => { if (saved) onClose(); })}>{t("Open it again")}</button>
           : <button type="button" className="secondary-button" disabled={state.busy} onClick={() => void onDone().then(saved => { if (saved) onClose(); })}>{t("Done")}</button>)}
-        {!published && (deleting ? <span className="confirm-actions" role="group" aria-label={t("Delete {0}?", step.title)}>
-          <button type="button" className="danger-button" disabled={state.busy} onClick={() => void state.run(() => client.removeTicket(step.id), 'Step deleted.').then(saved => { if (saved) onClose(); })}>{t("Delete")}</button>
-          <button type="button" className="secondary-button" onClick={() => setDeleting(false)}>{t("Keep")}</button>
-        </span> : <button type="button" className="text-button danger-text" disabled={state.busy} onClick={() => setDeleting(true)}>{t("Delete")}</button>)}
+        <button className="primary" disabled={state.busy || !title.trim()}>{t("Save")}</button>
       </div>
     </form>
     {code && <section className="step-code" aria-label={t("Code")}>

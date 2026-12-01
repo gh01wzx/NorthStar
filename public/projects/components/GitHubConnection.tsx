@@ -109,20 +109,20 @@ export function GitHubConnection({ projectId, onRepository }: { projectId: strin
               <span>{confirmed ? t('Repository confirmed') : t('Confirm this repository for this project')}</span>
               <span className="github-choice-state" aria-hidden="true">{confirmed ? t('Confirmed') : t('Confirm')}</span>
             </button>
-            <div className="github-actions">
+            <div className="actions">
               <button type="button" className="primary" disabled={!confirmed}
                 onClick={() => void act('connect', { confirmed, repositoryId: status.preview!.id })}>{t("Connect repository")}</button>
             </div>
           </div>}
         </section>}
         <div className="github-settings">
-          {status.connected && !status.userCode && <button type="button" className="text-button" aria-expanded={setup} onClick={() => setSetup(!setup)}>{t("Connection settings")}</button>}
+          {status.connected && !status.userCode && <button type="button" className="secondary-button" aria-expanded={setup} onClick={() => setSetup(!setup)}>{t("Connection settings")}</button>}
           {settings && <div className="github-settings-body">
             <label htmlFor={'github-client-' + projectId}>{t("GitHub App client ID")}</label>
             <input id={'github-client-' + projectId} value={clientId} maxLength={100} autoCapitalize="none" spellCheck={false}
               onChange={event => setClientId(event.target.value)} />
             <p className="github-hint">{t("Use your GitHub App with device flow enabled. It needs repository metadata. Sending a step also needs Issues write access, and following its pull request needs Pull requests read access. No client secret is needed.")}</p>
-            <div className="github-actions">
+            <div className="actions">
               {!status.userCode && <button type="button" className="secondary-button" disabled={!clientId.trim()}
                 onClick={() => void act('start', { clientId })}>{t("Authorize GitHub")}</button>}
               <a href="https://github.com/settings/apps" target="_blank" rel="noreferrer">{t("GitHub App settings")}</a>
@@ -130,23 +130,23 @@ export function GitHubConnection({ projectId, onRepository }: { projectId: strin
             {status.userCode && <div className="github-device">
               <p>{t("Device code:")} <strong>{status.userCode}</strong></p>
               <p className="github-hint">{t("Enter the code at GitHub and review the App name, permissions and repository access.")}</p>
-              <div className="github-actions">
+              <div className="actions">
                 <a className="secondary-button" href="https://github.com/login/device" target="_blank" rel="noreferrer">{t("Enter code at GitHub")}</a>
                 <button type="button" className="secondary-button" onClick={() => void act('cancel')}>{t("Cancel authorization")}</button>
               </div>
             </div>}
-            <button type="button" className="text-button" aria-expanded={token} onClick={() => setToken(!token)}>{t("Use a fine-grained GitHub token instead")}</button>
+            <button type="button" className="secondary-button" aria-expanded={token} onClick={() => setToken(!token)}>{t("Use a fine-grained GitHub token instead")}</button>
             {token && <>
               <p>{t("Create a token for only the selected repository. It needs Metadata. Sending a step also needs Issues write access, and following its pull request needs Pull requests read access.")}</p>
               <p><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">{t("Create a fine-grained token at GitHub")}</a></p>
               <label>{t("Fine-grained token")}<input type="password" value={personalToken} autoComplete="off" maxLength={1100} spellCheck={false} onChange={event=>setPersonalToken(event.target.value)} /></label>
               <label><input type="checkbox" checked={tokenConsent} onChange={event=>setTokenConsent(event.target.checked)} />{t("Protect this token with my operating system and save it on this computer.")}</label>
-              <button disabled={!personalToken||!tokenConsent} onClick={()=>{const token=personalToken;setPersonalToken('');setTokenConsent(false);void act('token',{token,confirmed:true});}}>{t("Connect with token")}</button>
+              <div className="actions"><button type="button" className="secondary-button" disabled={!personalToken||!tokenConsent} onClick={()=>{const token=personalToken;setPersonalToken('');setTokenConsent(false);void act('token',{token,confirmed:true});}}>{t("Connect with token")}</button></div>
             </>}
           </div>}
         </div>
         <div className="github-disconnect">
-          <button type="button" className="secondary-button github-disconnect-button" onClick={() => void act('disconnect')}>{t("Disconnect this profile")}</button>
+          <div className="actions"><button type="button" className="secondary-button delete" onClick={() => void act('disconnect')}>{t("Disconnect this profile")}</button></div>
           <p className="github-hint">{t("Removes saved GitHub access in this profile. Repository links and project tasks stay for when you reconnect. Revoke remote authorization separately in GitHub App settings.")}</p>
         </div>
       </fieldset>}

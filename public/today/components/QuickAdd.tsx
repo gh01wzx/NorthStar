@@ -25,8 +25,8 @@ export function QuickAdd({ disabled, onAdd, onMore }: {
     <span className="quick-plus" aria-hidden="true"><PlusIcon /></span>
     <input ref={input} aria-label={t("Add a task for today")} placeholder={t("Add a task for today, then press Enter")} value={title}
       maxLength={300} autoComplete="off" readOnly={saving} onChange={event => setTitle(event.target.value)} />
-    {title.trim() && <button type="submit" className="quiet-button" disabled={disabled || saving}>{t("Add")}</button>}
-    <button type="button" className="text-button" disabled={disabled || saving} onClick={() => onMore(title.trim())}>{t("More options")}</button>
+    {title.trim() && <button type="submit" className="secondary-button" disabled={disabled || saving}>{t("Add")}</button>}
+    <button type="button" className="secondary-button" disabled={disabled || saving} onClick={() => onMore(title.trim())}>{t("More options")}</button>
     {error && <p role="alert" className="error">{t(error)}</p>}
   </form>;
 }

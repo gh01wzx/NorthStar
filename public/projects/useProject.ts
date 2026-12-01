@@ -57,7 +57,19 @@ export function useProject(id: string) {
       return false;
     } finally { busyRef.current = false; if (mounted.current) setBusy(false); }
   }
-  return { view, busy, error, message, refresh, run, 
+  // Saves a draft in the background, one after the other, without stopping the owner's hands.
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  function keep(operation: () => Promise<ProjectView>): Promise<void> {
+    queue.current = queue.current.then(async () => {
+      const token = ++generation.current;
+      try {
+        const next = await operation();
+        if (mounted.current && token === generation.current) { apply(next); setError(''); }
+      } catch (failure) { if (mounted.current) setError(failure instanceof Error ? failure.message : 'Could not save. Please try again.'); }
+    });
+    return queue.current;
+  }
+  return { view, busy, error, message, refresh, keep, run: async (operation: () => Promise<ProjectView>, success = '') => { await queue.current; return run(operation, success); },
     clearError: () => setError(''), clear: () => { setError(''); setMessage(''); } };
 }
 export type ProjectController = ReturnType<typeof useProject>;

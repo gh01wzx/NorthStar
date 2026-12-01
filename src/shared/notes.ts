@@ -21,9 +21,11 @@ export const chatLink = (app: AiApp, text = ''): string | null => app === 'claud
 // What an answer is about: the stages of a project, the steps of a stage, or the parts of a step.
 export const NOTE_KINDS = ['project', 'stage', 'ticket'] as const;
 export type NoteKind = typeof NOTE_KINDS[number];
-// At most this many come back at once: a short list gets read. The rest is cut later.
+// At most this many come back at once: a short list gets read.
 export const SPLIT_LIMIT = 7;
-export interface Suggestion { title: string; note: string; done: string; first: string; minutes: number | null; coding: boolean }
+// At most this many rows are written at once.
+export const ROWS_LIMIT = 12;
+export interface Suggestion { title: string; note: string }
 export interface Answer {
   items: Suggestion[];
   // Parts that could not be used, shown as they came.
@@ -35,9 +37,8 @@ const clean = (value: unknown, max: number) => typeof value === 'string' ? value
 const oneLine = (value: unknown) => clean(value, 1000).replace(/\s+/g, ' ').slice(0, 200).trim();
 function suggestion(value: unknown): Suggestion | null {
   const item = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : typeof value === 'string' ? { title: value } : {};
-  const title = oneLine(item.title), minutes = Math.round(Number(item.minutes));
-  return title ? { title, note: clean(item.note, 2000), done: clean(item.done, 2000), first: clean(item.first, 500),
-    minutes: minutes >= 1 && minutes <= 600 ? minutes : null, coding: item.coding === true } : null;
+  const title = oneLine(item.title);
+  return title ? { title, note: clean(item.note, 2000) } : null;
 }
 // Every stretch of text that may be JSON: the whole, each fenced block, and the widest braces.
 function candidates(text: string): string[] {
@@ -51,7 +52,8 @@ function listed(text: string): string[] {
 function entries(value: unknown): unknown[] {
   if (Array.isArray(value)) return value;
   const object = value && typeof value === 'object' ? value as Record<string, unknown> : {};
-  return (['steps', 'stages', 'tickets', 'items'].map(key => object[key]).find(Array.isArray) as unknown[] | undefined) ?? [];
+  // Whatever the list was called.
+  return (Object.values(object).find(Array.isArray) as unknown[] | undefined) ?? [];
 }
 // Reads as much of an answer as it can: JSON anywhere in the text, or else a plain list. Whatever is
 // left over is returned as text and never acted on.

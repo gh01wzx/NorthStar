@@ -1,5 +1,7 @@
 import { isTicketStatus } from './projects.ts';
 import type { HabitChoice, Project, Milestone, ProjectIdea, ProjectTicket, ProjectView, StepHabit } from './projects.ts';
+import { ENTRY_KINDS, isAnswers } from './book.ts';
+import type { Book, Effort, LogEntry } from './book.ts';
 import { reachesTicket } from './dependencies.ts';
 import { parseGitHubRepository } from './github.ts';
 
@@ -31,10 +33,22 @@ function ticket(value: unknown): value is ProjectTicket {
   return record(value) && typeof value.id === 'string' && typeof value.projectId === 'string'
     && typeof value.milestoneId === 'string'
     && typeof value.title === 'string' && typeof value.description === 'string'
-    && typeof value.acceptanceCriteria === 'string' && typeof value.firstStep === 'string' && (value.minutes === null || typeof value.minutes === 'number') && isTicketStatus(value.status)
+    && typeof value.acceptanceCriteria === 'string' && typeof value.firstStep === 'string' && (value.minutes === null || typeof value.minutes === 'number')
+    && (value.doneAt === null || timestamp(value.doneAt)) && isTicketStatus(value.status)
     && typeof value.blockReason === 'string' && value.blockReason.length <= 1000
     && (value.executionMode === 'manual' && value.coding === undefined || value.executionMode === 'codex' && coding(value.coding))
     && timestamp(value.createdAt) && timestamp(value.updatedAt);
+}
+function book(value: unknown): value is Book {
+  return record(value) && isAnswers(value.answers) && timestamp(value.startedAt) && (value.lockedAt === null || timestamp(value.lockedAt));
+}
+function entry(value: unknown): value is LogEntry {
+  return record(value) && typeof value.id === 'string' && ENTRY_KINDS.some(kind => kind === value.kind) && record(value.data) && timestamp(value.at)
+    && (value.ticketId === null || typeof value.ticketId === 'string') && (value.milestoneId === null || typeof value.milestoneId === 'string');
+}
+function effort(value: unknown): value is Effort {
+  return record(value) && typeof value.total === 'number' && typeof value.week === 'number' && Array.isArray(value.weeks)
+    && value.weeks.every(week => record(week) && typeof week.week === 'string' && typeof week.minutes === 'number');
 }
 function coding(value: unknown): boolean {
   if (!record(value)) return false;
@@ -66,6 +80,7 @@ export function parseProjectView(value: unknown): ProjectView {
     || (value.selectedProjectId !== null && typeof value.selectedProjectId !== 'string')
     || !Array.isArray(value.ideas) || !value.ideas.every(idea)
     || !record(value.parts) || !Object.values(value.parts).every(ids => Array.isArray(ids) && ids.every(id => typeof id === 'string'))
+    || value.book !== null && !book(value.book) || !Array.isArray(value.log) || !value.log.every(entry) || !effort(value.effort)
     || value.habits !== undefined && (!record(value.habits) || !Object.values(value.habits).every(habit))
     || value.habitChoices !== undefined && (!Array.isArray(value.habitChoices) || !value.habitChoices.every(choice))
     || value.planned !== undefined && (!record(value.planned) || !Object.values(value.planned).every(day => typeof day === 'string'))) throw fail();
@@ -82,6 +97,7 @@ export function parseProjectView(value: unknown): ProjectView {
     || new Set(dependencies.map(link => link.ticketId + '/' + link.prerequisiteId)).size !== dependencies.length) throw fail();
   return { projects: value.projects, selectedProjectId: selected, milestones: value.milestones, tickets: value.tickets, dependencies,
     ideas: value.ideas, parts: value.parts as ProjectView['parts'],
+    book: value.book, log: value.log, effort: value.effort,
     ...(value.habits === undefined ? {} : { habits: value.habits as NonNullable<ProjectView['habits']> }),
     ...(value.habitChoices === undefined ? {} : { habitChoices: value.habitChoices }),
     ...(value.planned === undefined ? {} : { planned: value.planned as Record<string, string> }) };

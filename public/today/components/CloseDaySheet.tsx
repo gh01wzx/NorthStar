@@ -8,7 +8,7 @@ import type { HabitInsight } from '../../../src/shared/habits.ts';
 import { nextOccurrence } from '../../../src/shared/calendar.ts';
 import { dateText } from '../view-options.ts';
 import { ListItem } from './Animated.tsx';
-import { CloseIcon, MoonIcon, PlayIcon, StarIcon } from './Icons.tsx';
+import { CalendarIcon, CloseIcon, MoonIcon, PlayIcon, StarIcon } from './Icons.tsx';
 import { DayAchievements } from './Achievements.tsx';
 import type { DayReview } from '../../../src/shared/insights.ts';
 
@@ -38,9 +38,9 @@ export function EveningPrompt({ busy, onOpen, onDismiss }: { busy: boolean; onOp
   return <section className="evening-prompt glass" aria-label={t("Evening")}>
     <span className="evening-icon"><MoonIcon /></span>
     <p><strong>{t("Good evening")}</strong> {t("Take a minute to close the day: settle what is open and pick tomorrow's focus.")}</p>
-    <div className="evening-actions">
-      <button className="primary" disabled={busy} onClick={onOpen}>{t("Close the day")}</button>
-      <button className="text-button" disabled={busy} onClick={onDismiss}>{t("Not tonight")}</button>
+    <div className="actions">
+      <button type="button" className="secondary-button" disabled={busy} onClick={onDismiss}>{t("Not tonight")}</button>
+      <button type="button" className="secondary-button" disabled={busy} onClick={onOpen}>{t("Close the day")}</button>
     </div>
   </section>;
 }
@@ -115,11 +115,11 @@ function CloseDayBody({ view, rules, minutes, busy, insightFor, day, onCancel, o
                 <strong>{task.title}</strong>
                 {missedLast && <span className="nudge">{t("Missed last time too. Two minutes now keeps the chain: never miss twice.")}</span>}
               </div>
-              <div className="close-actions">
-                <button className="primary" disabled={busy} aria-label={t("Do two minutes of {0} now", task.title)}
+              <div className="row-actions">
+                <button type="button" className="secondary-button" disabled={busy} aria-label={t("Do two minutes of {0} now", task.title)}
                   onClick={() => onStartTwoMinutes(task)}><PlayIcon />{t("2 min now")}</button>
-                <button className="secondary-button" disabled={busy} aria-label={t("Rest today {0}", task.title)}
-                  onClick={() => void run(onCancel(task))}><MoonIcon />{t("Rest today")}</button>
+                <button type="button" className="icon-button" disabled={busy} aria-label={t("Rest today {0}", task.title)} title={t("Rest today")}
+                  onClick={() => void run(onCancel(task))}><MoonIcon /></button>
               </div>
             </ListItem>;
           })}</AnimatePresence>
@@ -129,7 +129,7 @@ function CloseDayBody({ view, rules, minutes, busy, insightFor, day, onCancel, o
       <section className="sheet-group" aria-labelledby="close-tasks">
         <div className="close-heading">
           <h3 id="close-tasks"><span className="law">2</span>{t("Tasks still open")}</h3>
-          {movable.length > 1 && <button type="button" className="text-button" disabled={busy}
+          {movable.length > 1 && <button type="button" className="secondary-button" disabled={busy}
             onClick={() => void moveAll()}>{t("Move all to tomorrow")}</button>}
         </div>
         {tasks.length === 0 ? <p className="group-note">{t("Nothing left over.")}</p> : <ul className="close-list">
@@ -138,20 +138,20 @@ function CloseDayBody({ view, rules, minutes, busy, insightFor, day, onCancel, o
               <strong>{task.title}</strong>
               <span className="task-meta">{(task.plannedDate < view.today ? t('Overdue · ') : '') + dateText(task.plannedDate)}</span>
             </div>
-            {task.recurrenceId ? <button className="text-button" disabled={busy}
-              onClick={() => void run(onCancel(task))}>{t("Skip this occurrence")}</button> : picking?.id === task.id ? <div className="close-actions">
+            {task.recurrenceId ? <button type="button" className="secondary-button" disabled={busy}
+              onClick={() => void run(onCancel(task))}>{t("Skip this occurrence")}</button> : picking?.id === task.id ? <div className="row-actions">
               <input type="date" className="date-choice" aria-label={t("New date for {0}", task.title)} min={tomorrow} autoFocus
                 value={picking.date} disabled={busy} onChange={event => setPicking({ id: task.id, date: event.target.value })} />
-              <button className="quiet-button" disabled={busy || !picking.date} aria-label={t("Move {0} to the chosen date", task.title)}
+              <button type="button" className="secondary-button" disabled={busy} onClick={() => setPicking(null)}>{t("Back")}</button>
+              <button type="button" className="secondary-button" disabled={busy || !picking.date} aria-label={t("Move {0} to the chosen date", task.title)}
                 onClick={() => void run(onMove(task, picking.date))}>{t("Move")}</button>
-              <button className="text-button" disabled={busy} onClick={() => setPicking(null)}>{t("Back")}</button>
-            </div> : <div className="close-actions">
+            </div> : <div className="row-actions">
               <button className="secondary-button" disabled={busy} aria-label={t("Move {0} to tomorrow", task.title)}
                 onClick={() => void run(onMove(task, tomorrow))}>{t("Tomorrow")}</button>
-              <button className="secondary-button" disabled={busy} aria-label={t("Pick a date for {0}", task.title)}
-                onClick={() => setPicking({ id: task.id, date: '' })}>{t("Pick date")}</button>
-              <button className="text-button" disabled={busy} aria-label={t("Drop {0}", task.title)}
-                onClick={() => void run(onCancel(task))}>{t("Drop")}</button>
+              <button type="button" className="icon-button" disabled={busy} aria-label={t("Pick a date for {0}", task.title)} title={t("Pick date")}
+                onClick={() => setPicking({ id: task.id, date: '' })}><CalendarIcon /></button>
+              <button type="button" className="icon-button" disabled={busy} aria-label={t("Drop {0}", task.title)} title={t("Drop")}
+                onClick={() => void run(onCancel(task))}><CloseIcon /></button>
             </div>}
           </ListItem>)}</AnimatePresence>
         </ul>}

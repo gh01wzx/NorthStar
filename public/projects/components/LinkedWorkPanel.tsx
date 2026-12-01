@@ -52,8 +52,8 @@ export function LinkedWorkPanel({ ticketId, disabled, onLock, onChanged }: {
           <label>{t("Local acceptance criteria")}<textarea maxLength={2000} disabled={busy} value={fields.acceptanceCriteria} onChange={event => setFields(current => ({ ...current, acceptanceCriteria: event.target.value }))} /></label>
           <p>{t("Saving updates only local fields. Edit the Issue explicitly on GitHub if you want the same public text; remote content is preserved here.")}</p>
           <label className="plan-consent"><input type="checkbox" checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.target.checked)} />{t("I confirm these local requirement changes.")}</label>
-          <button className="primary" disabled={busy || !confirmed}>{t("Save local requirements")}</button>
-          <button type="button" className="secondary-button" disabled={busy} onClick={() => { setEditing(false); setConfirmed(false); onLock(false); }}>{t("Cancel local changes")}</button>
+          <div className="actions"><button type="button" className="secondary-button" disabled={busy} onClick={() => { setEditing(false); setConfirmed(false); onLock(false); }}>{t("Cancel local changes")}</button>
+            <button className="primary" disabled={busy || !confirmed}>{t("Save local requirements")}</button></div>
         </form>}
         {!editing && <>
           <label className="plan-consent"><input type="checkbox" checked={confirmed} disabled={busy || disabled}

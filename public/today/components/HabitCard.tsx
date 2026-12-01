@@ -136,10 +136,11 @@ export function HabitCard({ task, rule, insight, state, logged, week, step, onEd
             {stepLine}</motion.span>
         </AnimatePresence>
       </button>
-      <button className={level === 3 ? 'secondary-button' : 'primary'} disabled={busy || !!draft}
+      <button type="button" className="secondary-button" disabled={busy || !!draft}
         aria-label={t("Record {0}", task.title)} onClick={open}>{t("Record")}</button>
     </div>
     {step && <p className="step-habit"><button type="button" className="task-project" onClick={step.open} title={t("Open in Projects")}>{step.of.step}</button><span>{habitAmount(step.of)}</span></p>}
+    {step?.of.death && <p className="danger-line">{t("Most likely it dies of: {0}", step.of.death)}</p>}
     {/* Quick amounts save at once; another amount saves with Enter, and Esc closes. */}
     {draft && <form className="log-panel" onSubmit={save}
       onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); setDraft(undefined); } }}>
@@ -150,7 +151,7 @@ export function HabitCard({ task, rule, insight, state, logged, week, step, onEd
       <div className="log-fields">
         <label>{t("Other amount")} <input type="number" min="1" max="1440" step="1" value={draft.amount} required autoFocus
           onChange={event => setDraft({ ...draft, amount: event.target.value })} /></label>
-        <div className="log-actions">
+        <div className="actions">
           <button type="button" className="secondary-button" onClick={() => setDraft(undefined)}>{t("Cancel")}</button>
           <button className="primary" disabled={busy || draft.day !== state.data?.day}>{t("Save")}</button>
         </div>
@@ -166,10 +167,10 @@ export function HabitCard({ task, rule, insight, state, logged, week, step, onEd
         <p className="tier-line">{[habit ? t('Check in {0} · Maintain {1} · Goal {2}', amount(tiers.start), amount(tiers.maintain), amount(tiers.goal)) : '',
           points(rule.rate) + t(counted ? ' pt/count' : ' pt/min')].filter(Boolean).join(' · ')}<VoteCount votes={votes} /></p>
         {habit && <HabitTrack insight={insight} nudge={false} />}
-        <div className="habit-detail-actions">
-          <button type="button" className="text-button" disabled={state.busy} onClick={() => onEdit(task)}><PencilIcon />{t("Edit plan")}</button>
-          {!total && !week && <button type="button" className="text-button" disabled={state.busy} onClick={() => onRest(task)}>
+        <div className="actions">
+          {!total && !week && <button type="button" className="secondary-button" disabled={state.busy} onClick={() => onRest(task)}>
             <MoonIcon />{t(habit ? 'Rest today' : 'Cancel')}</button>}
+          <button type="button" className="secondary-button" disabled={state.busy} onClick={() => onEdit(task)}><PencilIcon />{t("Edit plan")}</button>
         </div>
       </motion.div>}
     </AnimatePresence>

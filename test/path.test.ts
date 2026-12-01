@@ -98,16 +98,16 @@ test('stages and steps can be ordered, edited and removed, and what hangs on the
 test('a step that was cut is done with its last part, open again with one of them, and counts through its parts', async t => {
   const { store, stage, step, view, place } = await fixture(t);
   const read = stage('Read'), big = step(read.id, 'Read the book'), last = step(read.id, 'Write a page about it');
-  store.split.apply('ticket', big.id, { items: [{ title: 'Chapter 1', first: 'Open it', minutes: 25 }, { title: 'Chapter 2' }] });
+  store.split.apply('ticket', big.id, { titles: ['Chapter 1', 'Chapter 2'] });
   const find = (title: string) => view().tickets.find(item => item.title === title)!;
   assert.deepEqual(place().steps.map(item => item.title), ['Chapter 1', 'Chapter 2', 'Write a page about it'], 'The parts take the place of the whole.');
-  assert.deepEqual([find('Chapter 1').firstStep, find('Chapter 1').minutes, view().parts], ['Open it', 25, { [big.id]: [find('Chapter 1').id, find('Chapter 2').id] }]);
+  assert.deepEqual(view().parts, { [big.id]: [find('Chapter 1').id, find('Chapter 2').id] });
   assert.throws(() => store.projects.setStatus(big.id, 'done'), /last part/);
   store.projects.setStatus(find('Chapter 1').id, 'done'); assert.equal(find('Read the book').status, 'backlog');
   store.projects.setStatus(find('Chapter 2').id, 'done'); assert.equal(find('Read the book').status, 'done');
   store.projects.setStatus(find('Chapter 2').id, 'backlog'); assert.equal(find('Read the book').status, 'backlog');
   // A part can be cut once more; the change moves up both levels.
-  store.split.apply('ticket', find('Chapter 2').id, { items: [{ title: 'First half' }, { title: 'Second half' }] });
+  store.split.apply('ticket', find('Chapter 2').id, { titles: ['First half', 'Second half'] });
   store.projects.setStatus(find('First half').id, 'done'); store.projects.setStatus(find('Second half').id, 'done');
   assert.deepEqual([find('Chapter 2').status, find('Read the book').status, place().now!.id], ['done', 'done', last.id]);
   // Removing the only open part finishes the whole; removing the last one leaves an ordinary step.
@@ -140,7 +140,7 @@ test('a habit carries a step: what is logged from then on counts, and only the o
   // Today says which step the habit carries: only one of the stage in front.
   store.ticketHabits.set(later.id, { habitId: reading.id, target: null });
   const view = parseTaskView(JSON.parse(JSON.stringify(store.tasks.view())));
-  assert.deepEqual(view.steps, { [reading.id]: { id: book.id, step: 'Read the first book', projectId: book.projectId, project: 'A video', unit: 'minutes', amount: 55, target: 300 } });
+  assert.deepEqual(view.steps, { [reading.id]: { id: book.id, step: 'Read the first book', projectId: book.projectId, project: 'A video', death: '', unit: 'minutes', amount: 55, target: 300 } });
   // A changed goal keeps the amount; another habit starts from zero.
   store.ticketHabits.set(book.id, { habitId: reading.id, target: 400 });
   assert.deepEqual([store.ticketHabits.links()[book.id]!.amount, store.ticketHabits.links()[book.id]!.target], [55, 400]);

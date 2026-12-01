@@ -33,7 +33,7 @@ export function WorkPanel({ view, ticket, repository, disabled, onChanged }: {
         return opened ? 'filled' : 'no';
       }} /> : <div className="ai-app">
         <p className="review-note">{t("To let an AI app do this step, choose the folder of the project's code once.")}</p>
-        <div className="care-actions"><button type="button" className="secondary-button" disabled={disabled} onClick={() => void choose()}>{t("Choose the project folder")}</button></div>
+        <div className="actions"><button type="button" className="secondary-button" disabled={disabled} onClick={() => void choose()}>{t("Choose the project folder")}</button></div>
       </div>}
     {error && <p role="alert" className="error">{t(error)}</p>}
   </section>;

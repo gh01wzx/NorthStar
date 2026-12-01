@@ -38,19 +38,18 @@ function OneProject({ destination, onWorkspaceChange, onProject, onHome, onNewPr
 
 function NewProject({ onClose, onMade }: { onClose(): void; onMade(id: string): void }) {
   const [title, setTitle] = useState('');
-  const [goal, setGoal] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   return <ProjectDialog title={t("New project")} locked={busy} onClose={onClose}>
     <form className="step-form" onSubmit={async event => {
       event.preventDefault(); setBusy(true); setError('');
-      try { onMade((await projectClient.addProject({ title, description: goal })).selectedProjectId!); }
+      try { onMade((await projectClient.addProject({ title, description: '' })).selectedProjectId!); }
       catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not save. Please try again.'); setBusy(false); }
     }}>
       <label className="field">{t("What do you want to get done?")}<input value={title} maxLength={300} required autoFocus disabled={busy} onChange={event => setTitle(event.target.value)} /></label>
-      <label className="field">{t("What does it look like when it is done? (optional)")}<textarea rows={2} value={goal} maxLength={2000} disabled={busy} placeholder={t("One line you can picture")} onChange={event => setGoal(event.target.value)} /></label>
+      <p className="review-note">{t("Then a few questions, one at a time, so that you know what you want, and how it may fail, before you begin.")}</p>
       {error && <p role="alert" className="error">{t(error)}</p>}
-      <div className="care-actions"><button className="primary" disabled={busy || !title.trim()}>{t("Start")}</button></div>
+      <div className="actions"><button className="primary" disabled={busy || !title.trim()}>{t("Think it through")}</button></div>
     </form>
   </ProjectDialog>;
 }

@@ -77,7 +77,7 @@ export async function startWorkspaceServer(options: {
     try {
       secureRequest(request, response, origin);
       const resource = request.url ?? '';
-      projectRequest = /^\/api\/(?:projects|milestones|project-tickets|project-ideas)(?:[/?]|$)/.test(resource);
+      projectRequest = /^\/api\/(?:projects|milestones|project-tickets|project-ideas|project-log)(?:[/?]|$)/.test(resource);
       if (projectRequest) projectRequests++;
       // Cutting a project, stage or step: the note for an AI app, what came back, and what was chosen from it.
       const split = /^\/api\/notes\/([a-z]+)\/([a-f0-9-]{36})(?:\/(prepare|open|apply|close))?$/.exec(resource);
@@ -203,6 +203,15 @@ export async function startWorkspaceServer(options: {
         store.projects.view(id);
         const input = request.method === 'POST' ? await readJson(request, origin, 100000) : undefined;
         sendJson(response, 200, request.method === 'POST' ? store.projectSettings.save(id, input) : store.projectSettings.read(id));
+        return;
+      }
+      // The book of a project: answers before the start, and lines added since.
+      const book = /^\/api\/(?:projects\/([a-f0-9-]{36})\/(book|log|habit)|project-log\/([a-f0-9-]{36})\/remove)$/.exec(resource);
+      if (request.method === 'POST' && book) {
+        const input = await readJson(request, origin, 262144);
+        const { save, add, link, remove } = store.books;
+        const id = book[3] ? remove(book[3]) : book[2] === 'book' ? save(book[1]!, input) : book[2] === 'habit' ? link(book[1]!, input) : add(book[1]!, input);
+        sendJson(response, 200, { view: projectView(id) });
         return;
       }
       const projectFolder = /^\/api\/projects\/([a-f0-9-]{36})\/folder$/.exec(resource);

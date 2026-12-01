@@ -5,10 +5,14 @@ import { canStartTicket, reachesTicket, unfinishedPrerequisites } from '../share
 
 export type ProjectTransaction = <T>(operation: (now: Date) => T) => T;
 
-export function createProjectService(repository: ProjectRepository, transaction: ProjectTransaction, nextId: () => string) {
-  const content = (id: string) => ({
+// What belongs to the book of a project, kept apart from its stages and steps.
+export type BookView = Pick<ProjectView, 'book' | 'log' | 'effort'>;
+const noBook: BookView = { book: null, log: [], effort: { total: 0, week: 0, weeks: [] } };
+export function createProjectService(repository: ProjectRepository, transaction: ProjectTransaction, nextId: () => string,
+  books: (projectId: string, now: Date) => BookView = () => noBook) {
+  const content = (id: string, now: Date) => ({
     milestones: repository.listMilestones(id), tickets: repository.listTickets(id), dependencies: repository.listDependencies(id),
-    ideas: repository.listIdeas(id), parts: repository.listParts(id),
+    ideas: repository.listIdeas(id), parts: repository.listParts(id), ...books(id, now),
   });
   function milestoneOf(id: string) {
     const milestone = repository.findMilestone(id);
@@ -75,7 +79,7 @@ export function createProjectService(repository: ProjectRepository, transaction:
       if (!stage) throw new ProjectInputError('Add a stage first.');
       const at = now.toISOString(), title = idea.text.replace(/\s+/g, ' ');
       repository.insertTicket({ id: nextId(), projectId: idea.projectId, milestoneId: stage.id, title: title.slice(0, 300), description: title.length > 300 ? idea.text : '',
-        acceptanceCriteria: '', firstStep: '', minutes: null, status: 'backlog', blockReason: '', executionMode: 'manual', createdAt: at, updatedAt: at });
+        acceptanceCriteria: '', firstStep: '', minutes: null, doneAt: null, status: 'backlog', blockReason: '', executionMode: 'manual', createdAt: at, updatedAt: at });
       repository.deleteIdea(id);
       return idea.projectId;
     }),
@@ -123,9 +127,9 @@ export function createProjectService(repository: ProjectRepository, transaction:
       repository.editTicket(id, value, now.toISOString());
       return ticket.projectId;
     }),
-    actions: (): ProjectView[] => transaction(() => repository.listProjects().map(project => ({
+    actions: (): ProjectView[] => transaction(now => repository.listProjects().map(project => ({
       projects: [project], selectedProjectId: project.id,
-      ...content(project.id),
+      ...content(project.id, now),
     }))),
     start: (id: string): void => transaction(now => {
       const ticket = repository.findTicket(id);
@@ -164,13 +168,13 @@ export function createProjectService(repository: ProjectRepository, transaction:
       repository.setBlocker(id, reason, now.toISOString());
       return ticket.projectId;
     }),
-    view: (id?: string): ProjectView => transaction(() => {
+    view: (id?: string): ProjectView => transaction(now => {
       const projects = repository.listProjects();
       const selected = id === undefined ? projects[0] : repository.findProject(id);
       if (id !== undefined && !selected) throw new ProjectNotFoundError('Project not found.');
       return {
         projects, selectedProjectId: selected?.id ?? null,
-        ...(selected ? content(selected.id) : { milestones: [], tickets: [], dependencies: [], ideas: [], parts: {} }),
+        ...(selected ? content(selected.id, now) : { milestones: [], tickets: [], dependencies: [], ideas: [], parts: {}, ...noBook }),
       };
     }),
     addProject: (input: unknown): Project => transaction(now => {
@@ -190,7 +194,7 @@ export function createProjectService(repository: ProjectRepository, transaction:
       const milestone = repository.findMilestone(draft.milestoneId);
       if (!milestone) throw new ProjectNotFoundError('Milestone not found.');
       const value: ProjectTicket = { id: nextId(), projectId: milestone.projectId,
-        ...draft, firstStep: draft.firstStep ?? '', minutes: draft.minutes ?? null, status: 'backlog', blockReason: '', executionMode: draft.executionMode ?? 'manual',
+        ...draft, firstStep: draft.firstStep ?? '', minutes: draft.minutes ?? null, doneAt: null, status: 'backlog', blockReason: '', executionMode: draft.executionMode ?? 'manual',
         createdAt: now.toISOString(), updatedAt: now.toISOString() };
       repository.insertTicket(value);
       return repository.findTicket(value.id)!;

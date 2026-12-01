@@ -1,9 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { SPLIT_LIMIT } from '../shared/notes.ts';
+import { ROWS_LIMIT } from '../shared/notes.ts';
 import type { NoteKind } from '../shared/notes.ts';
 import type { ProjectRepository } from './repository.ts';
 import type { ProjectTransaction } from './service.ts';
-import { entityInput, ProjectInputError, ProjectNotFoundError, ticketDetailsInput } from './validation.ts';
+import { entityInput, ProjectInputError, ProjectNotFoundError } from './validation.ts';
 
 // SQL for the note a project, stage or step waits on, and for the smaller steps made from one.
 export function createSplitRepository(db: DatabaseSync) {
@@ -28,7 +28,7 @@ export function createSplitRepository(db: DatabaseSync) {
   };
 }
 
-// Adds what the owner wrote or chose from an answer: stages to a project, steps to a stage, or parts of
+// Adds what the owner wrote, row by row: stages to a project, steps to a stage, or parts of
 // a step. It only adds: nothing that exists is changed or deleted, apart from a cut step, which then
 // waits for its parts and is done with the last one.
 export function createSplit(repository: ReturnType<typeof createSplitRepository>, projects: ProjectRepository, transaction: ProjectTransaction, nextId: () => string) {
@@ -55,21 +55,18 @@ export function createSplit(repository: ReturnType<typeof createSplitRepository>
     forget: (subject: string) => transaction(() => { repository.removeNote(subject); }),
     apply: (kind: NoteKind, subject: string, input: unknown): string => transaction(now => {
       const projectId = projectOf(kind, subject), at = now.toISOString();
-      const list = input && typeof input === 'object' && 'items' in input ? input.items : null;
-      if (!Array.isArray(list) || !list.length || list.length > SPLIT_LIMIT) throw new ProjectInputError('Choose one to seven of them.');
-      const items = list.map((value: unknown) => (value && typeof value === 'object' ? value : {}) as Record<string, unknown>);
+      const list = input && typeof input === 'object' && 'titles' in input ? input.titles : null;
+      if (!Array.isArray(list) || !list.length || list.length > ROWS_LIMIT) throw new ProjectInputError('Write one to twelve rows.');
+      const titles: unknown[] = list;
       if (kind === 'project') {
-        for (const { title, done, note } of items) {
-          projects.insertMilestone({ id: nextId(), projectId, ...entityInput({ title, description: done || note || '' }), finishedAt: null, createdAt: at });
-        }
+        for (const title of titles) projects.insertMilestone({ id: nextId(), projectId, ...entityInput({ title }), finishedAt: null, createdAt: at });
       } else {
         const parent = kind === 'ticket' ? projects.findTicket(subject)! : null, milestoneId = parent?.milestoneId ?? subject;
         const before = projects.listTickets(projectId).filter(ticket => ticket.milestoneId === milestoneId).map(ticket => ticket.id);
-        const added = items.map(item => {
-          const id = nextId(), { title, description, acceptanceCriteria, firstStep, minutes } = ticketDetailsInput({ title: item.title, description: item.note ?? '',
-            acceptanceCriteria: item.done ?? '', firstStep: item.first ?? '', minutes: item.minutes ?? null });
-          projects.insertTicket({ id, projectId, milestoneId, title, description, acceptanceCriteria, firstStep: firstStep ?? '', minutes: minutes ?? null,
-            executionMode: item.coding === true ? 'codex' : 'manual', status: 'backlog', blockReason: '', createdAt: at, updatedAt: at });
+        const added = titles.map(value => {
+          const id = nextId(), { title } = entityInput({ title: value });
+          projects.insertTicket({ id, projectId, milestoneId, title, description: '', acceptanceCriteria: '', firstStep: '', minutes: null, doneAt: null,
+            executionMode: parent?.executionMode ?? 'manual', status: 'backlog', blockReason: '', createdAt: at, updatedAt: at });
           return id;
         });
         if (parent) {

@@ -97,8 +97,8 @@ function TimerCarousel({ items, rules, progress, busy, onTimer }: NowProps) {
             <h2 className="now-title"><span className="sr-only">{t("Next:")} </span>{task.title}</h2>
             {start && <p className="cue">{start}</p>}
             {where && <p className="starter">{where}</p>}
-            <div className="now-actions">
-              <button className="primary now-start" disabled={busy} tabIndex={focusable}
+            <div className="actions">
+              <button type="button" className="primary" disabled={busy} tabIndex={focusable}
                 aria-label={t("Start two minutes on {0}", task.title)} onClick={() => onTimer({ taskId: task.id, startedAt: Date.now() })}>
                 <PlayIcon />{t("Start 2 minutes")}</button>
             </div>
@@ -164,11 +164,11 @@ function RunningCard({ task, timer, rules, progress, busy, onTimer, onComplete, 
       <h2 className="now-title"><span className="sr-only">{t("Next:")} </span>{task.title}</h2>
       {start && <p className="cue">{start}</p>}
       {where && <p className="starter">{where}</p>}
-      <div className="now-actions">
-        <button className="primary" disabled={busy} aria-label={t("Stop and record {0}", task.title)} onClick={() => void stop()}>
+      <div className="actions">
+        <button type="button" className="secondary-button" disabled={busy} onClick={cancel}>{t("Cancel timer")}</button>
+        <button type="button" className="primary" disabled={busy} aria-label={t("Stop and record {0}", task.title)} onClick={() => void stop()}>
           {counted ? t('Stop · log 1 count') : minutesHabit ? t("Stop")
             : t(isHabit(task) ? 'Stop · check in' : 'Stop · done')}</button>
-        <button className="text-button" disabled={busy} onClick={cancel}>{t("Cancel timer")}</button>
       </div>
     </div>
     <div className="now-timer" role="timer" aria-label={t("Elapsed {0}", clock(elapsed))}>
@@ -186,7 +186,7 @@ function RunningCard({ task, timer, rules, progress, busy, onTimer, onComplete, 
         <label className="stop-amount">{t('How many minutes did you do?')}
           <input type="number" min="1" max="1440" step="1" required autoFocus value={confirm.minutes} disabled={busy} onFocus={event => event.target.select()}
             onChange={event => setConfirm({ ...confirm, minutes: event.target.value })} /></label>
-        <div className="log-actions">
+        <div className="actions">
           <button type="button" className="secondary-button" disabled={busy} onClick={() => setConfirm(null)}>{t('Keep timing')}</button>
           <button className="primary" disabled={busy}>{t('Confirm')}</button>
         </div>

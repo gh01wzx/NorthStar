@@ -49,9 +49,9 @@ export function Prerequisites({ ticket, view, busy, onEditingChange, onSave, onV
         </div>
         {view.tickets.length < 2 && <p>{t("Add another ticket in this project to choose a prerequisite.")}</p>}
       </fieldset>
-      <div className="prerequisite-buttons">
-        <button type="submit" className="primary" disabled={busy || !changed}>{t("Save prerequisites")}</button>
+      <div className="actions">
         <button type="button" className="secondary-button" disabled={busy} onClick={() => { setEditing(false); onEditingChange(false); }}>{t("Cancel")}</button>
+        <button type="submit" className="primary" disabled={busy || !changed}>{t("Save prerequisites")}</button>
       </div>
     </form>}
   </div>;

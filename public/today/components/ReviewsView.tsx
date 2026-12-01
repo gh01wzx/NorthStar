@@ -19,9 +19,9 @@ export function MonthPrompt({ month, busy, onOpen, onDismiss }: { month: string;
   return <section className="evening-prompt week-prompt glass" aria-label={t("New month")}>
     <span className="evening-icon"><SparkIcon /></span>
     <p><strong>{t("New month")}</strong> {t("See what you achieved in {0}.", monthText(month))}</p>
-    <div className="evening-actions">
-      <button className="primary" disabled={busy} onClick={onOpen}>{t("Review month")}</button>
-      <button className="text-button" disabled={busy} onClick={onDismiss}>{t("Not this month")}</button>
+    <div className="actions">
+      <button type="button" className="secondary-button" disabled={busy} onClick={onDismiss}>{t("Not this month")}</button>
+      <button type="button" className="secondary-button" disabled={busy} onClick={onOpen}>{t("Review month")}</button>
     </div>
   </section>;
 }

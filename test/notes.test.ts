@@ -16,9 +16,9 @@ import { notesDirectory } from '../src/runtime/profile.ts';
 const titles = (text: string) => readAnswer(text).items.map(item => item.title);
 
 test('an answer is read from JSON, from JSON inside prose, or from a plain list', () => {
-  const json = JSON.stringify({ steps: [{ title: ' Find  a flat ', note: 'Two rooms', done: 'A viewing is booked', first: ' Open the site ', minutes: 20, coding: false }, { title: 'Book the movers', minutes: 'soon' }] });
-  const expected = [{ title: 'Find a flat', note: 'Two rooms', done: 'A viewing is booked', first: 'Open the site', minutes: 20, coding: false }, { title: 'Book the movers', note: '', done: '', first: '', minutes: null, coding: false }];
-  for (const text of [json, '\uFEFF' + json, 'Here you go:\r\n\r\n```json\r\n' + json + '\r\n```\r\nGood luck!', 'Sure. ' + json + ' Tell me if you need more.', '```\n{"draft":1}\n```\n```json\n' + json + '\n```', json.replace('"steps"', '"tickets"'), json.replace('"steps"', '"stages"')]) {
+  const json = JSON.stringify({ items: [{ title: ' Find  a flat ', note: ' Two rooms ', minutes: 20 }, { title: 'Book the movers', note: 5 }] });
+  const expected = [{ title: 'Find a flat', note: 'Two rooms' }, { title: 'Book the movers', note: '' }];
+  for (const text of [json, '\uFEFF' + json, 'Here you go:\r\n\r\n```json\r\n' + json + '\r\n```\r\nGood luck!', 'Sure. ' + json + ' Tell me if you need more.', '```\n{"draft":1}\n```\n```json\n' + json + '\n```', json.replace('"items"', '"steps"')]) {
     assert.deepEqual(readAnswer(text), { items: expected, rest: '' }, text.slice(0, 30));
   }
   assert.deepEqual(titles('[{"title":"One"},{"title":"Two"}]'), ['One', 'Two']);
@@ -28,8 +28,8 @@ test('an answer is read from JSON, from JSON inside prose, or from a plain list'
 });
 
 test('what cannot be used is kept as text, and a long answer is cut to seven', () => {
-  const mixed = readAnswer('{"steps":[{"title":"Good","minutes":601},{"note":"no title"},42,{"title":"Also good","minutes":0.6}]}');
-  assert.deepEqual(mixed.items.map(item => [item.title, item.minutes]), [['Good', null], ['Also good', 1]]);
+  const mixed = readAnswer('{"about":"x","items":[{"title":"Good"},{"note":"no title"},42,{"title":"Also good"}]}');
+  assert.deepEqual(mixed.items.map(item => item.title), ['Good', 'Also good']);
   assert.equal(mixed.rest, '{"note":"no title"}\n42');
   const many = readAnswer(JSON.stringify(Array.from({ length: 9 }, (_, index) => ({ title: 'Step ' + (index + 1) }))));
   assert.deepEqual([many.items.length, many.rest], [7, 'Step 8\nStep 9']);
@@ -69,7 +69,7 @@ test('a ticket put into Today follows the task made from it, both ways', async t
   const task = store.tasks.view().due.find(item => item.title === 'Pack the books')!;
   assert.deepEqual([find(pack.id).status, store.planned()[pack.id], task.recurrenceId], ['in_progress', '2026-11-04', null]);
   const view = store.tasks.view();
-  assert.deepEqual(view.tickets[task.id], { id: pack.id, projectId: project.id, project: 'Move house' });
+  assert.deepEqual(view.tickets[task.id], { id: pack.id, projectId: project.id, project: 'Move house', death: '' });
   assert.deepEqual(parseTaskView(JSON.parse(JSON.stringify(view))), JSON.parse(JSON.stringify(view)));
   assert.throws(() => store.putIntoToday(pack.id), /already planned/);
   // Done, undone, moved to another day, cancelled and undone again.
@@ -125,41 +125,41 @@ test('only a ticket that can be worked on goes into Today, and deleting its proj
   assert.throws(() => store.makeProject(idea!.id), /no longer in Later/);
 });
 
-test('cutting only adds what was chosen: stages to a project, steps to a stage, parts to a step', async t => {
+test('cutting only adds what was written: stages to a project, steps to a stage, parts to a step', async t => {
   const { store, project, milestone, ticket, find } = await fixture(t);
   const existing = ticket('Existing'), before = find(existing.id);
-  store.split.apply('project', project.id, { items: [{ title: 'Move', done: 'Every box is there' }, { title: 'Settle in', note: 'Slowly' }] });
+  store.split.apply('project', project.id, { titles: [' Move ', 'Settle in'] });
   let view = store.projects.view(project.id);
-  assert.deepEqual(view.milestones.slice(-2).map(item => [item.title, item.description, item.finishedAt]), [['Move', 'Every box is there', null], ['Settle in', 'Slowly', null]]);
-  store.split.apply('stage', milestone.id, { items: readAnswer(JSON.stringify({ steps: [{ title: 'Find a flat', done: 'Signed', first: 'Open the site', minutes: 20 }, { title: 'Build the checklist page', coding: true }] })).items });
+  assert.deepEqual(view.milestones.slice(-2).map(item => [item.title, item.description, item.finishedAt]), [['Move', '', null], ['Settle in', '', null]]);
+  store.split.apply('stage', milestone.id, { titles: ['Find a flat', 'Build the checklist page'] });
   view = store.projects.view(project.id);
-  assert.deepEqual(view.tickets.map(item => [item.title, item.executionMode, item.status]), [['Existing', 'manual', 'backlog'], ['Find a flat', 'manual', 'backlog'], ['Build the checklist page', 'codex', 'backlog']]);
+  assert.deepEqual(view.tickets.map(item => [item.title, item.executionMode, item.status]), [['Existing', 'manual', 'backlog'], ['Find a flat', 'manual', 'backlog'], ['Build the checklist page', 'manual', 'backlog']]);
   assert.deepEqual(find(existing.id), before);
   const id = (title: string) => view.tickets.find(item => item.title === title)!.id;
-  assert.deepEqual([find(id('Find a flat')).acceptanceCriteria, find(id('Find a flat')).firstStep, find(id('Find a flat')).minutes], ['Signed', 'Open the site', 20]);
-  // A step: its parts wait for what it waited for, and it waits for its parts.
+  // A step: its parts wait for what it waited for, and it waits for its parts. Parts of code are code.
+  store.projects.editTicket(id('Build the checklist page'), { title: 'Build the checklist page', executionMode: 'codex' });
   store.projects.setPrerequisites(id('Build the checklist page'), { prerequisiteIds: [id('Find a flat')] });
-  store.split.apply('ticket', id('Build the checklist page'), { items: [{ title: 'Draw it' }, { title: 'Write it' }] });
+  store.split.apply('ticket', id('Build the checklist page'), { titles: ['Draw it', 'Write it'] });
   view = store.projects.view(project.id);
+  assert.deepEqual([find(id('Draw it')).executionMode, find(id('Build the checklist page')).executionMode], ['codex', 'manual']);
   const waits = (title: string) => view.dependencies.filter(link => link.ticketId === id(title)).map(link => view.tickets.find(item => item.id === link.prerequisiteId)!.title).sort();
   assert.deepEqual([waits('Draw it'), waits('Write it'), waits('Build the checklist page')], [['Find a flat'], ['Find a flat'], ['Draw it', 'Find a flat', 'Write it']]);
   assert.throws(() => store.putIntoToday(id('Build the checklist page')), /smaller steps/);
   // Cut again later: the new part does not wait for the old ones.
-  store.split.apply('ticket', id('Build the checklist page'), { items: [{ title: 'Print it' }] });
+  store.split.apply('ticket', id('Build the checklist page'), { titles: ['Print it'] });
   view = store.projects.view(project.id);
   assert.deepEqual(waits('Print it'), ['Find a flat']);
   for (const title of ['Find a flat', 'Draw it', 'Write it', 'Print it']) store.projects.setStatus(id(title), 'done');
   assert.equal(find(id('Build the checklist page')).status, 'done');
-  assert.throws(() => store.split.apply('ticket', id('Find a flat'), { items: [{ title: 'x' }] }), /already done/);
+  assert.throws(() => store.split.apply('ticket', id('Find a flat'), { titles: ['x'] }), /already done/);
   // Anything invalid adds nothing.
   const count = () => [store.projects.view(project.id).tickets.length, store.projects.view(project.id).milestones.length];
   const saved = count();
-  for (const bad of [{}, { items: [] }, { items: Array(8).fill({ title: 'x' }) }, { items: [{ title: 'Good' }, { title: ' ' }] }, { items: [null] },
-    { items: [{ title: 'x', note: 'y'.repeat(2001) }] }, { items: [{ title: 'x', minutes: 601 }] }, { items: [{ title: 'x', first: 5 }] }]) {
+  for (const bad of [{}, { titles: [] }, { titles: 'x' }, { titles: Array(13).fill('x') }, { titles: ['Good', ' '] }, { titles: [null] }, { titles: ['x'.repeat(301)] }]) {
     assert.throws(() => store.split.apply('stage', milestone.id, bad));
   }
-  assert.throws(() => store.split.apply('project', project.id, { items: [{ title: 'Good' }, { title: '' }] }));
-  assert.throws(() => store.split.apply('stage', randomUUID(), { items: [{ title: 'x' }] }), /not found/);
+  assert.throws(() => store.split.apply('project', project.id, { titles: ['Good', ''] }));
+  assert.throws(() => store.split.apply('stage', randomUUID(), { titles: ['x'] }), /not found/);
   assert.deepEqual(count(), saved);
 });
 
@@ -182,10 +182,10 @@ test('a note is one folder with one note; the answer is read, and only FocusFlow
   const second = await notes.prepare('project', project.id, { text: '# Note 2' });
   assert.deepEqual((await readdir(directory)).sort(), [first.note!.id, second.note!.id].sort());
   assert.deepEqual(await readdir(first.note!.folder), ['mine.txt']);
-  await writeFile(join(second.note!.folder, 'answer.json'), '{"steps":[{"title":"From the file"}]}');
+  await writeFile(join(second.note!.folder, 'answer.json'), '{"items":[{"title":"From the file"}]}');
   const answered = await notes.state('project', project.id);
   assert.deepEqual(answered.answer!.items.map(item => item.title), ['From the file']);
-  assert.equal(await notes.apply('project', project.id, { items: answered.answer!.items }), project.id);
+  assert.equal(await notes.apply('project', project.id, { titles: answered.answer!.items.map(item => item.title) }), project.id);
   assert.deepEqual([await notes.state('project', project.id), (await readdir(directory))], [{ note: null, answer: null }, [first.note!.id]]);
   // A folder in place of the answer, or a huge one, is not read.
   const third = await notes.prepare('project', project.id, { text: '# Note 3' });
@@ -246,7 +246,7 @@ test('the routes check their input, open nothing by themselves and refuse other 
   assert.equal((await call('notes/project/' + project + '/prepare', { text: '' })).status, 400);
   assert.equal((await call('notes/other/' + project)).status, 404);
   assert.equal((await call('notes/project/' + project + '/prepare', { text: '# Note' })).status, 200);
-  const applied = await call('notes/stage/' + milestone + '/apply', { items: [{ title: 'Small' }] });
+  const applied = await call('notes/stage/' + milestone + '/apply', { titles: ['Small'] });
   assert.deepEqual(parseProjectView(applied.body.view).tickets.map(item => item.title), ['Write the code', 'Small']);
   // Work needs a project folder, and never starts without the owner's click.
   assert.match(String((await call('project-tickets/' + ticket + '/work', { app: 'claude', text: 'Do', prompt: 'Read {path}' })).body.error), /project folder/);
@@ -263,7 +263,7 @@ test('the routes check their input, open nothing by themselves and refuse other 
   assert.equal((await call('project-tickets/' + small + '/work', { app: 'claude', text: 'Do', prompt: 'Read {path}' })).status, 400);
   const today = await call('project-tickets/' + small + '/today', {});
   assert.deepEqual(parseProjectView(today.body.view).planned, { [small]: '2026-11-04' });
-  assert.deepEqual(Object.values(parseTaskView((await call('tasks')).body).tickets), [{ id: small, projectId: project, project: 'Plan' }]);
+  assert.deepEqual(Object.values(parseTaskView((await call('tasks')).body).tickets), [{ id: small, projectId: project, project: 'Plan', death: '' }]);
   for (const actions of [await call('project-actions'), await call('project-actions/check', {})]) {
     assert.deepEqual(parseProjectView((actions.body as unknown as unknown[])[0]).planned, { [small]: '2026-11-04' });
   }

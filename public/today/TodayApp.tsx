@@ -328,7 +328,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
           {!panel && tab !== 'history' && <div className="header-actions">
             <button className="secondary-button new-button" disabled={!view || saving}
               onClick={() => setSheet({ mode: 'create', id: crypto.randomUUID() })}><PlusIcon />{t("New task")}</button>
-            <button className="primary" disabled={!view || saving}
+            <button type="button" className="secondary-button new-button" disabled={!view || saving}
               onClick={() => setSheet({ mode: 'create', id: crypto.randomUUID(), guided: true })}><SparkIcon />{t("New habit")}</button>
           </div>}
         </header>
@@ -366,7 +366,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
               <p className="feedback" role="status" aria-live="polite">
                 {t(message) || (!view && !error ? t('Loading your tasks.') : '')}
               </p>
-              {undo && view?.history.some(task => task.id === undo.id && canReopen(task, view)) && <button className="text-button" disabled={saving} onClick={() => void state.reopen(undo.id)}
+              {undo && view?.history.some(task => task.id === undo.id && canReopen(task, view)) && <button type="button" className="secondary-button" disabled={saving} onClick={() => void state.reopen(undo.id)}
                 aria-label={t(undo.status === 'completed' ? "Undo completing {0}" : "Undo resting or cancelling {0}", undo.title)}>{t("Undo")}</button>}
             </div>
             {tab === 'history' && view && pointsReady && <ReviewsView key={reviewMonth} today={today} initial={reviewMonth} revision={revision} busy={saving}
@@ -409,7 +409,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
                 <h3>{t(tabText[tab].emptyTitle)}</h3>
                 <p>{t(tabText[tab].emptyDescription)}</p>
                 {tab === 'due' && view.upcoming.length > 0 && (
-                  <button className="text-button" onClick={() => setTab('upcoming')}>
+                  <button type="button" className="secondary-button" onClick={() => setTab('upcoming')}>
                     {t("View what is planned")}
                   </button>
                 )}

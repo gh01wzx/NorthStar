@@ -51,8 +51,8 @@ function GoalCard({ goal, busy, actions, onAct }: { goal: Goal; busy: boolean; a
     {goal.links.length ? <p className="goal-links">{goal.links.map(link =>
       <span key={link.subject} className={link.habit ? 'goal-link habit' : 'goal-link'}>{link.title}</span>)}</p>
       : <p className="group-note">{t("Link tasks and habits to this goal in their editor.")}</p>}
-    {actions.length > 0 && <div className="goal-actions">{actions.map(action =>
-      <button key={action} type="button" className={action === 'done' ? 'quiet-button' : 'text-button'} disabled={busy}
+    {actions.length > 0 && <div className="actions">{actions.map(action =>
+      <button key={action} type="button" className="secondary-button" disabled={busy}
         onClick={() => onAct(action)}>{t(labels[action])}</button>)}</div>}
   </li>;
 }

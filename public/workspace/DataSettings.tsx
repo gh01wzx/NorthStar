@@ -77,29 +77,29 @@ function DataFile({ care, status }: { care: Care; status: CareStatus }) {
         <p>{move.existing ? t("This folder already has FocusFlow data, last changed {0}.", when(move.existing))
           : t("FocusFlow copies your data here with a verified backup, then restarts. The current folder keeps its copy.")}</p>
         {move.existing && <p className="group-note">{t("Replacing keeps the data that was there as a backup file in its backups folder.")}</p>}
-        <div className="care-actions">
+        <div className="actions">
+          <button type="button" className="secondary-button" disabled={care.busy} onClick={() => setMove(null)}>{t("Cancel")}</button>
           {move.existing ? <>
-            <button type="button" className="primary" disabled={care.busy} onClick={() => void apply(() => moveData(move, 'switch' satisfies DataMoveMode))}>{t("Use the data there")}</button>
             <button type="button" className="secondary-button" disabled={care.busy} onClick={() => void apply(() => moveData(move, 'replace'))}>{t("Replace it with my current data")}</button>
+            <button type="button" className="primary" disabled={care.busy} onClick={() => void apply(() => moveData(move, 'switch' satisfies DataMoveMode))}>{t("Use the data there")}</button>
           </> : <button type="button" className="primary" disabled={care.busy} onClick={() => void apply(() => moveData(move, 'copy'))}>{t("Copy and restart")}</button>}
-          <button type="button" className="text-button" disabled={care.busy} onClick={() => setMove(null)}>{t("Cancel")}</button>
         </div>
       </div>
       : incoming ? <div className="care-confirm" role="group" aria-label={t("Import this file")}>
         <p className="care-path">{incoming.file}</p>
         <p>{t("Replace your current data with this file, last changed {0}? Your current data is kept in the backups folder, then FocusFlow restarts.", when(incoming.changedAt))}</p>
-        <div className="care-actions">
+        <div className="actions">
+          <button type="button" className="secondary-button" disabled={care.busy} onClick={() => setIncoming(null)}>{t("Cancel")}</button>
           <button type="button" className="primary" disabled={care.busy} onClick={() => void apply(() => importData(incoming))}>{t("Import and restart")}</button>
-          <button type="button" className="text-button" disabled={care.busy} onClick={() => setIncoming(null)}>{t("Cancel")}</button>
         </div>
       </div>
-      : <div className="care-actions">
+      : <div className="actions">
         {status.canReveal && <button type="button" className="secondary-button" disabled={care.busy} onClick={() => void care.run(revealData)}>{t("Open the folder")}</button>}
         {status.canMoveData && <button type="button" className="secondary-button" disabled={care.busy}
           onClick={() => void care.run(chooseDataFolder).then(value => { if (value) setMove(value); })}>{t("Move to another folder")}</button>}
         {status.canImport && <button type="button" className="secondary-button" disabled={care.busy}
           onClick={() => void care.run(chooseImport).then(value => { if (value) setIncoming(value); })}>{t("Import a data file")}</button>}
-        {status.canMoveData && !status.defaultData && <button type="button" className="text-button" disabled={care.busy}
+        {status.canMoveData && !status.defaultData && <button type="button" className="secondary-button" disabled={care.busy}
           onClick={() => void care.run(defaultDataFolder).then(value => { if (value) setMove(value); })}>{t("Use the default folder")}</button>}
       </div>}
     {!choosing && !restarting && <p className="group-note">{t("Keep the data file on this computer or a drive that stays connected. For a cloud drive such as OneDrive, choose it as the backup folder instead: syncing a file in use can damage it.")}</p>}
@@ -120,22 +120,22 @@ export function DataSettings({ care }: { care: Care }) {
       </select></div>
       <p className="group-note">{t("FocusFlow keeps the last 30 backups beside your data.")}{' '}
         {status.lastBackup ? t("Last backup: {0}.", when(status.lastBackup)) : t("No backup yet.")}</p>
-      <div className="care-actions">
+      <div className="actions">
         <button type="button" className="secondary-button" disabled={care.busy} onClick={() => void care.run(backupNow, () => t('Backup saved.'))}>{t("Back up now")}</button>
       </div>
       <p className="group-note">{status.folder ? t("Each backup is also copied to {0}.", status.folder)
         : t("Choose a folder that a cloud drive syncs, such as OneDrive, to keep a copy off this computer.")}</p>
-      {status.canChooseFolder && <div className="care-actions">
+      {status.canChooseFolder && <div className="actions">
         <button type="button" className="secondary-button" disabled={care.busy} onClick={() => void care.run(chooseBackupFolder)}>
           {t(status.folder ? "Change backup folder" : "Choose backup folder")}</button>
-        {status.folder && <button type="button" className="text-button" disabled={care.busy} onClick={() => void care.run(clearBackupFolder)}>{t("Stop copying")}</button>}
+        {status.folder && <button type="button" className="secondary-button" disabled={care.busy} onClick={() => void care.run(clearBackupFolder)}>{t("Stop copying")}</button>}
       </div>}
       {status.folderError && <p role="alert">{t(status.folderError)}</p>}
     </section>
     <section className="settings-section" aria-labelledby="settings-export">
       <h3 id="settings-export">{t("Export")}</h3>
       <p className="group-note">{t("A data file is one complete copy you can import again. JSON has everything as text; CSV has tasks and points as tables for a spreadsheet.")}</p>
-      <div className="care-actions">
+      <div className="actions">
         <button type="button" className="secondary-button" disabled={care.busy} onClick={() => void care.run(() => exportData('file'), exported)}>{t("Export a data file")}</button>
         <button type="button" className="secondary-button" disabled={care.busy} onClick={() => void care.run(() => exportData('json'), exported)}>{t("Export JSON")}</button>
         <button type="button" className="secondary-button" disabled={care.busy} onClick={() => void care.run(() => exportData('csv'), exported)}>{t("Export CSV")}</button>
@@ -144,7 +144,7 @@ export function DataSettings({ care }: { care: Care }) {
     {status.savedKeys && <section className="settings-section" aria-labelledby="settings-keys">
       <h3 id="settings-keys">{t("Keys from earlier versions")}</h3>
       <p className="group-note">{t("Earlier versions of FocusFlow saved AI keys or a Codex sign-in, protected by your operating system. Nothing uses them any more.")}</p>
-      <div className="care-actions"><button type="button" className="danger-button" disabled={care.busy} onClick={() => void care.run(removeSavedKeys, () => t('Deleted.'))}>{t("Delete them")}</button></div>
+      <div className="actions"><button type="button" className="danger-button" disabled={care.busy} onClick={() => void care.run(removeSavedKeys, () => t('Deleted.'))}>{t("Delete them")}</button></div>
     </section>}
     <Feedback care={care} />
   </>;

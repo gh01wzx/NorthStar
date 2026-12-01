@@ -5,6 +5,6 @@ export const PAGE = 20;
 
 export function ShowMore({ hidden, onMore }: { hidden: number; onMore(): void }) {
   if (hidden <= 0) return null;
-  return <button type="button" className="text-button show-more" onClick={onMore}>
+  return <button type="button" className="add-row" onClick={onMore}>
     {t('Show {0} more', Math.min(hidden, PAGE))}</button>;
 }

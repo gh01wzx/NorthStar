@@ -117,44 +117,65 @@ FocusFlow itself sends nothing. The AI you open there sends what it reads to its
 
 ## Projects
 
-A project is a path of **stages**, and a stage is a few **steps**. You only ever see the stage you are in, and one small step of it. **All projects** shows that step for each project.
+Personal is for **effort**, a project is for **direction**. A few questions find the direction before you begin; then you see one small step at a time, with the most likely way it dies in sight. Everything you write becomes the **book** of the project, which you read again at the end.
 
-### From an idea to the first step
+### Before the start
 
-1. **New project** asks what you want to get done and, if you like, what it looks like when it is done.
-2. First think of the big picture: write one stage per line, such as read, write the script, record, edit, publish. For something small, choose **It is small. Go straight to the steps.**
-3. Then only the first stage: write one small step per line, the easiest first. Each should fit in half an hour.
+**New project** asks for a name, then one question at a time. Something big gets ten questions, something small four; choose on the first one.
 
-Every place where you write lines also has a button that lets AI help. You never need it.
+1. What do you really want to have in the end? Not what you will do.
+2. What is the smallest version you would still call done?
+3. What do you expect to happen, and how sure are you?
+4. Which two other ways lead to the same thing, and why this one?
+5. What has to be true for this way to work, and which of it are you least sure of?
+6. A month from now this is dead. What killed it, what showed first, and what will you do when you see it?
+7. What do you lose if it fails, can you turn back, and what is left?
+8. What is the cheapest way to test what you are least sure of? This becomes your first step.
+9. How much time will it get each week, and which habit in Personal counts it?
+10. On which day, and by which sign, will you go on, turn or stop?
+
+Only the first and the sixth must be answered. What you write saves itself. **Lock it and start** closes the answers: you can add to them later in the book, but never change them, so that memory cannot rewrite what you expected.
+
+Then find the way backwards: what must be there before it is done? Write one thing you can point at per row; each row is a **stage**. One row, or none, is a project without stages. A stage begins with three questions: what will you hold in your hands afterwards, what is still missing, and which small steps do you begin with? What is missing can become the first steps.
+
+A project from an earlier version has no book yet. **Answer the questions** on its page adds one.
 
 ### One step at a time
 
-The page shows **Only this one now**: what to do, the very first move, how to see that it is done, and about how long it takes. The pencil edits these; a step without them asks you to make it clearer.
+The page shows **Only this one now**: what to do, the very first move, how to see that it is done, and about how long it takes. The pencil edits these.
 
-- **Done** brings the next step forward. The bar counts only this stage. **Undo** takes the last one back.
+- **Most likely it dies of** stays at the top. **It showed** writes the sign into the book and puts your own answer to it in front as a step. Today shows the same line under a task or habit that works for the project.
+- **Direction** and **effort** are one line: what you decided last or how sure you were, the hours of this week, and the share of the planned time since the start.
+- **Done** brings the next step forward. The bar counts only this stage. If you like, write one line about how it was, and the minutes when no habit counts them. **Undo** takes the step back.
 - **Still too big** cuts the step into smaller ones, which take its place. It is done with its last part.
 - **Another one first** moves the step to the end of the stage.
 - **Put into Today** makes one task for today, labelled with its project; click the label to open the step. Finishing the task finishes the step, and undoing it takes that back. Cancelling or deleting the task only takes it off your day.
 - **Waiting for something?** in the step's window lets the next step come forward until you clear it.
 
-When all steps are done, the stage says so and waits for you: go on to the next stage, or add one more step. Later stages stay out of sight until then. **The whole path** shows everything when you want it: open a stage to see its steps, add, rename, move or delete, or go back to a finished one. Nothing is locked.
+Later stages stay out of sight. **The whole path** shows everything when you want it: open a stage to see its steps, add, edit, move or delete, or go back to a finished one. **Note an idea for later** keeps a thought for a later stage; it is offered when that stage begins.
 
-**Note an idea for later** keeps a thought for a later stage, so you can forget it. It shows up when that stage comes, where it can become a step.
+### The crossing and the review
 
-### A habit can carry a step
+When the steps of a stage are done, or on the day you wrote down, a **crossing** asks four things: what you thought and what happened, whether the effort was enough, whether the sign showed and which belief changed, and then go on, change direction, make it smaller, or stop. When less than 60% of the planned time was given, it says that the direction has hardly been tried.
 
-In a step's window, **Carried by a habit** links it to a habit with minutes or counts, such as reading 30 minutes a day for the step "Read the first book", with a total if you like. What you log for the habit from then on counts for the step too, and the habit's card in Today names the step. You still decide when the step is done. Nothing of the habit goes into a note for AI.
+At the end **Look back** asks five: what really happened beside what you expected, whether direction, effort or luck decided it, what you would do again and differently, how it feels, and what it leaves behind.
 
-### Let AI help
+**The book** shows all of it on one page: the locked answers with what you added, what was found, every sign, line and crossing with its date, the hours of each week, and the review. **Copy it all** copies it as text.
 
-AI is a button, not a part of the app. FocusFlow calls no model and needs no API key: it writes a note, opens the app you already have, and reads the answer back as text.
+### Effort from Personal
 
-1. Choose **Claude** or **ChatGPT**, and **Conversation** or **Folder**. A conversation leaves no folder or project behind. Claude opens a new one with the note filled in, or copied when it is long; for ChatGPT the note is copied. A folder lets the app write its answer back by itself.
-2. Choose the model and effort there and press send. The AI asks at most three questions, then suggests three to six stages, or at most seven steps.
+A habit with minutes can give its time to a project: choose it in question nine or in the project's settings. Its minutes count from the day the answers were locked. In a step's window, **Carried by a habit** links one step to a habit with minutes or counts, such as reading for the step "Read the first book", with a total if you like; its minutes count until the step is done. A record counts once, and you still decide when a step is done.
+
+### Let AI look things up
+
+You do the thinking. AI is one button at the top right of a question, **Look up, fill gaps**, and it shows only after you wrote something. FocusFlow calls no model and needs no API key: it writes a note, opens the app you already have, and reads the answer back as text.
+
+1. **Look up** asks for facts about what you wrote, each with a source. **Fill gaps** asks for at most three things that are missing or do not fit. Neither writes your answer.
+2. Choose **Claude** or **ChatGPT**. A conversation leaves no folder or project behind; in a project about code a folder is also offered. Claude opens with the note filled in, or copied when it is long; for ChatGPT the note is copied. Choose the model and effort there and press send.
 3. Copy its answer, come back and choose **Read the clipboard**, or paste it. FocusFlow reads the clipboard only when you choose this. A wrong format is read as far as possible, and the rest is shown as text.
-4. Tick what you want, change titles, and add them. Nothing is added before that, and nothing that exists is changed or deleted.
+4. Tick what you want to keep. A gap in a list becomes a row you can change; everything else is kept beside the question with its source.
 
-**What the note says** shows the note: this project, the background from its settings, and the titles of its stages and steps. Habits and other Personal records are never in it.
+**Let AI read it** in the book hands over the whole record for an analysis and keeps the answer as text. **What the note says** always shows the note first. A note holds this project; of Personal it holds only the name of the project's habit and its hours per week, and only in the note of the whole book. Other habits are never in it.
 
 ### Settings, code and GitHub
 
@@ -164,7 +185,7 @@ AI is a button, not a part of the app. FocusFlow calls no model and needs no API
 - **Send to GitHub** appears when the project is linked to a repository. It shows the full text of one step first and creates the Issue only after you tick the box. [GitHub setup and permissions](GITHUB_CONNECTION.md)
 - A step on GitHub moves to **Review** when an open pull request says it closes the Issue, and is **Done** when that pull request merges. FocusFlow looks when you open **All projects**. Merge on GitHub yourself.
 
-API keys saved by versions up to 1.1 can be deleted in **Settings > Data**. **Delete project** in the project's settings asks for its name and removes its stages, steps and ideas; Issues and pull requests on GitHub stay.
+API keys saved by versions up to 1.1 can be deleted in **Settings > Data**. **Delete project** in the project's settings asks for its name and removes its book, stages, steps and ideas; Issues and pull requests on GitHub stay.
 
 ## Review workspaces and recovery
 

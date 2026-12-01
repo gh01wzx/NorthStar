@@ -21,6 +21,7 @@ These choices follow findings about what people tend to prefer across cultures. 
 - **Moderate complexity.** Today shows only what helps now. Before adding anything to Today, check that it does not make the page busier; management tools belong where they are used, such as the task editor.
 - **Colors.** Blue and violet carry the brand. Avoid dark yellow, olive and brown, which people widely dislike; warnings use a clean red-orange.
 - **Natural motion.** Animations ease like physical objects (springs or eased curves), never move at a constant speed, and respect reduced motion.
+- **Three buttons, five places.** One colored button for what a screen is for, white buttons for the rest, round icons at the end of a row; red only confirms a deletion. A page's buttons are at its top right, a card's or window's at its bottom right with the main one last, deleting is at the bottom left, adding is the last line of a list, and editing a row is at its end (owner decision, 2026-12-01).
 - **Good peaks and endings.** Finishing something gets a small, quiet moment, and the day and week end with a short review.
 
 ## Personal
@@ -35,26 +36,33 @@ These choices follow findings about what people tend to prefer across cultures. 
 
 ## Projects
 
-Projects is project management for people; AI helps, and code is one kind of project (owner decision, 2026-12-01). It answers one question: which small step now?
+Projects is project management for people; AI helps, and code is one kind of project (owner decision, 2026-12-01). Success is the right direction times enough effort: Personal is for effort, a project is for direction. No direction is known to be right ahead, so a project begins with questions that make it hard to fail, and then answers one question: which small step now?
+
+- **Questions first.** Ten before something big, four before something small, one on the screen at a time. The owner does the thinking. Asking how it will die is the most important one.
+- **Expectations are locked at the start.** Answers may be added to, never changed. Only the habit that gives its time may change, because it is a link.
+- **The most likely death is always in sight** while the project runs, so that the work does not drift. When its sign shows, the answer written down before becomes the step in front.
+- **Avoid a loss you cannot afford,** not every failure. Judge a decision apart from its result. When less than 60% of the planned time was given, the direction counts as untested.
+- **Stages are in a line, not a loop.** A personal work such as a text cannot be released as a smallest product, but the questions about the smallest version and the cheapest test stay.
+- **A record, and few words on the screen.** Signs, lines after a step, crossings and the review make one book. Judgements cannot be deleted.
 
 - Project > Stage > Step (milestone and ticket in code and data). A step can be cut into smaller ones; no unlimited nesting.
 - Stages are in order and one is worked on at a time. Later stages and their steps stay out of sight, because seeing everything is pressure. They are hidden, never locked: the whole path is one click away.
-- Only the current stage is cut. A step says what to do, the first move, when it is done and about how long it takes; more than 30 minutes asks to be cut. Progress counts the current stage only.
-- Finishing brings the next step forward at once. A stage ends when the owner goes on. An idea can be noted for a later stage and shows up when it comes.
+- A stage begins with three questions and ends at a crossing: go on, change direction, make it smaller, or stop. A step says what to do, the first move, when it is done and about how long it takes; more than 30 minutes asks to be cut. Progress counts the current stage only.
+- Finishing brings the next step forward at once. An idea can be noted for a later stage and shows up when it comes.
 - Status, waiting and order are in the step's window and the whole path, not on the page. Settings open in a window. Code and GitHub show only in a project about code.
-- Projects and Personal connect by hand: a step can be put into Today, an idea for later can become a project, and a habit can carry a step. A step and the task made from it share their status; a habit lends a step its logged amount. Nothing else moves between them.
+- Projects and Personal connect by hand: a step can be put into Today, an idea for later can become a project, and a habit can give its time to a project or carry a step. A step and the task made from it share their status; a habit lends its logged amount; Today shows the most likely death beside them. Nothing else moves between them.
 
 ## AI and GitHub
 
 FocusFlow is not an AI app. It uses no API and no key: it hands a note to the AI desktop app the owner already pays for, and reads back text (owner decision, 2026-12-01). This replaced the in-app planning, coding runs, previews and reviews of earlier versions.
 
 1. The owner starts everything with a click and presses send in the AI app, where the model, effort, permissions and limits are chosen.
-2. Everything works without AI. Its main use is thinking a project through, for any project: at most three questions, then three to six stages or at most seven steps. The owner chooses which to add. AI can only add; it never changes or deletes.
-   An ordinary conversation is the default, because it leaves nothing to clean up; a folder is for projects about code.
+2. Everything works without AI. In a project it only looks things up, with sources, and points at gaps, at most three, after the owner wrote something. It never writes an answer, proposes a path, changes or deletes. The owner ticks what to keep.
+   An ordinary conversation is the default, because it leaves nothing to clean up; a folder is for projects about code. The whole book can be handed over for an analysis, which comes back as text.
 3. **Let AI do it** is for code steps: the owner's app opens in the project folder with the step filled in. Branches, checks and pull requests follow the repository's own rules.
 4. A step reaches GitHub only when the owner sends that step and has seen its full text.
 5. Only an observed PR merge makes a step on GitHub Done. Other steps are Done when the owner says so.
-6. Notes hold one project and nothing of Personal, not even the habit that carries a step. Answers are text: what cannot be read is shown and never acted on.
+6. Notes hold one project. Of Personal, only the note of the whole book has anything: the habit the owner chose for the project and the project's hours per week. Answers are text: what cannot be read is shown and never acted on.
 
 Never press send for the owner, drive another app's window, start the next step automatically or use a subscription in the background.
 
@@ -69,7 +77,7 @@ The owner requested implementation first and unified manual acceptance later. Lo
 ## MVP acceptance
 
 - Personal works across days and restarts: recurring instances reset correctly, temporary tasks remain pending and data persists.
-- A project can be thought through, cut, advanced and completed, step by step, with or without AI.
+- A project can be thought through, locked, advanced, decided at its crossings and looked back on, with or without AI.
 - FocusFlow improves itself: a step is sent to GitHub, handed to the owner's AI app, and Done after its merge is observed. Reopening the same personal profile retains tasks.
 
 Mobile/cloud sync, Tracker accounts, multiple users, unattended execution/merge/deploy, complex calendars and unlimited nesting are out of scope. Simple habit reminders from the tray are in scope (owner decision, 2026-11-22): at a habit's planned time until it is checked in, and one evening note for habits still open.

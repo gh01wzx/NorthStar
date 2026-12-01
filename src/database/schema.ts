@@ -1,5 +1,5 @@
 export const APPLICATION_ID = 0x46464c57;
-export const SCHEMA_VERSION = 36;
+export const SCHEMA_VERSION = 37;
 // Schema 1 is an explicit synthetic prior product schema, not a historic release.
 export const MIGRATIONS = [
   { version: 1, sql: `PRAGMA application_id=${APPLICATION_ID};
@@ -337,4 +337,20 @@ export const MIGRATIONS = [
     ticket_id TEXT PRIMARY KEY REFERENCES project_tickets(id) ON DELETE CASCADE,
     recurrence_id TEXT NOT NULL, target INTEGER CHECK(target IS NULL OR target BETWEEN 1 AND 100000), since TEXT NOT NULL
   );` },
+  // The book of a project: the answers given before it began, locked at the start, and a log of what
+  // happened and what the owner made of it.
+  { version: 37, sql: `CREATE TABLE project_books (
+    project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+    answers_json TEXT NOT NULL CHECK(json_valid(answers_json)), started_at TEXT NOT NULL, locked_at TEXT
+  );
+  CREATE TABLE project_log (
+    id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK(kind IN ('feeling','addition','signal','need','fact','gate','review','analysis')),
+    ticket_id TEXT REFERENCES project_tickets(id) ON DELETE SET NULL, milestone_id TEXT REFERENCES milestones(id) ON DELETE SET NULL,
+    data_json TEXT NOT NULL CHECK(json_valid(data_json)), created_at TEXT NOT NULL
+  );
+  CREATE INDEX project_log_project ON project_log(project_id,created_at);
+  CREATE INDEX project_log_ticket ON project_log(ticket_id);
+  ALTER TABLE project_tickets ADD COLUMN done_at TEXT;
+  UPDATE project_tickets SET done_at=updated_at WHERE status='done';` },
 ] as const;

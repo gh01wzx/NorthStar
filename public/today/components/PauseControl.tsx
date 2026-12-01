@@ -3,14 +3,15 @@ import { useState } from 'react';
 import { addDays } from '../../../src/shared/calendar.ts';
 import type { PersonalController } from '../usePersonal.ts';
 import { dateText } from '../view-options.ts';
+import { DashIcon } from './Icons.tsx';
 
 // Starts a pause for sick days or travel: habits rest from today until the chosen day.
 export function PauseControl({ state }: { state: PersonalController }) {
   const [until, setUntil] = useState<string | null>(null);
   const data = state.data;
   if (!data || (data.pause && data.pause.start <= data.day)) return null;
-  if (until === null) return <button type="button" className="text-button pause-open" disabled={state.busy}
-    onClick={() => setUntil(addDays(data.day, 2))}>{t("Pause habits")}</button>;
+  if (until === null) return <button type="button" className="secondary-button" disabled={state.busy}
+    onClick={() => setUntil(addDays(data.day, 2))}><DashIcon />{t("Pause habits")}</button>;
   return <form className="pause-form" onSubmit={async event => {
     event.preventDefault();
     if (await state.mutate('pause', { until })) setUntil(null);
@@ -19,7 +20,7 @@ export function PauseControl({ state }: { state: PersonalController }) {
       <input type="date" value={until} min={data.day} max={addDays(data.day, 90)} required autoFocus disabled={state.busy}
         onChange={event => setUntil(event.target.value)} /></label>
     <p className="group-note">{t("Paused days count as rest days, so no chain breaks. Repeating tasks continue.")}</p>
-    <div className="log-actions">
+    <div className="actions">
       <button type="button" className="secondary-button" onClick={() => setUntil(null)}>{t("Cancel")}</button>
       <button className="primary" disabled={state.busy}>{t("Pause")}</button>
     </div>

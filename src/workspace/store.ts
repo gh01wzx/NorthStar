@@ -20,6 +20,7 @@ import { createPublicationRepository } from '../publication/repository.ts';
 import { createLinkedWorkRepository } from '../sync/repository.ts';
 import { createTicketToday, createTicketTodayRepository } from '../projects/today.ts';
 import { createTicketHabitRepository, createTicketHabits } from '../projects/habits.ts';
+import { createBookRepository, createBooks } from '../projects/book.ts';
 import { createSplit, createSplitRepository } from '../projects/split.ts';
 import { createSomeday, createSomedayRepository } from '../tasks/someday.ts';
 import { createGoalRepository, createGoals } from '../tasks/goals.ts';
@@ -48,7 +49,8 @@ export async function openWorkspaceStore(path: string, clock: () => Date = () =>
     });
     const projectRepository = createProjectRepository(db);
     const ticketToday = createTicketToday(createTicketTodayRepository(db), projectRepository);
-    const ticketHabits = createTicketHabits(createTicketHabitRepository(db), projectRepository, projectTransaction);
+    const habitRepository = createTicketHabitRepository(db);
+    const ticketHabits = createTicketHabits(habitRepository, projectRepository, projectTransaction);
     // Whatever changed a task or a ticket, the other one follows in the same transaction.
     function followTickets(now: Date) {
       ticketToday.follow(now, taskId => {
@@ -60,7 +62,9 @@ export async function openWorkspaceStore(path: string, clock: () => Date = () =>
     }
     const tasks = createTaskService(repository, taskTransaction, randomUUID, personal.complete, personal.createRule, personal.reopen,
       () => ({ tickets: ticketToday.labels(), steps: ticketHabits.steps() }));
-    const projects = createProjectService(projectRepository, projectTransaction, randomUUID);
+    const books = createBooks(createBookRepository(db), projectRepository, projectTransaction, randomUUID, habitRepository.choices);
+    const projects = createProjectService(projectRepository, projectTransaction, randomUUID,
+      (id, now) => ({ book: books.read(id), log: books.log(id), effort: books.effort(id, localDay(now)) }));
     const someday = createSomeday(createSomedayRepository(db), tasks.add, randomUUID, clock);
     return {
       tasks,
@@ -79,6 +83,7 @@ export async function openWorkspaceStore(path: string, clock: () => Date = () =>
       },
       planned: ticketToday.planned,
       ticketHabits,
+      books,
       goals: createGoals(createGoalRepository(db), randomUUID, clock, localDay),
       personal,
       insights: createInsights(createInsightRepository(db), taskTransaction),

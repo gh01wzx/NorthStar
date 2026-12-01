@@ -6,7 +6,7 @@ export function createProjectRepository(db: DatabaseSync) {
   const projectColumns = 'SELECT id,title,description,coding,created_at AS createdAt FROM projects';
   const milestoneColumns = 'SELECT id,project_id AS projectId,title,description,finished_at AS finishedAt,created_at AS createdAt FROM milestones';
   const ticketColumns = `SELECT t.id,m.project_id AS projectId,t.milestone_id AS milestoneId,t.title,t.description,
-    t.acceptance_criteria AS acceptanceCriteria,t.first_step AS firstStep,t.minutes,t.status,t.block_reason AS blockReason,t.execution_mode AS executionMode,
+    t.acceptance_criteria AS acceptanceCriteria,t.first_step AS firstStep,t.minutes,t.done_at AS doneAt,t.status,t.block_reason AS blockReason,t.execution_mode AS executionMode,
     t.created_at AS createdAt,t.updated_at AS updatedAt FROM project_tickets t
     JOIN milestones m ON m.id=t.milestone_id`;
   const projects = db.prepare(projectColumns + ' ORDER BY created_at,rowid');
@@ -21,7 +21,7 @@ export function createProjectRepository(db: DatabaseSync) {
   const insertTicket = db.prepare(`INSERT INTO project_tickets
     (id,milestone_id,title,description,acceptance_criteria,status,execution_mode,created_at,updated_at,first_step,minutes,position)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,(SELECT COALESCE(MAX(position),0)+1 FROM project_tickets WHERE milestone_id=?2))`);
-  const updateStatus = db.prepare('UPDATE project_tickets SET status=?,updated_at=? WHERE id=? AND status!=?');
+  const updateStatus = db.prepare("UPDATE project_tickets SET status=?1,updated_at=?2,done_at=CASE WHEN ?1='done' THEN ?2 END WHERE id=?3 AND status!=?1");
   const dependencies = db.prepare(`SELECT d.ticket_id AS ticketId,d.prerequisite_id AS prerequisiteId
     FROM ticket_dependencies d JOIN project_tickets t ON t.id=d.ticket_id
     JOIN milestones m ON m.id=t.milestone_id WHERE m.project_id=? ORDER BY d.ticket_id,d.prerequisite_id`);
@@ -61,11 +61,11 @@ export function createProjectRepository(db: DatabaseSync) {
     else db.prepare('DELETE FROM coding_tickets WHERE ticket_id=?').run(id);
   }
   // A step that was cut is done with its last part, and open again when one of them is.
-  const closeParts = db.prepare(`UPDATE project_tickets SET status='done',updated_at=? WHERE status<>'done'
+  const closeParts = db.prepare(`UPDATE project_tickets SET status='done',updated_at=?1,done_at=?1 WHERE status<>'done'
     AND id IN (SELECT ticket_id FROM ticket_ai WHERE json_array_length(draft_json,'$.children')>0)
     AND NOT EXISTS (SELECT 1 FROM ticket_ai p JOIN json_each(p.draft_json,'$.children') item LEFT JOIN project_tickets child ON child.id=item.value
       WHERE p.ticket_id=project_tickets.id AND (child.id IS NULL OR child.status<>'done'))`);
-  const openParts = db.prepare(`UPDATE project_tickets SET status='backlog',updated_at=? WHERE status='done'
+  const openParts = db.prepare(`UPDATE project_tickets SET status='backlog',updated_at=?,done_at=NULL WHERE status='done'
     AND EXISTS (SELECT 1 FROM ticket_ai p JOIN json_each(p.draft_json,'$.children') item JOIN project_tickets child ON child.id=item.value
       WHERE p.ticket_id=project_tickets.id AND child.status<>'done')`);
   function followParts(at: string) {
@@ -122,7 +122,7 @@ export function createProjectRepository(db: DatabaseSync) {
       return !!db.prepare("SELECT 1 FROM ticket_ai WHERE ticket_id=? AND json_array_length(draft_json,'$.children')>0").get(id);
     },
     setStatus(id: string, status: TicketStatus, at: string) {
-      updateStatus.run(status, at, id, status);
+      updateStatus.run(status, at, id);
       followParts(at);
     },
     setBlocker(id: string, reason: string, at: string) {

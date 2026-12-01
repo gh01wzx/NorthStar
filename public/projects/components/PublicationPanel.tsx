@@ -34,10 +34,10 @@ export function PublicationPanel({ projectId, ticketId, disabled, onOpenChange, 
         {open_ && <>
           <label className="plan-consent"><input type="checkbox" checked={confirmed} disabled={working}
             onChange={event => setConfirmed(event.target.checked)} />{t("Send this text to the repository shown.")}</label>
-          <div className="care-actions">
-            <button type="button" className="primary" disabled={!confirmed || working} onClick={() => { setConfirmed(false); void state.publish(confirmed); }}>{t(shown.approvedAt ? "Continue sending" : "Send to GitHub")}</button>
-            {shown.items.every(item => item.stage === 'pending' && item.issueNumber === null) && <button type="button" className="text-button" disabled={working}
+          <div className="actions">
+            {shown.items.every(item => item.stage === 'pending' && item.issueNumber === null) && <button type="button" className="secondary-button" disabled={working}
               onClick={() => { void state.abandon()?.then(close); }}>{t("Do not send")}</button>}
+            <button type="button" className="primary" disabled={!confirmed || working} onClick={() => { setConfirmed(false); void state.publish(confirmed); }}>{t(shown.approvedAt ? "Continue sending" : "Send to GitHub")}</button>
           </div>
         </>}
       </section>}

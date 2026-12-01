@@ -51,10 +51,10 @@ export function AiAppChoice({ text, disabled, label, onOpen, children }: {
       </div>
       {children}
     </div>
-    <div className="care-actions">
-      <button type="button" className="primary" disabled={disabled || busy} onClick={() => void run(open)}>{label(appName[app], app)}</button>
+    <div className="actions">
+      <button type="button" className="secondary-button" aria-expanded={preview} onClick={() => setPreview(!preview)}>{t("What the note says")}</button>
       <button type="button" className="secondary-button" disabled={disabled || busy} onClick={() => void run(() => copy(''))}>{t("Copy the note")}</button>
-      <button type="button" className="text-button" aria-expanded={preview} onClick={() => setPreview(!preview)}>{t("What the note says")}</button>
+      <button type="button" className="primary" disabled={disabled || busy} onClick={() => void run(open)}>{label(appName[app], app)}</button>
     </div>
     {message && <p role="status" className="review-note">{message}</p>}
     {error && <p role="alert" className="error">{t(error)}</p>}

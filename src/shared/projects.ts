@@ -1,3 +1,5 @@
+import type { Book, Effort, LogEntry } from './book.ts';
+
 export const TICKET_STATUSES = ['backlog', 'in_progress', 'review', 'done'] as const;
 export type TicketStatus = typeof TICKET_STATUSES[number];
 export type ExecutionMode = 'manual' | 'codex';
@@ -42,6 +44,7 @@ export interface ProjectTicket {
   // The very first move, and about how long the step takes.
   firstStep: string;
   minutes: number | null;
+  doneAt: string | null;
   status: TicketStatus;
   blockReason: string;
   executionMode: ExecutionMode;
@@ -58,6 +61,10 @@ export interface ProjectView {
   ideas: ProjectIdea[];
   // A step that was cut -> its smaller ones.
   parts: Record<string, string[]>;
+  // What was thought before the start, what happened since, and the minutes given to it.
+  book: Book | null;
+  log: LogEntry[];
+  effort: Effort;
   // Ticket -> the day it is planned for in Personal, while that task is open.
   planned?: Record<string, string>;
   // Ticket -> the habit that carries it, and the habits to choose from.

@@ -41,7 +41,7 @@ export function StoppedHabits({ habits, from, to, busy, onResume }: { habits: Ha
   return <ul className="stopped-habits">{habits.map(habit => <li key={habit.id}>
     <div className="heatmap-heading"><strong>{habit.title}</strong>
       <span className="task-meta">{t("Stopped {0}", dateText(localDay(new Date(habit.stoppedAt!))))}</span>
-      <button type="button" className="quiet-button" disabled={busy} onClick={() => void onResume(habit.id, habit.title)}>{t("Start again")}</button></div>
+      <button type="button" className="secondary-button" disabled={busy} onClick={() => void onResume(habit.id, habit.title)}>{t("Start again")}</button></div>
     <Heatmap habit={habit} from={from} to={to} />
   </li>)}</ul>;
 }

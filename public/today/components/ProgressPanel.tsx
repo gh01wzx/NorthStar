@@ -80,10 +80,10 @@ export function ProgressPanel({ state, habits, tasks, day, onOpenRewards, onClos
       </div>}
     </div>
     <div className="panel-actions">
-      <button className="panel-action" disabled={state.busy} onClick={onCloseDay}><MoonIcon />{t("Close the day")}</button>
-      <button className="panel-action" disabled={state.busy} onClick={onReview}><SparkIcon />{t("Weekly review")}</button>
-      <button className="panel-action" disabled={state.busy} onClick={onOpenRewards}><StarIcon />{t("Open rewards")}</button>
+      <button type="button" className="secondary-button" disabled={state.busy} onClick={onCloseDay}><MoonIcon />{t("Close the day")}</button>
+      <button type="button" className="secondary-button" disabled={state.busy} onClick={onReview}><SparkIcon />{t("Weekly review")}</button>
+      <button type="button" className="secondary-button" disabled={state.busy} onClick={onOpenRewards}><StarIcon />{t("Open rewards")}</button>
+      <PauseControl state={state} />
     </div>
-    <div className="panel-pause"><PauseControl state={state} /></div>
   </aside>;
 }

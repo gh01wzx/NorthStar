@@ -20,7 +20,7 @@ export function IdeaWindow({ view, state, onClose }: { view: ProjectView; state:
       {later.length > 0 && <label className="field">{t("For which stage")}<select value={stage} disabled={state.busy} onChange={event => setStage(event.target.value)}>
         {later.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}<option value="">{t("Not sure yet")}</option></select></label>}
       {state.error && <p role="alert" className="error">{t(state.error)}</p>}
-      <div className="care-actions"><button className="primary" disabled={state.busy || !text.trim()}>{t("Note it")}</button></div>
+      <div className="actions"><button className="primary" disabled={state.busy || !text.trim()}>{t("Note it")}</button></div>
     </form>
   </ProjectDialog>;
 }

@@ -5,6 +5,8 @@ import type { ProjectRepository } from './repository.ts';
 import { ProjectInputError, ProjectNotFoundError } from './validation.ts';
 import { isTicketBlocked } from '../shared/dependencies.ts';
 
+// How the owner thinks the project will most likely die, so that it is in sight in Today too.
+export const DEATH = "COALESCE((SELECT json_extract(b.answers_json,'$.deaths[0].cause') FROM project_books b WHERE b.project_id=m.project_id AND b.locked_at IS NOT NULL),'') AS death";
 type Seen = TaskStatus | 'removed';
 interface Link { taskId: string; ticketId: string; before: TicketStatus; seen: Seen; status: Seen }
 
@@ -15,7 +17,7 @@ export function createTicketTodayRepository(db: DatabaseSync) {
   const changed = db.prepare(`SELECT l.task_id AS taskId,l.ticket_id AS ticketId,l.before_status AS before,l.task_status AS seen,COALESCE(t.status,'removed') AS status
     FROM ticket_tasks l JOIN project_tickets p ON p.id=l.ticket_id LEFT JOIN visible_tasks t ON t.id=l.task_id
     WHERE COALESCE(t.status,'removed')<>l.task_status OR l.task_status='pending' AND p.status='done'`);
-  const labels = db.prepare(`SELECT l.task_id AS taskId,t.id,m.project_id AS projectId,p.title AS project FROM ticket_tasks l
+  const labels = db.prepare(`SELECT l.task_id AS taskId,t.id,m.project_id AS projectId,p.title AS project,${DEATH} FROM ticket_tasks l
     JOIN project_tickets t ON t.id=l.ticket_id JOIN milestones m ON m.id=t.milestone_id JOIN projects p ON p.id=m.project_id`);
   const add = db.prepare("INSERT INTO ticket_tasks(task_id,ticket_id,before_status,task_status,added_at) VALUES(?,?,?,'pending',?)");
   const follow = db.prepare('UPDATE ticket_tasks SET task_status=? WHERE task_id=?');
@@ -26,7 +28,7 @@ export function createTicketTodayRepository(db: DatabaseSync) {
     add: (taskId: string, ticketId: string, before: TicketStatus, at: string) => { add.run(taskId, ticketId, before, at); },
     follow: (taskId: string, seen: Seen) => { follow.run(seen, taskId); },
     openTask: (ticketId: string) => open.get(ticketId)?.taskId as string | undefined,
-    labels: () => Object.fromEntries(labels.all().map(row => [String(row.taskId), { id: String(row.id), projectId: String(row.projectId), project: String(row.project) }])) as Record<string, TaskTicket>,
+    labels: () => Object.fromEntries(labels.all().map(row => [String(row.taskId), { id: String(row.id), projectId: String(row.projectId), project: String(row.project), death: String(row.death) }])) as Record<string, TaskTicket>,
     // Ticket -> the day its open task is planned for.
     planned: () => Object.fromEntries(planned.all().map(row => [String(row.ticketId), String(row.day)])) as Record<string, string>,
   };

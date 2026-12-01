@@ -25,12 +25,12 @@ export function AiFolderSettings() {
     {status?.folder && <p className="care-path">{status.folder}</p>}
     {status && <label className="toggle-row"><input type="checkbox" checked={status.hideTitles} disabled={busy}
       onChange={event => { const hide = event.target.checked; void run(() => hideAiTitles(hide)).then(value => { if (value?.folder) void update(); }); }} />{t("Hide titles, notes and goals; use codes such as A01")}</label>}
-    <div className="care-actions">
-      {status?.folder && <button type="button" className="primary" disabled={busy} onClick={() => void update()}>{t("Update now")}</button>}
+    <div className="actions">
+      {status?.folder && <button type="button" className="secondary-button" disabled={busy} onClick={() => void run(clearAiFolder, t('Stopped. The files stay where they are.'))}>{t("Stop writing")}</button>}
       {status?.folder && status.canReveal && <button type="button" className="secondary-button" disabled={busy} onClick={() => void run(openAiFolder)}>{t("Open the folder")}</button>}
       {status?.canChoose && <button type="button" className="secondary-button" disabled={busy}
         onClick={() => void run(chooseAiFolder).then(value => { if (value?.folder && !value.written) void update(); })}>{t(status.folder ? "Change folder" : "Choose a folder")}</button>}
-      {status?.folder && <button type="button" className="text-button" disabled={busy} onClick={() => void run(clearAiFolder, t('Stopped. The files stay where they are.'))}>{t("Stop writing")}</button>}
+      {status?.folder && <button type="button" className="primary" disabled={busy} onClick={() => void update()}>{t("Update now")}</button>}
     </div>
     {status?.folder && <p className="group-note">{t("Updated once a day while FocusFlow is open. In a cloud folder, the files sync too.")}</p>}
     {message && <p role="status" className="care-message">{message}</p>}

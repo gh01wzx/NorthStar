@@ -377,9 +377,9 @@ function SheetForm({ request, today, busy, reward, anchors, identities, habits, 
         }}>{t("Confirm deletion")}</button>
       </div> : <>
       {editing && <div className="sheet-delete-actions">
-        {task && <button type="button" className="text-button danger-text" disabled={saving || busy}
+        {task && <button type="button" className="secondary-button delete" disabled={saving || busy}
           onClick={() => setDeletion('occurrence')}>{t(task.recurrenceId ? "Delete this occurrence" : "Delete task")}</button>}
-        {series && <button type="button" className="text-button danger-text" disabled={saving || busy}
+        {series && <button type="button" className="secondary-button delete" disabled={saving || busy}
           onClick={() => setDeletion('plan')}>{t("Delete plan")}</button>}
       </div>}
       {guided && step > 0
