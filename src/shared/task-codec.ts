@@ -1,7 +1,7 @@
 import { validDate } from './calendar.ts';
 import { validWeekdays } from './weekdays.ts';
 import { FOCUS_LIMIT, FREQUENCIES } from './tasks.ts';
-import type { Frequency, RecurrenceRule, Task, TaskStatus, TaskView } from './tasks.ts';
+import type { Frequency, HabitStep, RecurrenceRule, Task, TaskStatus, TaskTicket, TaskView } from './tasks.ts';
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -41,6 +41,14 @@ function rule(value: unknown): value is RecurrenceRule {
     && timestamp(value.createdAt) && (value.stoppedAt === null || timestamp(value.stoppedAt));
 }
 
+function step(value: unknown): value is HabitStep {
+  return record(value) && typeof value.id === 'string' && typeof value.step === 'string' && typeof value.projectId === 'string' && typeof value.project === 'string'
+    && typeof value.amount === 'number' && (value.target === null || typeof value.target === 'number');
+}
+function ticket(value: unknown): value is TaskTicket {
+  return record(value) && typeof value.id === 'string' && typeof value.projectId === 'string' && typeof value.project === 'string';
+}
+
 export function parseTask(value: unknown): Task {
   if (!task(value)) throw new Error('Invalid stored task.');
   return value;
@@ -61,9 +69,12 @@ export function parseTaskView(value: unknown): TaskView {
     || !Array.isArray(value.upcoming) || !value.upcoming.every(task)
     || !Array.isArray(value.history) || !value.history.every(task)
     || !Array.isArray(value.recurrences) || !value.recurrences.every(rule)
-    || !record(value.focus) || !ids(value.focus.today) || !ids(value.focus.tomorrow)) {
+    || !record(value.focus) || !ids(value.focus.today) || !ids(value.focus.tomorrow)
+    || !record(value.tickets) || !Object.values(value.tickets).every(ticket) || !record(value.steps) || !Object.values(value.steps).every(step)
+    || !record(value.notes) || !Object.values(value.notes).every(note => typeof note === 'string')) {
     throw new Error('Could not read local tasks. Restart FocusFlow and try again.');
   }
   return { today: value.today, due: value.due, upcoming: value.upcoming,
-    history: value.history, recurrences: value.recurrences, focus: { today: value.focus.today, tomorrow: value.focus.tomorrow } };
+    history: value.history, recurrences: value.recurrences, focus: { today: value.focus.today, tomorrow: value.focus.tomorrow },
+    tickets: value.tickets as TaskView['tickets'], steps: value.steps as TaskView['steps'], notes: value.notes as TaskView['notes'] };
 }

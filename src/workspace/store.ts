@@ -10,17 +10,19 @@ import { exportPointRows, exportTables, exportTaskRows } from '../database/expor
 import { recoverPlanVersions } from '../database/plan-recovery.ts';
 import { openDatabase, inTransaction } from '../database/connection.ts';
 import { createTaskRepository } from '../tasks/repository.ts';
+import { createTaskNoteRepository } from '../tasks/notes.ts';
 import { reconcileRecurrences } from '../tasks/recurrence.ts';
 import { createTaskService } from '../tasks/service.ts';
 import type { TaskTransaction } from '../tasks/service.ts';
 import { createProjectRepository } from '../projects/repository.ts';
 import { createProjectService } from '../projects/service.ts';
 import type { ProjectTransaction } from '../projects/service.ts';
-import { createPlanRepository, createPlanApprovalRepository } from '../plans/repository.ts';
-import { createPlanApprovalService } from '../plans/approval.ts';
 import { createPublicationRepository } from '../publication/repository.ts';
 import { createLinkedWorkRepository } from '../sync/repository.ts';
-import { createExecutionRepository } from '../execution/repository.ts';
+import { createTicketToday, createTicketTodayRepository } from '../projects/today.ts';
+import { createTicketHabitRepository, createTicketHabits } from '../projects/habits.ts';
+import { createBookRepository, createBooks } from '../projects/book.ts';
+import { createSplit, createSplitRepository } from '../projects/split.ts';
 import { createSomeday, createSomedayRepository } from '../tasks/someday.ts';
 import { createGoalRepository, createGoals } from '../tasks/goals.ts';
 import { createInsightRepository, createInsights } from '../tasks/insights.ts';
@@ -35,17 +37,59 @@ export async function openWorkspaceStore(path: string, clock: () => Date = () =>
       const now = clock();
       const pauses = personalRepository.pauses();
       reconcileRecurrences(repository, now, randomUUID, personal.reachedTarget, day => pauses.some(pause => pause.start <= day && day <= pause.end));
-      return operation(now);
+      const result = operation(now);
+      followTickets(now);
+      return result;
     });
     const personalRepository = createPersonalRepository(db);
     const personal = createPersonalService(personalRepository, repository, taskTransaction);
-    const projectTransaction: ProjectTransaction = operation => inTransaction(db, () => operation(clock()));
+    const projectTransaction: ProjectTransaction = operation => inTransaction(db, () => {
+      const now = clock(), result = operation(now);
+      followTickets(now);
+      return result;
+    });
     const projectRepository = createProjectRepository(db);
-    const planDrafts = createPlanRepository(db);
-    const tasks = createTaskService(repository, taskTransaction, randomUUID, personal.complete, personal.createRule, personal.reopen);
+    const ticketToday = createTicketToday(createTicketTodayRepository(db), projectRepository);
+    const taskNotes = createTaskNoteRepository(db);
+    const habitRepository = createTicketHabitRepository(db);
+    const ticketHabits = createTicketHabits(habitRepository, projectRepository, projectTransaction);
+    // Whatever changed a task or a ticket, the other one follows in the same transaction.
+    function followTickets(now: Date) {
+      ticketToday.follow(now, taskId => {
+        const task = repository.findTask(taskId);
+        if (task?.status !== 'pending') return;
+        personal.complete(task, now);
+        repository.resolveTask(taskId, 'completed', now.toISOString());
+      });
+    }
+    const tasks = createTaskService(repository, taskTransaction, randomUUID, personal.complete, personal.createRule, personal.reopen,
+      () => ({ tickets: ticketToday.labels(), steps: ticketHabits.steps(), notes: { ...taskNotes.all(), ...ticketToday.results() } }),
+      (id, text, at) => {
+        const ticketId = ticketToday.ticketOf(id);
+        if (ticketId) projectRepository.setResult(ticketId, text, at); else taskNotes.set(id, text, at);
+      });
+    const books = createBooks(createBookRepository(db), projectRepository, projectTransaction, randomUUID, habitRepository.choices);
+    const projects = createProjectService(projectRepository, projectTransaction, randomUUID,
+      (id, now) => ({ book: books.read(id), log: books.log(id), effort: books.effort(id, localDay(now)) }));
+    const someday = createSomeday(createSomedayRepository(db), tasks.add, randomUUID, clock);
     return {
       tasks,
-      someday: createSomeday(createSomedayRepository(db), tasks.add, randomUUID, clock),
+      someday,
+      // An idea that is too big for one task becomes a project.
+      makeProject: (ideaId: string) => projectTransaction(now => someday.toProject(ideaId, title => {
+        const id = randomUUID();
+        projectRepository.insertProject({ id, title, description: '', coding: false, createdAt: now.toISOString() });
+        return id;
+      })),
+      // Puts a ticket into Today as a one-off task, by hand.
+      putIntoToday(ticketId: string) {
+        const ticket = ticketToday.check(ticketId);
+        tasks.add({ title: ticket.title, plannedDate: localDay(clock()), frequency: 'none' }, task => ticketToday.link(task.id, ticketId, clock()));
+        return ticket.projectId;
+      },
+      planned: ticketToday.planned,
+      ticketHabits,
+      books,
       goals: createGoals(createGoalRepository(db), randomUUID, clock, localDay),
       personal,
       insights: createInsights(createInsightRepository(db), taskTransaction),
@@ -63,15 +107,13 @@ export async function openWorkspaceStore(path: string, clock: () => Date = () =>
           personalRepository.savePreferences(JSON.stringify({ ...personal.preferences(), sound, volume, reducedMotion }));
         });
       },
-      projects: createProjectService(projectRepository, projectTransaction, randomUUID),
-      planDrafts,
+      projects,
+      split: createSplit(createSplitRepository(db), projectRepository, projectTransaction, randomUUID),
       publications: createPublicationRepository(db),
       linkedWork: createLinkedWorkRepository(db),
-      execution: createExecutionRepository(db),
       projectRepository,
       projectSettings: createProjectSettings(db),
       projectTransaction,
-      planApproval: createPlanApprovalService(planDrafts, createPlanApprovalRepository(db), projectRepository, projectTransaction, randomUUID),
       snapshot(name?: string) {
         taskTransaction(() => {});
         return createSnapshot(db, join(dirname(path), 'backups'), undefined, name);

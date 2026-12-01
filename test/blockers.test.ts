@@ -12,7 +12,7 @@ import { openWorkspaceStore } from '../src/workspace/store.ts';
 import { startWorkspaceServer } from '../src/workspace/server.ts';
 import { createProjectClient } from '../src/client/projects.ts';
 import { createActionClient } from '../src/client/actions.ts';
-import { projectActions } from '../src/shared/actions.ts';
+import { placeOf } from '../src/shared/path.ts';
 import { isTicketBlocked } from '../src/shared/dependencies.ts';
 import { parseProjectView } from '../src/shared/project-codec.ts';
 
@@ -28,7 +28,7 @@ test('blockers are independent of four statuses, gate both starts, survive resta
     const blocked = store.projects.view();
     assert.equal(blocked.tickets[0]!.status, 'backlog');
     assert.equal(isTicketBlocked(blocked.tickets[0]!, blocked.tickets, blocked.dependencies), true);
-    assert.equal(projectActions(store.projects.actions()).next, null);
+    assert.equal(placeOf(store.projects.actions()[0]!).now, null);
     assert.throws(() => store.projects.start(ticket.id), /blocker/);
     assert.throws(() => store.projects.setStatus(ticket.id, 'in_progress'), /blocker/);
     for (const reason of [null, 3, 'x'.repeat(1001)]) assert.throws(() => store.projects.setBlocker(ticket.id, { reason }));
@@ -45,9 +45,9 @@ test('blockers are independent of four statuses, gate both starts, survive resta
     store.projects.setPrerequisites(ticket.id, { prerequisiteIds: [input.id] });
     store.projects.setBlocker(ticket.id, { reason: '' });
     assert.equal(store.projects.view().tickets[0]!.status, 'backlog');
-    assert.equal(projectActions(store.projects.actions()).next, null, 'Clearing a manual reason does not clear prerequisite blockers.');
+    assert.equal(placeOf(store.projects.actions()[0]!).now, null, 'Clearing a manual reason does not clear prerequisite blockers.');
     store.projects.setStatus(input.id, 'done');
-    assert.equal(projectActions(store.projects.actions()).next?.ticket.id, ticket.id);
+    assert.equal(placeOf(store.projects.actions()[0]!).now?.id, ticket.id);
     store.projects.start(ticket.id); assert.equal(store.projects.view().tickets[0]!.status, 'in_progress');
     store.projects.setBlocker(ticket.id, { reason: 'Waiting again' });
     assert.equal(store.projects.view().tickets[0]!.status, 'in_progress');
@@ -68,8 +68,8 @@ test('blocker HTTP boundaries, checked responses and last Start checks preserve 
   view = await client.addTicket({ title: 'Work', milestoneId: view.milestones[0]!.id, description: '', acceptanceCriteria: '' });
   const id = view.tickets[0]!.id;
   await client.setBlocker(id, 'Wait for input');
-  assert.equal(projectActions(await actions.read()).next, null);
-  await assert.rejects(actions.start(id), /blocker/);
+  assert.equal(placeOf((await actions.read())[0]!).now, null);
+  await assert.rejects(client.setStatus(id, 'in_progress'), /blocker/);
   assert.equal((await fetch(server.origin + `/api/project-tickets/${id}/blocker`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"reason":"clear"}',
   })).status, 403);
@@ -83,8 +83,8 @@ test('blocker HTTP boundaries, checked responses and last Start checks preserve 
   assert.deepEqual(await client.read(), before);
   for (const blockReason of [undefined, 3, 'x'.repeat(1001)]) assert.throws(() => parseProjectView({ ...before, tickets: [{ ...before.tickets[0], blockReason }] }));
   view = await client.setBlocker(id, ''); assert.equal(view.tickets[0]!.status, 'backlog');
-  assert.equal(projectActions(await actions.read()).next?.ticket.id, id);
-  await actions.start(id); assert.equal((await client.read()).tickets[0]!.status, 'in_progress');
+  assert.equal(placeOf((await actions.read())[0]!).now?.id, id);
+  await client.setStatus(id, 'in_progress'); assert.equal((await client.read()).tickets[0]!.status, 'in_progress');
 });
 
 function prior(path: string, version: 6 | 7) {

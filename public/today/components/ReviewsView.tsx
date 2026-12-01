@@ -10,6 +10,7 @@ import type { HabitHistoryView } from '../../../src/shared/history.ts';
 import { againstText, amountText, analysisLine, barLabels, dayText, findingText, habitNotes, monthText, percent, periodText, timesText } from '../review-text.ts';
 import { readReviews, writeReviews } from '../local-state.ts';
 import type { ReviewMode } from '../local-state.ts';
+import { AskAi } from './AskAi.tsx';
 import { Bars, Heatmap, HeatmapLegend, StoppedHabits } from './HabitHistory.tsx';
 import { ChevronIcon, SparkIcon } from './Icons.tsx';
 
@@ -18,9 +19,9 @@ export function MonthPrompt({ month, busy, onOpen, onDismiss }: { month: string;
   return <section className="evening-prompt week-prompt glass" aria-label={t("New month")}>
     <span className="evening-icon"><SparkIcon /></span>
     <p><strong>{t("New month")}</strong> {t("See what you achieved in {0}.", monthText(month))}</p>
-    <div className="evening-actions">
-      <button className="primary" disabled={busy} onClick={onOpen}>{t("Review month")}</button>
-      <button className="text-button" disabled={busy} onClick={onDismiss}>{t("Not this month")}</button>
+    <div className="actions">
+      <button type="button" className="secondary-button" disabled={busy} onClick={onDismiss}>{t("Not this month")}</button>
+      <button type="button" className="secondary-button" disabled={busy} onClick={onOpen}>{t("Review month")}</button>
     </div>
   </section>;
 }
@@ -71,9 +72,9 @@ const figures = (row: StatRow) => [row.due ? timesText(row) : '', row.unit !== '
 
 // What was read for one period and view. The page keeps it until the next one is ready.
 interface Loaded { scope: Scope; value: string; stats: Stats; analysis: Analysis | null; habits: HabitHistoryView | null; written: string | null }
-async function load(scope: Scope, value: string, mode: ReviewMode): Promise<Loaded> {
+async function load(scope: Scope, value: string, mode: ReviewMode, month: string): Promise<Loaded> {
   const [stats, analysis, habits, written] = await Promise.all([readStats(scope, value), mode === 'analysis' ? readPeriodAnalysis(scope, value) : null,
-    scope === 'all' ? readHabitHistory() : null, mode === 'analysis' && scope === 'month' ? readAnalysis(value).catch(() => null) : null]);
+    scope === 'all' ? readHabitHistory() : null, mode === 'analysis' ? readAnalysis(month).catch(() => null) : null]);
   return { scope, value, stats, analysis, habits, written };
 }
 
@@ -108,6 +109,8 @@ export function ReviewsView({ today, initial, revision, busy, folds, past, pastC
   const [open, setOpen] = useState('');
   const [again, setAgain] = useState(0);
   const { scope, mode } = view, value = values[scope], key = [scope, value, mode].join();
+  // The month an AI tool writes about: the one shown, or the current one.
+  const month = scope === 'month' ? value : now.month;
   // What was read stays until something is saved, so moving back and forth is instant.
   const kept = useRef<{ revision: unknown; pages: Map<string, Loaded> }>({ revision: null, pages: new Map() });
   useEffect(() => {
@@ -116,10 +119,18 @@ export function ReviewsView({ today, initial, revision, busy, folds, past, pastC
     if (!Array.isArray(kept.current.revision) || current.some((item, index) => item !== (kept.current.revision as unknown[])[index])) kept.current = { revision: current, pages: new Map() };
     const { pages } = kept.current, page = pages.get(key);
     if (page) { setLoaded(page); setError(''); return; }
-    void load(scope, value, mode).then(result => { pages.set(key, result); if (active) { setLoaded(result); setError(''); } })
+    void load(scope, value, mode, month).then(result => { pages.set(key, result); if (active) { setLoaded(result); setError(''); } })
       .catch(failure => { if (active) setError(failure instanceof Error ? failure.message : 'Could not read this review.'); });
     return () => { active = false; };
   }, [key, today, revision, again]);
+  // Coming back from the AI app shows what it wrote.
+  const written = mode === 'analysis' && loaded ? loaded.written : undefined;
+  useEffect(() => {
+    if (written === undefined) return;
+    const focus = () => void readAnalysis(month).then(text => { if (text !== written) setAgain(count => count + 1); }, () => {});
+    window.addEventListener('focus', focus);
+    return () => window.removeEventListener('focus', focus);
+  }, [month, written]);
   // Two quick choices both count, so each builds on the one before and not on the last render.
   const latest = useRef(view);
   function choose(change: Partial<typeof view>) {
@@ -137,7 +148,7 @@ export function ReviewsView({ today, initial, revision, busy, folds, past, pastC
   const extras = !loaded ? [] : analysis ? [
     analysis.notes.length > 0 && <More key="notes" id="notes" title={t("In your words")} folds={folds}>
       <ul className="more-list">{analysis.notes.map(item => <li key={item.week}><span>{dayText(item.week)}</span><p>{item.note}</p></li>)}</ul></More>,
-    loaded.written && <More key="analysis" id="analysis" title={t("Analysis by your AI tool")} folds={folds}>
+    loaded.written && <More key="analysis" id="analysis" title={t("What AI wrote about {0}", monthText(month))} folds={folds}>
       <p className="review-note">{t("Read from your AI folder and shown as it is. It can be wrong.")}</p><pre className="analysis">{loaded.written}</pre></More>,
   ].filter(Boolean) : [
     repeats.length > 0 && <More key="repeats" id="repeats" title={t("Repeating tasks")} count={repeats.length} folds={folds}>
@@ -174,6 +185,7 @@ export function ReviewsView({ today, initial, revision, busy, folds, past, pastC
         {running && <p className="review-note">{t("Analysis counts through yesterday; today is not over.")}</p>}
         {loaded.scope === 'week' && <p className="review-note">{t("A week has only seven days, so this lists differences without judging them.")}</p>}
         {analysis.needed > 0 && <p className="review-note">{t("Patterns need about {0} more weeks of records.", analysis.needed)}</p>}
+        <AskAi key={month} today={today} month={month} about={scope === 'week' || scope === 'year' ? periodText(scope, value) : ''} />
       </section> : <Summary stats={stats} />}
       {rows.length > 0 && <section className="review-card glass habit-reviews" aria-label={t("Habits")}>
         <ul>{rows.map(row => {

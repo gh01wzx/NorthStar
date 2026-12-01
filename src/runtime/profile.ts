@@ -57,3 +57,10 @@ export function profilePorts(directory: string): number[] {
   const first = 20_000 + parseInt(createHash('sha256').update(path).digest('hex').slice(0, 8), 16) % 20_000;
   return [0, 1, 2, 3, 4].map(step => first + step);
 }
+
+// Notes for AI apps stay outside every profile, so an app that opens one is not a step away from the data.
+export function notesDirectory(dataRoot: string, profileDirectory: string, disposable: boolean): string {
+  if (disposable) return join(profileDirectory, 'notes');
+  const name = createHash('sha256').update(process.platform === 'win32' ? profileDirectory.toLowerCase() : profileDirectory).digest('hex').slice(0, 8);
+  return join(dataRoot, 'FocusFlow-notes', name);
+}

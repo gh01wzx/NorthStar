@@ -4,40 +4,41 @@ import { ProjectDialog } from './ProjectDialog.tsx';
 import { usePublicationController } from '../usePublicationController.ts';
 import { issueBody, issueTitle } from '../../../src/shared/publication.ts';
 
-export function PublicationPanel({ projectId, disabled, onOpenChange, onChanged }: {
-  projectId: string; disabled: boolean; onOpenChange(open: boolean): void; onChanged(): void;
+// Sends one ticket to GitHub as an Issue. Its full text is shown first, and nothing leaves before a yes.
+export function PublicationPanel({ projectId, ticketId, disabled, onOpenChange, onChanged }: {
+  projectId: string; ticketId: string; disabled: boolean; onOpenChange(open: boolean): void; onChanged(): void;
 }) {
   const [open, setOpen] = useState(false), [confirmed, setConfirmed] = useState(false);
-  const state = usePublicationController(projectId, open, onChanged);
-  const batch = state.state?.batch, buttonId = 'publication-' + projectId;
-  const numbers = new Map(batch?.items.filter(item => item.issueNumber !== null).map(item => [item.content.ticketId, item.issueNumber!]));
+  const state = usePublicationController(projectId, ticketId, open, onChanged);
+  const batch = state.state?.batch, buttonId = 'publication-' + ticketId;
+  // A batch approved earlier that did not finish comes first, because its Issues may already exist.
+  const shown = batch && (batch.items.some(item => item.content.ticketId === ticketId) || batch.approvedAt && batch.items.some(item => item.stage !== 'published')) ? batch : null;
+  const open_ = shown?.items.some(item => item.stage !== 'published') ?? false;
+  const numbers = new Map(shown?.items.filter(item => item.issueNumber !== null).map(item => [item.content.ticketId, item.issueNumber!]));
+  const working = state.busy || !!state.state?.busy;
   const close = () => { setOpen(false); setConfirmed(false); onOpenChange(false); };
   return <>
-    <button id={buttonId} className="secondary-button" disabled={disabled} onClick={() => { setOpen(true); onOpenChange(true); }}>{t("Publish approved work")}</button>
-    {open && <ProjectDialog title={t("Publish approved work")} locked={state.busy} onClose={close} returnFocusId={buttonId}>
-      <p>{t("This preview includes saved coding tickets, created by you or approved from a plan. Unapproved AI suggestions, manual task text, project notes, goals and credentials stay private. Publication never starts Codex.")}</p>
-      <p>{t("GitHub assigns Issue numbers after creation. The final title adds [ID] and prerequisite links use those assigned numbers. The recovery marker below is also public.")}</p>
-      <p>{t("Closing this dialog does not undo a publication already approved. Reopen it to inspect results.")}</p>
-      <p role="status" className="feedback">{state.state?.message}</p>
-      {state.error && <p role="alert" className="error">{state.error}</p>}
-      <button type="button" className="secondary-button" disabled={state.busy || state.state?.busy} onClick={() => { setConfirmed(false); void state.preview(); }}>{t("Preview publication")}</button>
-      {batch && <section aria-label={t("Publication preview")}>
-        <h3>{batch.repository.fullName}</h3><p>{batch.repository.private ? t('Private repository') : t('Public repository - anyone can read these Issues')}</p>
-        <p>{batch.approvedAt ? t('This batch is approved. Retry only resumes its existing content and identities.') : t('Review the public content before approval.')}</p>
-        {batch.items.every(item => item.stage === 'pending' && item.issueNumber === null) && <button type="button" className="secondary-button"
-          disabled={state.busy || state.state?.busy} onClick={() => { setConfirmed(false); void state.abandon(); }}>{t("Cancel unstarted publication")}</button>}
-        {batch.items.map(item => <section className="plan-milestone" key={item.content.ticketId}>
+    <button id={buttonId} type="button" className="secondary-button" disabled={disabled} onClick={() => { setOpen(true); onOpenChange(true); }}>{t("Send to GitHub")}</button>
+    {open && <ProjectDialog title={t("Send to GitHub")} locked={state.busy} onClose={close} returnFocusId={buttonId}>
+      {state.error ? <div role="alert" className="error">{t(state.error)}
+        <button type="button" disabled={working} onClick={() => void state.preview()}>{t("Retry")}</button></div>
+        : <p role="status" className="feedback">{t(state.state?.message ?? 'Preparing the text.')}</p>}
+      {shown && <section aria-label={t("Publication preview")}>
+        <h3>{shown.repository.fullName}</h3><p>{shown.repository.private ? t('Private repository') : t('Public repository - anyone can read these Issues')}</p>
+        {shown.items.map(item => <section className="plan-milestone" key={item.content.ticketId}>
           <h4>{issueTitle(item.content, item.issueNumber)}</h4>
-          <p>{t("Result:")} {item.stage}</p>{item.message && <p role="note">{item.message}</p>}
-          {item.issueNumber && <a href={'https://github.com/' + batch.repository.fullName + '/issues/' + item.issueNumber} target="_blank" rel="noreferrer">{t("Open Issue #")}{item.issueNumber}</a>}
-          <details><summary>{t("Public Issue content")}</summary><pre className="publication-content">{issueBody(item.content, numbers)}</pre></details>
+          {item.message && <p role="note">{t(item.message)}</p>}
+          {item.issueNumber && <a href={'https://github.com/' + shown.repository.fullName + '/issues/' + item.issueNumber} target="_blank" rel="noreferrer">{t("Open Issue #")}{item.issueNumber}</a>}
+          <pre className="publication-content">{issueBody(item.content, numbers)}</pre>
         </section>)}
-        {batch.items.some(item => item.stage !== 'published') && <>
-          <label className="plan-consent"><input type="checkbox" checked={confirmed} disabled={state.busy || state.state?.busy}
-            onChange={event => setConfirmed(event.target.checked)} />{t("I approve publishing this entire coding batch to the repository shown.")}</label>
-          <button type="button" className="primary" disabled={!confirmed || state.busy || state.state?.busy} onClick={() => {
-            setConfirmed(false); void state.publish(confirmed);
-          }}>{batch.approvedAt ? t('Resume approved publication') : t('Approve and publish batch')}</button>
+        {open_ && <>
+          <label className="plan-consent"><input type="checkbox" checked={confirmed} disabled={working}
+            onChange={event => setConfirmed(event.target.checked)} />{t("Send this text to the repository shown.")}</label>
+          <div className="actions">
+            {shown.items.every(item => item.stage === 'pending' && item.issueNumber === null) && <button type="button" className="secondary-button" disabled={working}
+              onClick={() => { void state.abandon()?.then(close); }}>{t("Do not send")}</button>}
+            <button type="button" className="primary" disabled={!confirmed || working} onClick={() => { setConfirmed(false); void state.publish(confirmed); }}>{t(shown.approvedAt ? "Continue sending" : "Send to GitHub")}</button>
+          </div>
         </>}
       </section>}
     </ProjectDialog>}

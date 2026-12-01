@@ -257,6 +257,14 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
     setSheet({ mode: 'create', id: crypto.randomUUID(), guided: true, cue });
   }
 
+  const ticketOf = (task: Task) => {
+    const of = view?.tickets[task.id];
+    return of ? { of, open: () => onWorkspaceChange('projects', { projectId: of.projectId, ticketId: of.id }) } : undefined;
+  };
+  const stepOf = (task: Task) => {
+    const of = task.recurrenceId ? view?.steps[task.recurrenceId] : undefined;
+    return of ? { of, open: () => onWorkspaceChange('projects', { projectId: of.projectId, ticketId: of.id }) } : undefined;
+  };
   function insight(task: Task) {
     const rule = ruleFor(task), minutes = amounts[task.id] ?? 0;
     return habitInsight(data?.tracks[task.recurrenceId ?? ''], { done: rule?.mode === 'minutes' ? minutes >= rule.target : false, started: minutes > 0 });
@@ -264,14 +272,14 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   function row(task: Task) {
     const rule = ruleFor(task);
     if (tab === 'due' && rule?.mode === 'minutes') {
-      return <ListItem key={task.id} className="habit-item"><HabitCard task={task} rule={rule} insight={insight(task)} state={personal} logged={amounts[task.id] ?? 0} week={flexible.get(task.id)}
+      return <ListItem key={task.id} className="habit-item"><HabitCard task={task} rule={rule} insight={insight(task)} state={personal} logged={amounts[task.id] ?? 0} week={flexible.get(task.id)} step={stepOf(task)}
         onEdit={edit} onRest={rest} onLogged={logged} /></ListItem>;
     }
     return <ListItem key={task.id} className="row-item">
       <TaskRow task={task} today={view!.today} busy={saving || !!task.recurrenceId && !data} completable={rule?.mode !== 'minutes'} rule={rule}
         focus={tab === 'due' && !task.recurrenceId
           ? { on: liveFocus.includes(task.id), full: liveFocus.length >= FOCUS_LIMIT, toggle: toggleFocus } : undefined}
-        votes={votesFor(rule)}
+        votes={votesFor(rule)} ticket={ticketOf(task)} note={view!.notes[task.id]}
         {...(tab === 'due' && isHabit(task) ? { insight: insight(task) } : {})}
         {...(data ? { onEdit: edit } : {})}
         {...(tab === 'history' && canReopen(task, view!) ? { onReopen: (id: string) => void state.reopen(id) } : {})}
@@ -320,7 +328,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
           {!panel && tab !== 'history' && <div className="header-actions">
             <button className="secondary-button new-button" disabled={!view || saving}
               onClick={() => setSheet({ mode: 'create', id: crypto.randomUUID() })}><PlusIcon />{t("New task")}</button>
-            <button className="primary" disabled={!view || saving}
+            <button type="button" className="secondary-button new-button" disabled={!view || saving}
               onClick={() => setSheet({ mode: 'create', id: crypto.randomUUID(), guided: true })}><SparkIcon />{t("New habit")}</button>
           </div>}
         </header>
@@ -358,8 +366,10 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
               <p className="feedback" role="status" aria-live="polite">
                 {t(message) || (!view && !error ? t('Loading your tasks.') : '')}
               </p>
-              {undo && view?.history.some(task => task.id === undo.id && canReopen(task, view)) && <button className="text-button" disabled={saving} onClick={() => void state.reopen(undo.id)}
+              {undo && view?.history.some(task => task.id === undo.id && canReopen(task, view)) && <button type="button" className="secondary-button" disabled={saving} onClick={() => void state.reopen(undo.id)}
                 aria-label={t(undo.status === 'completed' ? "Undo completing {0}" : "Undo resting or cancelling {0}", undo.title)}>{t("Undo")}</button>}
+              {undo?.status === 'completed' && view?.history.some(task => task.id === undo.id) && <button type="button" className="secondary-button" disabled={saving}
+                aria-label={t("Note for {0}", undo.title)} onClick={() => openEditor(view.history.find(task => task.id === undo.id), undefined)}>{t("Write the result")}</button>}
             </div>
             {tab === 'history' && view && pointsReady && <ReviewsView key={reviewMonth} today={today} initial={reviewMonth} revision={revision} busy={saving}
               folds={{ isOpen: key => !isFolded('reviews:' + key, true), toggle: key => toggleCard('reviews:' + key, true) }} onResume={state.resume}
@@ -393,7 +403,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
             })}
             {tab === 'upcoming' && view && someday.items.length > 0 && <FoldCard key="upcoming:someday" title={t("No date yet")} count={someday.items.length}
               folded={isFolded('upcoming:someday')} reduced={reduced} busy={saving} onToggle={() => toggleCard('upcoming:someday')}>
-              <SomedayList state={someday} today={today} disabled={saving} />
+              <SomedayList state={someday} today={today} disabled={saving} onProject={projectId => onWorkspaceChange('projects', { projectId })} />
             </FoldCard>}
             {view && tab !== 'history' && rows.length === 0 && (tab === 'due' || someday.items.length === 0) && (
               <div className="empty glass">
@@ -401,7 +411,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
                 <h3>{t(tabText[tab].emptyTitle)}</h3>
                 <p>{t(tabText[tab].emptyDescription)}</p>
                 {tab === 'due' && view.upcoming.length > 0 && (
-                  <button className="text-button" onClick={() => setTab('upcoming')}>
+                  <button type="button" className="secondary-button" onClick={() => setTab('upcoming')}>
                     {t("View what is planned")}
                   </button>
                 )}
@@ -414,7 +424,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
               return completed.length > 0 && <FoldCard key={key} title={t(category === 'habit' ? "Habits completed today" : "Tasks completed today")}
                 count={completed.length} folded={isFolded(key, true)} reduced={reduced} onToggle={() => toggleCard(key, true)}>
                 <ul className="task-list">{completed.map(task => <li key={task.id} className="row-item">
-                  <TaskRow task={task} today={view.today} busy={saving} onResolve={async () => false} {...(data ? { onEdit: edit } : {})}
+                  <TaskRow task={task} today={view.today} busy={saving} ticket={ticketOf(task)} note={view.notes[task.id]} onResolve={async () => false} {...(data ? { onEdit: edit } : {})}
                     {...(canReopen(task, view) ? { onReopen: (id: string) => void state.reopen(id) } : {})} />
                 </li>)}</ul>
               </FoldCard>;
@@ -431,7 +441,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
         <TaskSheet request={sheet} today={today} busy={saving} goals={goals.linkable} anchors={anchors} identities={data?.identities ?? []} habits={view?.recurrences.filter(isHabit).length ?? 0}
           reward={pinned && data ? { title: pinned.title, remaining: pinned.cost - data.balance } : null}
           onCreate={state.add}
-          onSavePlan={(id, update) => personal.savePlan(id, { ...update })} onRemove={personal.remove}
+          onSavePlan={(id, update) => personal.savePlan(id, { ...update })} onRemove={personal.remove} onNote={state.note} notes={view?.notes ?? {}}
           onClose={() => setSheet(null)} />
         <Celebration moment={moment} sound={{ on: settings.sound, volume: settings.volume }} onEnd={() => setMoment(null)}
           reduced={reduced} />

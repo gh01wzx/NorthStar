@@ -5,8 +5,6 @@ import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { SCHEMA_VERSION } from './database/schema.ts';
 import { localDataDirectory, selectProfile } from './runtime/profile.ts';
-import { createAiService } from './ai/service.ts';
-import { createAiRuntime } from './ai/runtime.ts';
 
 const dataRoot = localDataDirectory(join(homedir(), '.local', 'share'));
 const profile = selectProfile({ packaged: false, args: process.argv,
@@ -16,9 +14,7 @@ const customData = !process.argv.includes('--review') && process.env.FOCUSFLOW_D
 const dataDirectory = customData
   ? resolve(customData)
   : join(profile.directory, 'data');
-const ai = createAiService(createAiRuntime(dataRoot,
-  false, customData ? dataDirectory : profile.directory));
-const app = await startWorkspaceServer({ dataDirectory, workspaceLabel: customData ? null : profile.workspaceLabel, ai });
+const app = await startWorkspaceServer({ dataDirectory, workspaceLabel: customData ? null : profile.workspaceLabel });
 console.log(`FocusFlow: ${app.origin}`);
 console.log(`Local data: ${dataDirectory}`);
 console.log('Keep this window open. Ctrl+C stops the server.');

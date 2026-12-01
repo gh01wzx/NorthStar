@@ -7,11 +7,14 @@ export async function repositoryContext(id: string): Promise<RepositoryContext> 
   return result;
 }
 
-export async function projectSettings(id: string, input?: ProjectSettings): Promise<ProjectSettings> {
-  const response = await fetch('/api/projects/' + id + '/settings', input ? {
+async function settings(path: string, input?: unknown): Promise<ProjectSettings> {
+  const response = await fetch('/api/projects/' + path, input ? {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
   } : {});
   const result = await response.json() as ProjectSettings & { error?: string };
   if (!response.ok || !Number.isInteger(result.revision)) throw new Error(result.error ?? 'Could not read project settings.');
   return result;
 }
+export const projectSettings = (id: string, input?: ProjectSettings) => settings(id + '/settings', input);
+// Opens the system's folder window and saves the choice. Unchanged when it was closed.
+export const chooseProjectFolder = (id: string) => settings(id + '/folder', {});

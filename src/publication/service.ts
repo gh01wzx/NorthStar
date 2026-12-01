@@ -20,7 +20,6 @@ export function createPublicationService(repository: PublicationRepository, proj
   const messages = new Map<string, string>();
   function contents(projectId: string, ids?: Set<string>): IssueContent[] {
     const view = projects.view(projectId);
-    // Draft suggestions are separate records. Formal tickets were saved by the owner or approved from a plan.
     const coding = view.tickets.filter(ticket => ticket.executionMode === 'codex');
     return coding.filter(ticket => !ticket.coding?.issueNumber && (!ids || ids.has(ticket.id))).map(ticket => {
       const prerequisites = view.dependencies.filter(link => link.ticketId === ticket.id).map(link => view.tickets.find(item => item.id === link.prerequisiteId)!);
@@ -31,7 +30,7 @@ export function createPublicationService(repository: PublicationRepository, proj
   }
   function state(projectId: string): PublicationState {
     return { batch: repository.read(projectId), busy: active?.projectId === projectId,
-      message: messages.get(projectId) ?? 'Preview approved coding work before any GitHub publication. Manual work stays private.' };
+      message: messages.get(projectId) ?? 'Nothing is on GitHub until you approve its full text here.' };
   }
   async function publish(batch: PublicationBatch) {
     const id = batch.projectId;
@@ -99,9 +98,9 @@ export function createPublicationService(repository: PublicationRepository, proj
       try { linked = await provider.inspect(projectId); } catch { throw new PublicationError('Connect and inspect GitHub first. Check the App repository access; no permission is granted automatically.'); }
       if (closing || active) throw new PublicationError('Publication changed. Reopen before previewing.');
       const items = contents(projectId, ticketId ? new Set([ticketId]) : undefined);
-      if (!items.length) throw new PublicationError('Create coding tickets or approve coding tasks from a plan first.');
+      if (!items.length) throw new PublicationError('Add a coding ticket first.');
       if (items.some(item => item.title.length > 200)) throw new PublicationError('Keep coding task titles within 200 characters before publication.');
-      if (items.length > 200) throw new PublicationError('Publish a smaller approved plan first.');
+      if (items.length > 200) throw new PublicationError('Publish fewer tickets at once.');
       const view = projects.view(projectId);
       const ids = new Set([...items.map(i => i.ticketId), ...view.tickets.filter(t => t.coding?.issueNumber).map(t => t.id)]);
       if (items.some(item => item.prerequisites.some(p => !ids.has(p.ticketId)))) throw new PublicationError('Approve every coding prerequisite before publication.');
@@ -110,6 +109,7 @@ export function createPublicationService(repository: PublicationRepository, proj
         repository.insert({ id: randomUUID(), projectId, repository: linked, approvedAt: null,
           items: items.map(content => ({ content, stage: 'pending', issueNumber: null, message: '' })) });
       });
+      messages.delete(projectId);
       return state(projectId);
     },
     start(projectId: string, input: unknown) {

@@ -22,14 +22,12 @@
     "scripts/smoke-today.ts",
     "scripts/smoke-review.ts",
     "scripts/project-ui.ts",
-    "scripts/project-edit-ui.ts",
     "scripts/smoke-projects-browser.ts",
     "scripts/weekday-ui.ts",
     "scripts/github-ui.ts",
-    "scripts/ai-ui.ts",
+    "scripts/settings-ui.ts",
     "scripts/smoke-install-update.ts",
-    "scripts/project-board-ui.ts",
-    "scripts/plan-ui.ts",
+    "scripts/ticket-work-ui.ts",
     "scripts/manual-project-ui.ts",
     "scripts/task-window-ui.ts"
   ]

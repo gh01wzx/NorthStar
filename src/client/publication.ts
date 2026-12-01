@@ -11,7 +11,7 @@ export function createPublicationClient(transport: typeof fetch = fetch) {
     if (state.batch && state.batch.projectId !== projectId) throw new Error('Publication belongs to another project.');
     return state;
   }
-  return { read: (projectId: string) => request(projectId), preview: (projectId: string) => request(projectId, '/preview', {}),
+  return { read: (projectId: string) => request(projectId), preview: (projectId: string, ticketId?: string) => request(projectId, '/preview', ticketId ? { ticketId } : {}),
     publish: (projectId: string, batchId: string, confirm: boolean) => request(projectId, '/publish', { batchId, confirm }),
     abandon: (projectId: string, batchId: string) => request(projectId, '/abandon', { batchId, confirm: true }) };
 }

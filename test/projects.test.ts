@@ -176,7 +176,7 @@ test('project SQL constraints reject orphan parents and coding tickets', async t
   const db = new DatabaseSync(path);
   try {
     db.exec('PRAGMA foreign_keys=ON');
-    assert.throws(() => db.exec("INSERT INTO milestones VALUES('orphan','missing','Orphan','','2026-11-04T00:00:00Z')"), /FOREIGN KEY/);
+    assert.throws(() => db.exec("INSERT INTO milestones(id,project_id,title,description,created_at) VALUES('orphan','missing','Orphan','','2026-11-04T00:00:00Z')"), /FOREIGN KEY/);
     assert.throws(() => db.prepare('INSERT INTO project_tickets(id,milestone_id,title,description,acceptance_criteria,status,execution_mode,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)').run(
       'coding', milestone.id, 'Coding', '', '', 'done', 'codex', '2026-11-04T00:00:00Z', '2026-11-04T00:00:00Z'), /CHECK/);
     assert.equal(db.prepare('PRAGMA user_version').get()?.user_version, SCHEMA_VERSION);
@@ -195,7 +195,7 @@ test('project client uses the real API, keeps project selection and enforces req
   const client = createProjectClient((path, options) => fetch(server.origin + String(path), {
     ...options, headers: { ...options?.headers, Origin: server.origin },
   }));
-  assert.deepEqual(await client.read(), { projects: [], selectedProjectId: null, milestones: [], tickets: [], dependencies: [] });
+  assert.deepEqual(await client.read(), { projects: [], selectedProjectId: null, milestones: [], tickets: [], dependencies: [], ideas: [], parts: {}, book: null, log: [], effort: { total: 0, week: 0, weeks: [] }, planned: {}, habits: {}, habitChoices: [] });
   await client.addProject({ title: 'First', description: '' });
   const second = await client.addProject({ title: 'Second', description: '\u9879'.repeat(2000) });
   const projectId = second.selectedProjectId!;
@@ -222,17 +222,20 @@ test('project client uses the real API, keeps project selection and enforces req
 });
 
 test('project client rejects invalid nested data, foreign parents and unsupported execution modes', async () => {
-  const project = { id: 'a', title: 'A', description: '', createdAt: '2026-11-04T00:00:00Z' };
-  const milestone = { ...project, id: 'm', projectId: 'a' };
+  const project = { id: 'a', title: 'A', description: '', coding: false, createdAt: '2026-11-04T00:00:00Z' };
+  const milestone = { id: 'm', projectId: 'a', title: 'M', description: '', finishedAt: null, createdAt: project.createdAt };
   const ticket = { id: 't', projectId: 'a', milestoneId: 'm', title: 'Ticket', description: '', acceptanceCriteria: '',
-    status: 'backlog', blockReason: '', executionMode: 'manual', createdAt: project.createdAt, updatedAt: project.createdAt };
-  const valid = { projects: [project], selectedProjectId: 'a', milestones: [milestone], tickets: [ticket], dependencies: [] };
+    firstStep: '', minutes: null, result: '', doneAt: null, status: 'backlog', blockReason: '', executionMode: 'manual', createdAt: project.createdAt, updatedAt: project.createdAt };
+  const line = { id: 'l', kind: 'feeling', data: { text: 'Good', minutes: null }, ticketId: 't', milestoneId: null, at: project.createdAt };
+  const valid = { projects: [project], selectedProjectId: 'a', milestones: [milestone], tickets: [ticket], dependencies: [], ideas: [], parts: {}, book: null, log: [line], effort: { total: 0, week: 0, weeks: [] } };
   for (const payload of [null, { ...valid, selectedProjectId: 'missing' },
     { ...valid, milestones: [{ ...milestone, projectId: 'other' }] },
     { ...valid, tickets: [{ ...ticket, milestoneId: 'missing' }] },
     { ...valid, tickets: [{ ...ticket, executionMode: 'codex' }] },
     { ...valid, tickets: [{ ...ticket, status: 'completed' }] },
-    { ...valid, projects: [{ ...project, title: {} }] }]) {
+    { ...valid, projects: [{ ...project, title: {} }] }, { ...valid, projects: [{ ...project, coding: 1 }] }, { ...valid, milestones: [{ ...milestone, finishedAt: 'soon' }] },
+    { ...valid, tickets: [{ ...ticket, minutes: '5' }] }, { ...valid, ideas: [{ id: 'i' }] }, { ...valid, parts: { t: 'x' } }, { ...valid, habits: { t: {} } }, { ...valid, habitChoices: [{}] },
+    { ...valid, tickets: [{ ...ticket, doneAt: 'soon' }] }, { ...valid, book: { answers: {}, startedAt: project.createdAt, lockedAt: null } }, { ...valid, log: [{ ...line, kind: 'other' }] }, { ...valid, log: [{ ...line, at: 'soon' }] }, { ...valid, effort: { total: '1' } }]) {
     await assert.rejects(createProjectClient(async () => new Response(JSON.stringify(payload))).read(), /Could not read your projects/);
   }
   assert.deepEqual(await createProjectClient(async () => new Response(JSON.stringify(valid))).read(), valid);

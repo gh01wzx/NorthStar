@@ -106,6 +106,7 @@ export function useTodayController() {
   return {
     view, tab, setTab, busy, error, message, undo, refresh, settle,
     add: (draft: TaskDraft) => change(() => client.add(draft), draft.category === 'habit' ? 'Habit added.' : 'Task added.', { draft, inline: true }),
+    note: (id: string, text: string) => change(() => client.note(id, text), 'Note saved.', { inline: true }),
     // Returns whether the change was saved, so a checked circle can clear again after a failure.
     resolve: async (id: string, status: TaskResolution) => !await settle(id, status),
     // Replaces the status line, for feedback from Personal points actions such as a habit log.

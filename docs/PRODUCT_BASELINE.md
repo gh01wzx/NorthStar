@@ -7,7 +7,7 @@ Source: the owner's Personal & Projects Tracker brief v0.1 and later approvals. 
 - Windows first with macOS source support, personal use, single user, local data, no Tracker account.
 - Run from source with Start-FocusFlow.cmd on Windows or Start-FocusFlow.command on macOS. Personal data uses a stable profile; --review NAME opens a separate workspace that starts empty.
 - Low effort daily use: open easily, show the next action, reveal detail when needed.
-- Personal opens Today. Projects opens an action center with Review, running work and the next eligible Ticket.
+- Personal opens Today. Projects opens with the one step in front of each project.
 - Source and published development records are public; personal data and credentials remain private.
 - The interface supports English and Simplified Chinese. Source and docs use English. User-entered data keeps its language.
 
@@ -21,6 +21,7 @@ These choices follow findings about what people tend to prefer across cultures. 
 - **Moderate complexity.** Today shows only what helps now. Before adding anything to Today, check that it does not make the page busier; management tools belong where they are used, such as the task editor.
 - **Colors.** Blue and violet carry the brand. Avoid dark yellow, olive and brown, which people widely dislike; warnings use a clean red-orange.
 - **Natural motion.** Animations ease like physical objects (springs or eased curves), never move at a constant speed, and respect reduced motion.
+- **Three buttons, five places.** One colored button for what a screen is for, white buttons for the rest, round icons at the end of a row; red only confirms a deletion. A page's buttons are at its top right, a card's or window's at its bottom right with the main one last, deleting is at the bottom left, adding is the last line of a list, and editing a row is at its end (owner decision, 2026-12-01).
 - **Good peaks and endings.** Finishing something gets a small, quiet moment, and the day and week end with a short review.
 
 ## Personal
@@ -31,27 +32,42 @@ These choices follow findings about what people tend to prefer across cultures. 
 - Missed recurring periods remain recorded without accumulating overdue instances.
 - Recurrence editing, timezone and week-boundary defaults need explicit design/tests.
 - Day, week, month and year reviews lead with what was achieved and never shame a bad day. Showing up, maintaining and reaching the goal are separate; below the goal is not "not done". A change is named only when it is more than chance, and no review claims a cause (owner decision, 2026-11-30).
-- Analysis by AI happens outside FocusFlow: it only writes files to a folder the owner picks, off by default (owner decision, 2026-11-30).
+- Analysis by AI happens outside FocusFlow: it only writes files to a folder the owner picks, off by default (owner decision, 2026-11-30). One **Ask AI** button in Reviews opens the owner's AI app there; there is no AI anywhere else in Personal (owner decision, 2026-12-01).
 
 ## Projects
 
-- Project > Milestone > Ticket; checklists/acceptance criteria, no unlimited nesting.
-- Ticket fields: title, description, status, acceptance criteria, milestone, manual/Codex execution mode and optional dependencies.
-- States: Backlog, In Progress, Review, Done. Blocked is an independent notice: unfinished prerequisites link to their tickets; a manual reason can be added and cleared explicitly. Only unblocked Backlog work is eligible to start.
-- Manual tasks have no irrelevant GitHub/Codex controls.
-- Full hierarchy and Kanban remain available behind the simpler action center.
+Projects is project management for people; AI helps, and code is one kind of project (owner decision, 2026-12-01). Success is the right direction times enough effort: Personal is for effort, a project is for direction. No direction is known to be right ahead, so a project begins with questions that make it hard to fail, and then answers one question: which small step now?
+
+- **Questions first, and few.** Five, one on the screen at a time, each with an answer anyone can give, and each may be skipped except the goal and one way to fail. The core is thinking backwards: it was finished and failed, or it was never finished; why, and what is the opposite? A question that asks the same thing twice or cannot be answered before the work begins is left out (owner feedback, 2026-12-01). The first one fits any project, not only a product: what can you point at on the day it is done?
+- **Choose among several.** At least two ways are written down and one or more are taken. An early test always belongs to one way of failing, names it, and waits at the stage where it can be done (owner feedback, 2026-12-01).
+- **Expectations are locked at the start.** Answers may be added to, never changed. Only the habits that give their time may change, because they are links.
+- **The rules against failing are always in sight** on the project's page, and only there, so that the work does not drift: first what to hold on to, below it what happens otherwise, without alarm colors. After a drift, the owner names one small step that puts it right, and it comes in front. More ways to fail may be added on the way.
+- **Avoid a loss you cannot afford,** not every failure. Judge a decision apart from its result. When less than 60% of the planned time was given, the direction counts as untested.
+- **Stages are in a line, not a loop.** A personal work such as a text cannot be released as a smallest product, but how to find out before it is finished is asked. The path is written backwards, from the end down to what can begin today, and saved in the order it is done in.
+- **Linear and concrete.** One way, one stage, one step. Questions and examples ask for things one can point at: a verb, a number, a time (owner feedback, 2026-12-01).
+- **A record, and few words on the screen.** Drifts, lines after a step, crossings and the review make one book. Judgements cannot be deleted.
+
+- Project > Stage > Step (milestone and ticket in code and data). A step can be cut into smaller ones; no unlimited nesting.
+- Stages are in order and one is worked on at a time. Later stages and their steps stay out of sight, because seeing everything is pressure. They are hidden, never locked: the whole path is one click away.
+- A stage begins with its first steps and is over when the owner has what it is named after, not when its steps run out. It ends at a crossing that asks for things and facts, not for an opinion: go on, change direction, make it smaller, or stop.
+- A step says what to do, the first move, when it is done and what came out of it; more than 30 minutes asks to be cut. The steps of the current stage are numbers one can switch between, so that a whole stage can be prepared at once (owner feedback, 2026-12-01). Progress counts the current stage only.
+- Finishing brings the next step forward at once. An idea can be noted for a later stage and shows up when it comes.
+- Status, waiting and order are in the step's window and the whole path, not on the page. Settings open in a window. Code and GitHub show only in a project about code.
+- Projects and Personal connect by hand: a step can be put into Today, an idea for later can become a project, and a habit can give its time to a project or carry a step. A step and the task made from it share their status and their note; a habit lends its logged amount. Nothing else moves between them.
 
 ## AI and GitHub
 
-1. AI proposes a plan; the user edits/approves it before any Issue publication or execution.
-2. Approved coding Tickets create linked GitHub Issues.
-3. The user starts each Ticket individually after dependency checks.
-4. Codex works in a controlled environment and creates a branch/PR. Project checks require the owner's per-run choice; otherwise report them as not run. Default: one Ticket, one Issue and one PR.
-5. Review starts with a short change/test/risk summary. Deeper code questions and natural-language revisions are available.
-6. Review distinguishes evidence from inference, uses actual diff/code and seeks an independent check. Evidence/approval belongs to a specific head SHA.
-7. The user chooses changes or merge. Only an observed PR merge makes a coding Ticket Done and synchronizes its Issue.
+FocusFlow is not an AI app. It uses no API and no key: it hands a note to the AI desktop app the owner already pays for, and reads back text (owner decision, 2026-12-01). This replaced the in-app planning, coding runs, previews and reviews of earlier versions.
 
-Do not control existing Codex App UI/sessions or automatically start the next Ticket. GitHub/Codex authorization is separate from the local Tracker.
+1. The owner starts everything with a click and presses send in the AI app, where the model, effort, permissions and limits are chosen.
+2. Everything works without AI. In a project it only looks things up, with sources, and points at gaps, at most three, after the owner wrote something. It never writes an answer, proposes a path, changes or deletes. The owner ticks what to keep.
+   An ordinary conversation is the default, because it leaves nothing to clean up; a folder is for projects about code. The whole book can be handed over for an analysis, which comes back as text.
+3. **Let AI do it** is for code steps: the owner's app opens in the project folder with the step filled in. Branches, checks and pull requests follow the repository's own rules.
+4. A step reaches GitHub only when the owner sends that step and has seen its full text.
+5. Only an observed PR merge makes a step on GitHub Done. Other steps are Done when the owner says so.
+6. Notes hold one project. Of Personal, only the note of the whole book has anything: the habit the owner chose for the project and the project's hours per week. Answers are text: what cannot be read is shown and never acted on.
+
+Never press send for the owner, drive another app's window, start the next step automatically or use a subscription in the background.
 
 ## Personal-use delivery and quality
 
@@ -64,7 +80,7 @@ The owner requested implementation first and unified manual acceptance later. Lo
 ## MVP acceptance
 
 - Personal works across days and restarts: recurring instances reset correctly, temporary tasks remain pending and data persists.
-- A manual project can be planned, advanced and completed through the action center.
-- Tracker improves itself through approved planning, Issue creation, user-started coding, PR review/revision and observed merge synchronization. Reopening the same personal profile retains tasks; no formal update or distribution step is required.
+- A project can be thought through, locked, advanced, decided at its crossings and looked back on, with or without AI.
+- FocusFlow improves itself: a step is sent to GitHub, handed to the owner's AI app, and Done after its merge is observed. Reopening the same personal profile retains tasks.
 
 Mobile/cloud sync, Tracker accounts, multiple users, unattended execution/merge/deploy, complex calendars and unlimited nesting are out of scope. Simple habit reminders from the tray are in scope (owner decision, 2026-11-22): at a habit's planned time until it is checked in, and one evening note for habits still open.

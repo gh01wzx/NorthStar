@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright-core';
+import { closeWindow, openProject, openWindow } from './project-ui.ts';
 
 export async function exerciseGitHubUI(page: Page, projectTitle: string, screenshot?: string): Promise<void> {
   const sample = { available: true, connected: true, account: 'simulated-account' as string | null, clientId: 'Iv1.fixture',
@@ -38,15 +39,17 @@ export async function exerciseGitHubUI(page: Page, projectTitle: string, screens
     await route.fulfill({ json: sample });
   });
   // Remount so the initial status uses the clearly simulated fixture.
-  await page.getByRole('button', { name: 'Action center', exact: true }).click();
-  await page.getByRole('navigation', { name: 'Project list', exact: true })
-    .getByRole('button', { name: projectTitle, exact: true }).click();
-  await page.getByText('GitHub connection', { exact: true }).click();
+  await page.getByRole('button', { name: 'All projects', exact: true }).click();
+  await openProject(page, projectTitle);
+  const settings = await openWindow(page, 'Settings', 'Project settings');
+  const code = settings.getByRole('checkbox', { name: 'This project is about code', exact: true });
+  if (!await code.isChecked()) await code.click();
+  await settings.getByRole('tab', { name: 'Code and GitHub', exact: true }).click();
   await page.getByText('Simulated GitHub account for UI verification only.', { exact: true }).waitFor();
-  assert.equal(await page.locator('.github-settings').getAttribute('open'), null);
-  await page.getByText('Connection settings', { exact: true }).click();
+  assert.equal(await page.getByLabel('GitHub App client ID', { exact: true }).count(), 0);
+  await page.getByRole('button', { name: 'Connection settings', exact: true }).click();
   await page.getByLabel('GitHub App client ID', { exact: true }).waitFor();
-  await page.getByText('Connection settings', { exact: true }).click();
+  await page.getByRole('button', { name: 'Connection settings', exact: true }).click();
   if (screenshot) await page.locator('.github-connection').screenshot({ path: screenshot.replace('.png', '-choose.png') });
   await page.getByLabel('GitHub URL or owner/name', { exact: true }).fill('sample/public-work');
   await page.getByRole('button', { name: 'Inspect repository', exact: true }).click();
@@ -93,8 +96,8 @@ export async function exerciseGitHubUI(page: Page, projectTitle: string, screens
   await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   await page.locator('.github-account-row').getByText('Account: Not connected', { exact: true }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Check account and repositories', exact: true }).count(), 0);
-  await page.getByRole('heading', { name: projectTitle, exact: true }).waitFor();
   if (screenshot) await page.locator('.github-connection').screenshot({ path: screenshot.replace('.png', '-disconnected.png') });
   await page.unrouteAll({ behavior: 'wait' });
-  await page.locator('.github-connection > summary').click();
+  await closeWindow(page, 'Project settings');
+  await page.getByRole('heading', { name: projectTitle, exact: true }).waitFor();
 }

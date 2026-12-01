@@ -2,7 +2,8 @@ import type { GitHubRepository } from '../shared/github.ts';
 import type { IssueProvider, RemoteIssue } from '../publication/service.ts';
 import { IssueCreationRefused } from '../shared/publication.ts';
 import type { LinkedWorkProvider } from '../sync/service.ts';
-import { parseLinkedIssue, parseLinkedPull } from '../shared/linked-work.ts';
+import type { LinkedPull } from '../shared/linked-work.ts';
+import { closesIssue, parseLinkedIssue, parseLinkedPull } from '../shared/linked-work.ts';
 
 export type RepositoryRequest = <T>(projectId: string, expected: GitHubRepository | null,
   operation: (repository: GitHubRepository, request: (suffix: string, method?: string, body?: unknown) => Promise<unknown>) => Promise<T>) => Promise<T>;
@@ -11,6 +12,13 @@ export function parseRemoteIssue(value: unknown): RemoteIssue {
   if (!Number.isSafeInteger(item.number) || Number(item.number) < 1 || typeof item.title !== 'string' || item.title.length > 1000
     || !(item.body === null || typeof item.body === 'string' && item.body.length <= 1000000) || item.pull_request) throw new Error('GitHub Issue response is invalid.');
   return { number: item.number as number, title: item.title, body: item.body as string | null ?? '' };
+}
+// A list names the merge by its time; a single pull request says it outright.
+function parsePull(result: unknown, listed: boolean): LinkedPull {
+  const value = result && typeof result === 'object' ? result as Record<string, unknown> : {};
+  const head = value.head && typeof value.head === 'object' ? value.head as Record<string, unknown> : {};
+  return parseLinkedPull({ number: value.number, title: value.title, body: value.body ?? '', state: value.state, updatedAt: value.updated_at,
+    headSha: head.sha, merged: listed ? typeof value.merged_at === 'string' : value.merged, mergeCommitSha: value.merge_commit_sha ?? null });
 }
 export function createIssueProvider(run: RepositoryRequest): IssueProvider & LinkedWorkProvider {
   return {
@@ -25,13 +33,15 @@ export function createIssueProvider(run: RepositoryRequest): IssueProvider & Lin
     }),
     pull: (projectId, repository, number) => run(projectId, repository, async (_repository, request) => {
       if (!Number.isSafeInteger(number) || number < 1) throw new Error('Invalid pull request number.');
-      const result = await request('/pulls/' + number);
-      const value = result && typeof result === 'object' ? result as Record<string, unknown> : {};
-      const head = value.head && typeof value.head === 'object' ? value.head as Record<string, unknown> : {};
-      const pull = parseLinkedPull({ number: value.number, title: value.title, body: value.body ?? '', state: value.state, updatedAt: value.updated_at,
-        headSha: head.sha, merged: value.merged, mergeCommitSha: value.merge_commit_sha });
+      const pull = parsePull(await request('/pulls/' + number), false);
       if (pull.number !== number) throw new Error('Pull request identity changed.');
       return pull;
+    }),
+    findPull: (projectId, repository, issueNumber) => run(projectId, repository, async (_repository, request) => {
+      const result = await request('/pulls?state=all&sort=updated&direction=desc&per_page=50');
+      if (!Array.isArray(result)) throw new Error('Could not read pull requests.');
+      const found = result.filter(value => closesIssue(String((value as { body?: unknown } | null)?.body ?? ''), repository, issueNumber)).map(value => parsePull(value, true));
+      return found.find(pull => pull.merged) ?? found.find(pull => pull.state === 'open') ?? null;
     }),
     inspect: projectId => run(projectId, null, async repository => repository),
     find: (projectId, repository, marker) => run(projectId, repository, async (_repository, request) => {

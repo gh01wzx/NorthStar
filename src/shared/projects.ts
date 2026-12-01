@@ -1,3 +1,5 @@
+import type { Book, Effort, LogEntry } from './book.ts';
+
 export const TICKET_STATUSES = ['backlog', 'in_progress', 'review', 'done'] as const;
 export type TicketStatus = typeof TICKET_STATUSES[number];
 export type ExecutionMode = 'manual' | 'codex';
@@ -12,12 +14,26 @@ export const TICKET_STATUS_LABELS: Record<TicketStatus, string> = {
 export interface Project {
   id: string;
   title: string;
+  // What the project looks like when it is done.
   description: string;
+  // Only a project about software shows code and GitHub.
+  coding: boolean;
   createdAt: string;
 }
-export interface Milestone extends Project {
+// A stage of the path. The first one that is not finished is worked on; the others stay out of sight.
+export interface Milestone {
+  id: string;
   projectId: string;
+  title: string;
+  description: string;
+  finishedAt: string | null;
+  createdAt: string;
 }
+// Something noticed for a later stage, so it can be forgotten until then.
+export interface ProjectIdea { id: string; milestoneId: string | null; text: string; createdAt: string }
+// A habit that carries a step: what was logged for it since they were linked counts here.
+export interface StepHabit { id: string; title: string; unit: 'minutes' | 'count'; amount: number; target: number | null }
+export interface HabitChoice { id: string; title: string; unit: 'minutes' | 'count' }
 export interface ProjectTicket {
   id: string;
   projectId: string;
@@ -25,6 +41,12 @@ export interface ProjectTicket {
   title: string;
   description: string;
   acceptanceCriteria: string;
+  // The very first move, and about how long the step takes.
+  firstStep: string;
+  minutes: number | null;
+  // What came out of it: text, a link, a number.
+  result: string;
+  doneAt: string | null;
   status: TicketStatus;
   blockReason: string;
   executionMode: ExecutionMode;
@@ -38,14 +60,29 @@ export interface ProjectView {
   milestones: Milestone[];
   tickets: ProjectTicket[];
   dependencies: TicketDependency[];
+  ideas: ProjectIdea[];
+  // A step that was cut -> its smaller ones.
+  parts: Record<string, string[]>;
+  // What was thought before the start, what happened since, and the minutes given to it.
+  book: Book | null;
+  log: LogEntry[];
+  effort: Effort;
+  // Ticket -> the day it is planned for in Personal, while that task is open.
+  planned?: Record<string, string>;
+  // Ticket -> the habit that carries it, and the habits to choose from.
+  habits?: Record<string, StepHabit>;
+  habitChoices?: HabitChoice[];
 }
 export interface TicketDependency { ticketId: string; prerequisiteId: string }
 export interface EntityDraft {
   title: string;
   description: string;
 }
+export interface ProjectDraft extends EntityDraft { coding?: boolean }
 export interface TicketDetailsDraft extends EntityDraft {
   acceptanceCriteria: string;
+  firstStep?: string;
+  minutes?: number | null;
   executionMode?: ExecutionMode;
 }
 export function ticketLabel(ticket: ProjectTicket): string {

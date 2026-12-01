@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import { SCHEMA_VERSION } from '../src/database/schema.ts';
-import { launchPreview, processStamp, stopPreviewProcess } from '../src/execution/preview-process.ts';
+import { launchPreview, processStamp, stopPreviewProcess } from './preview-process.ts';
 import { localDataDirectory, selectProfile } from '../src/runtime/profile.ts';
 
 // One real source launch with an empty review profile on the disposable hosted Mac.

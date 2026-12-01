@@ -22,6 +22,8 @@ export interface DesktopHooks {
   reveal?(path: string): void;
   loginItem?: { get(): boolean; set(on: boolean): void };
   notify?(title: string, body: string): void;
+  // API keys and sign-ins that earlier versions saved and nothing uses now.
+  savedKeys?: { exist(): boolean; remove(): void };
   // Only the everyday desktop profile can keep its data in another folder. save(null) returns to the
   // default folder; restart reopens the app on the saved folder.
   dataLocation?: { defaultDirectory: string; choose(): Promise<string | null>; save(directory: string | null): void; restart(): void };
@@ -78,7 +80,8 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
       folder: backupFolder, folderError, canChooseFolder: !!desktop.chooseFolder, backupMode,
       loginItem: desktop.loginItem ? desktop.loginItem.get() : null, reminders,
       dataFile: join(resolve(paths.data), DATA_FILE), defaultData: !desktop.dataLocation || same(paths.data, desktop.dataLocation.defaultDirectory),
-      canMoveData: !!desktop.dataLocation, canReveal: !!desktop.reveal, canImport: !!desktop.dataLocation && !!desktop.openFile };
+      canMoveData: !!desktop.dataLocation, canReveal: !!desktop.reveal, canImport: !!desktop.dataLocation && !!desktop.openFile,
+      savedKeys: !!desktop.savedKeys?.exist() };
   }
   // A folder that already has FocusFlow data is used as it is. An empty folder receives the data; any
   // other folder gets a FocusFlow folder inside it, so the data never mixes with other files.
@@ -142,6 +145,10 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
       if (!folder) return status();
       save({ backupFolder: folder });
       return serial(backup).then(status);
+    },
+    removeSavedKeys() {
+      desktop.savedKeys?.remove();
+      return status();
     },
     clearFolder() {
       save({ backupFolder: '' });

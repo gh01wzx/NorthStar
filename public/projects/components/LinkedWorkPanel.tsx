@@ -33,7 +33,7 @@ export function LinkedWorkPanel({ ticketId, disabled, onLock, onChanged }: {
       {error && <p className="error" role="alert">{t(error)}</p>}
       {state && <>
         <p>{t("Last successful refresh:")} {state.lastSuccess ?? t('Never')}</p>
-        {state.error && <p className="error" role="alert">{state.error}</p>}
+        {state.error && <p className="error" role="alert">{t(state.error)}</p>}
         <p>{t("Local changed:")} {state.localChanged === null ? t('Unknown baseline') : state.localChanged ? t('Yes') : t('No')}{t(". GitHub changed:")} {state.remoteChanged === null ? t('Unknown baseline') : state.remoteChanged ? t('Yes') : t('No')}.</p>
         <p role="status">{state.matches ? t('Local and GitHub fields match.') : t('Fields differ or remote evidence is unavailable. Nothing is overwritten automatically.')}</p>
         <button type="button" className="secondary-button" disabled={busy || editing || disabled} onClick={() => void run('refresh')}>{t("Refresh linked work")}</button>
@@ -52,8 +52,8 @@ export function LinkedWorkPanel({ ticketId, disabled, onLock, onChanged }: {
           <label>{t("Local acceptance criteria")}<textarea maxLength={2000} disabled={busy} value={fields.acceptanceCriteria} onChange={event => setFields(current => ({ ...current, acceptanceCriteria: event.target.value }))} /></label>
           <p>{t("Saving updates only local fields. Edit the Issue explicitly on GitHub if you want the same public text; remote content is preserved here.")}</p>
           <label className="plan-consent"><input type="checkbox" checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.target.checked)} />{t("I confirm these local requirement changes.")}</label>
-          <button className="primary" disabled={busy || !confirmed}>{t("Save local requirements")}</button>
-          <button type="button" className="secondary-button" disabled={busy} onClick={() => { setEditing(false); setConfirmed(false); onLock(false); }}>{t("Cancel local changes")}</button>
+          <div className="actions"><button type="button" className="secondary-button" disabled={busy} onClick={() => { setEditing(false); setConfirmed(false); onLock(false); }}>{t("Cancel local changes")}</button>
+            <button className="primary" disabled={busy || !confirmed}>{t("Save local requirements")}</button></div>
         </form>}
         {!editing && <>
           <label className="plan-consent"><input type="checkbox" checked={confirmed} disabled={busy || disabled}

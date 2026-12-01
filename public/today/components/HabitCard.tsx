@@ -4,11 +4,11 @@ import type { FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { points } from '../../../src/shared/personal.ts';
 import type { ScoringRule } from '../../../src/shared/personal.ts';
-import type { Task } from '../../../src/shared/tasks.ts';
+import type { HabitStep, Task } from '../../../src/shared/tasks.ts';
 import { identityKey, nextTier, quickAmounts, tierLevel, tiersOf } from '../../../src/shared/habits.ts';
 import type { HabitInsight, Mark, TierLevel } from '../../../src/shared/habits.ts';
 import type { PersonalController } from '../usePersonal.ts';
-import { afterCue, cueText } from '../view-options.ts';
+import { afterCue, cueText, habitAmount } from '../view-options.ts';
 import { spring } from './Animated.tsx';
 import { CheckIcon, MoonIcon, PencilIcon } from './Icons.tsx';
 
@@ -55,10 +55,12 @@ function StepRing({ fill, label, done, title }: { fill: number; label: string; d
 // A timed or counted habit shows one step at a time: the two-minute version, then maintain, then the
 // goal. Each step closes its ring with a short note before the next one appears. A counted task has
 // its target as its only step. Details stay folded under the habit until it is clicked.
-export function HabitCard({ task, rule, insight, state, logged, week, onEdit, onRest, onLogged }: {
+export function HabitCard({ task, rule, insight, state, logged, week, step, onEdit, onRest, onLogged }: {
   task: Task; rule: ScoringRule; insight: HabitInsight; state: PersonalController;
   // The amount toward today's steps; a flexible weekly habit also shows its days this week.
   logged: number; week?: { done: number; times: number } | undefined;
+  // The step of a project this habit carries.
+  step?: { of: HabitStep; open(): void } | undefined;
   // first: this log is the first today, so it also casts a vote.
   onEdit(task: Task): void; onRest(task: Task): void; onLogged(task: Task, minutes: number, first: boolean): void;
 }) {
@@ -134,9 +136,10 @@ export function HabitCard({ task, rule, insight, state, logged, week, onEdit, on
             {stepLine}</motion.span>
         </AnimatePresence>
       </button>
-      <button className={level === 3 ? 'secondary-button' : 'primary'} disabled={busy || !!draft}
+      <button type="button" className="secondary-button" disabled={busy || !!draft}
         aria-label={t("Record {0}", task.title)} onClick={open}>{t("Record")}</button>
     </div>
+    {step && <p className="step-habit"><button type="button" className="task-project" onClick={step.open} title={t("Open in Projects")}>{step.of.step}</button><span>{habitAmount(step.of)}</span></p>}
     {/* Quick amounts save at once; another amount saves with Enter, and Esc closes. */}
     {draft && <form className="log-panel" onSubmit={save}
       onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); setDraft(undefined); } }}>
@@ -147,7 +150,7 @@ export function HabitCard({ task, rule, insight, state, logged, week, onEdit, on
       <div className="log-fields">
         <label>{t("Other amount")} <input type="number" min="1" max="1440" step="1" value={draft.amount} required autoFocus
           onChange={event => setDraft({ ...draft, amount: event.target.value })} /></label>
-        <div className="log-actions">
+        <div className="actions">
           <button type="button" className="secondary-button" onClick={() => setDraft(undefined)}>{t("Cancel")}</button>
           <button className="primary" disabled={busy || draft.day !== state.data?.day}>{t("Save")}</button>
         </div>
@@ -163,10 +166,10 @@ export function HabitCard({ task, rule, insight, state, logged, week, onEdit, on
         <p className="tier-line">{[habit ? t('Check in {0} · Maintain {1} · Goal {2}', amount(tiers.start), amount(tiers.maintain), amount(tiers.goal)) : '',
           points(rule.rate) + t(counted ? ' pt/count' : ' pt/min')].filter(Boolean).join(' · ')}<VoteCount votes={votes} /></p>
         {habit && <HabitTrack insight={insight} nudge={false} />}
-        <div className="habit-detail-actions">
-          <button type="button" className="text-button" disabled={state.busy} onClick={() => onEdit(task)}><PencilIcon />{t("Edit plan")}</button>
-          {!total && !week && <button type="button" className="text-button" disabled={state.busy} onClick={() => onRest(task)}>
+        <div className="actions">
+          {!total && !week && <button type="button" className="secondary-button" disabled={state.busy} onClick={() => onRest(task)}>
             <MoonIcon />{t(habit ? 'Rest today' : 'Cancel')}</button>}
+          <button type="button" className="secondary-button" disabled={state.busy} onClick={() => onEdit(task)}><PencilIcon />{t("Edit plan")}</button>
         </div>
       </motion.div>}
     </AnimatePresence>

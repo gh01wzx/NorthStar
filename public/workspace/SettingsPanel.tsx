@@ -97,7 +97,7 @@ export function SettingsPanel({ disabled }: { disabled: boolean }) {
   if (!context) return null;
   return <>
     <button id="workspace-settings" className="nav-item" disabled={disabled} onClick={() => setOpen(true)}>{t("Settings")}</button>
-    {open && <ProjectDialog centered title={t("Settings")} locked={false} returnFocusId="workspace-settings" onClose={() => setOpen(false)}>
+    {open && <ProjectDialog kind="settings" title={t("Settings")} locked={false} returnFocusId="workspace-settings" onClose={() => setOpen(false)}>
       <SettingsBody />
     </ProjectDialog>}
   </>;

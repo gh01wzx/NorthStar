@@ -1,6 +1,6 @@
 # Using FocusFlow
 
-Open `Start-FocusFlow.cmd` on Windows or `Start-FocusFlow.command` on macOS to build and open your everyday workspace. Personal and manual project work are available as soon as the local app opens. See [the README](../README.md) for setup.
+Open `Start-FocusFlow.cmd` on Windows or `Start-FocusFlow.command` on macOS to build and open your everyday workspace. Personal and Projects are available as soon as the local app opens. See [the README](../README.md) for setup.
 
 Closing the window keeps FocusFlow running in the tray (Windows) or the menu bar (Mac). Click its icon to open the window again, and choose **Quit FocusFlow** from the icon's menu to end it. Long lists show 20 entries at first; choose **Show more** for older ones.
 
@@ -21,7 +21,7 @@ Only the title is required; a new habit also needs its two-minute version, which
 
 ### Later
 
-**Later** in the sidebar holds everything that is not for today: planned tasks under **With a date**, and ideas under **No date yet**. Type an idea and press Enter. When one fits, choose **Today** or **Pick a date**: it becomes a one-off task on that date. The weekly review shows how many ideas wait there.
+**Later** in the sidebar holds everything that is not for today: planned tasks under **With a date**, and ideas under **No date yet**. Type an idea and press Enter. When one fits, choose **Today** or **Pick a date**: it becomes a one-off task on that date. An idea too big for one task can **Make a project** of the same name. The weekly review shows how many ideas wait there.
 
 ### Goals
 
@@ -50,6 +50,8 @@ Each habit you finish today gets a short, quiet moment that grows as the day fil
 
 After you complete or cancel a task, choose **Undo** next to the message. **Past tasks** in **Reviews > All**, **Habits completed today** and **Tasks completed today** offer **Reopen** for one-off tasks, and for a repeating occurrence while its period is current. Reopening a completed task returns the points it earned.
 
+A task can have a **note**: what came out of it, a link, or what to remember. Write it in the task window, or choose **Write the result** after you completed the task; the pencil of a completed task opens it later. A data file and the JSON export contain it.
+
 ### Focus
 
 Choose the star on up to three one-off tasks to make them today's **Focus**. They move to their own group at the top and show how many are done; the rest stay under **Other tasks**. A task you move to another date leaves the focus.
@@ -71,7 +73,7 @@ Once a habit has about a week of records, Today offers a **Weekly review** each 
 - **Showed up** counts any amount that reached the check-in step; a day below the goal is not a missed day. Rest and paused days are left out, and today counts once it is done. **Longest run** follows the rule of the chain on a habit's card: one miss is forgiven, two in a row end it.
 - **Analysis** compares, over days that are over. A week shows the same days of the week before and the average of four weeks, and is never judged: seven days are too few. A month shows the month before, the averages of three and twelve months, the same month a year before and its place among all months. A year shows the year before. **All** shows the last four weeks against everything before them, your usual time, and whether a goal may be set too high.
 - **A rise or fall** is named only when it is more than usual ups and downs, after correcting for everything compared. All habits together are compared only over those due in both periods. Weekday, trend and "go together" patterns appear only once confirmed, after several months of records, and never claim a cause.
-- **Below the habits**, lines open the rest. Data has the repeating tasks and, in **All**, **Past tasks** (the latest done and cancelled ones, where you can reopen one), **Points and corrections**, and **Graduated and stopped habits** (**Start again** brings one back from today). Analysis has the lines you wrote about your weeks and, for a month, the analysis your AI tool wrote. A line without content is left out.
+- **Below the habits**, lines open the rest. Data has the repeating tasks and, in **All**, **Past tasks** (the latest done and cancelled ones, where you can reopen one), **Points and corrections**, and **Graduated and stopped habits** (**Start again** brings one back from today). Analysis has the lines you wrote about your weeks and what your AI app wrote about the month (see [Ask AI](#ask-ai)). A line without content is left out.
 
 Changing a plan never changes how past days are counted: each day keeps the plan it had. Plans replaced before FocusFlow kept them are read back once from your backups, where they can be found.
 
@@ -101,45 +103,89 @@ Your tasks, habits and settings are one file, `tracker.db`. **Settings > Data** 
 
 To restore a backup by hand, follow the recovery steps in the development guide.
 
-### Files for AI analysis
+### Ask AI
 
-**Settings > Data > Files for AI analysis** is off until you choose a folder. FocusFlow then keeps a `FocusFlow-AI` folder inside it with your records as tables (`data`), the last twelve monthly reports (`reports`), and fixed instructions (`ASK.md`, `SCHEMA.md`). It is updated once a day while FocusFlow is open, or with **Update now**.
+**Ask AI** in **Reviews > Analysis** is the only AI button in Personal. It updates the files below, opens Claude or ChatGPT in that folder with one line filled in, and you choose the model there and press send. What the app writes about the month shows in Analysis when you come back.
+
+**Settings > Data > Files for AI analysis** is off until you choose a folder; **Ask AI** asks for one the first time. FocusFlow then keeps a `FocusFlow-AI` folder inside it with your records as tables (`data`), the last twelve monthly reports (`reports`), and fixed instructions (`ASK.md`, `SCHEMA.md`). It is updated once a day while FocusFlow is open, or with **Update now**.
 
 - **Claude Code or Codex:** open the folder. Both read their own pointer file there; ask for this month's analysis.
 - **Another local app that opens folders:** open the folder and ask it to follow `ASK.md`.
 - **An app that takes a file only:** give it `ONE-FILE.md`, which holds everything in one file.
 
-The instructions ask for an analysis in `ai/YYYY-MM.md`. FocusFlow keeps it at the bottom of that month's analysis in Reviews as plain text and never acts on it. It never changes or deletes anything in `ai`.
+The instructions ask for an analysis in `ai/YYYY-MM.md`. FocusFlow shows it under Analysis in Reviews as plain text and never acts on it. It never changes or deletes anything in `ai`.
 
-FocusFlow itself sends nothing and starts no AI. The AI you open there sends what it reads to its own provider, and a folder in a cloud drive is synced. **Hide titles, notes and goals** replaces them with codes such as A01. **Stop writing** leaves the files where they are; delete the folder yourself when you no longer want it.
+FocusFlow itself sends nothing. The AI you open there sends what it reads to its own provider, and a folder in a cloud drive is synced. **Hide titles, notes and goals** replaces them with codes such as A01. **Stop writing** leaves the files where they are; delete the folder yourself when you no longer want it.
 
 ## Projects
 
-The **Action center** lists tickets waiting for review, work in progress and the next eligible Backlog ticket. Start a manual ticket to move it to **In progress**. Open the ticket to read its description and acceptance criteria. For coding tickets, use the run panel inside the ticket.
+Personal is for **effort**, a project is for **direction**. Five questions find the direction before you begin; then you see one small step at a time, with the rules you set against failing in sight. Everything you write becomes the **book** of the project, which you read again at the end.
 
-Choose **New project** in the sidebar, add a milestone and then create a ticket. Use the milestone selector and **New ticket** in either the milestone list or the status board. The board shows all milestones. A ticket uses Backlog, In progress, Review or Done. To change the title, description or acceptance criteria, open its details and choose **Edit ticket**. A failed save keeps your draft.
+### Before the start
 
-**Set prerequisites** links a ticket to work that needs to finish first. **Add blocker** records an external reason. Follow a blocker link to the exact ticket. A Backlog ticket becomes eligible once its prerequisites are Done and its manual blocker is cleared. Starting it remains your choice.
+**New project** asks for a name, then one question at a time. Skip what does not fit.
 
-To remove a project, choose **Delete project** and type its name. This permanently removes its local tasks and project history. GitHub Issues and pull requests, and the worktree files, stay available.
+1. On the day it is done, what can you point at? A video that is online, a result sheet, 500 meters without a stop. If you like, also what you want it for.
+2. Which ways lead there? Write at least two and tick the ones you take, one or several, each with a reason.
+3. What do you bet: by which day, what do you expect besides the thing itself, how sure are you (50% unless you move it), and what do you lose at most?
+4. You did it all, and still it failed. Why? For each reason: what you hold on to while you work, and, if you can, how to test before it is finished whether it fails for that reason.
+5. You did not get through. Why? What do you hold on to, how many hours a week does it get, and which habits in Personal count them? Tick the ones you have, several if you like, or make a daily habit right there.
 
-## Optional connections
+The last two think backwards: what would make it fail for sure, and what is the opposite? Write as many reasons as you see, up to five each. Only the first answer and one way it may fail are needed. What you write saves itself. **Lock it and start** closes the answers: you can add to them later in the book, but never change them, so that memory cannot rewrite what you expected.
 
-Open **AI connection** above **Settings**. Choose OpenAI, Claude or DeepSeek to enter an API key. Connecting reads the provider's model list. Pick the connection and model in a project before sending a request. For Codex, run `npm run ai:install` from the source checkout and follow **Sign in with ChatGPT**. Uses are charged to the selected ChatGPT Codex allowance. For the optional DeepSeek Harness, install the CLI shown in the dialog and save a key there, or supply the existing `DEEPSEEK_API_KEY` environment setting. Compatible API connections can use a configured endpoint and key. These requests use the selected API balance. Open **Settings > General** to change the interface language, startup workspace or size; changes apply at once. Each local profile keeps its own preferences.
+Then walk backwards from the end. It is in the top row, and you can shorten it. Below each row write what it needs, one thing you can point at, down to what you can begin today. Each row is a **stage**. Below the rows you see the order you will do them in, which is the other way round. A stage begins with the first few small steps.
 
-The desktop protects saved API keys with Windows encryption or the macOS Keychain.
+If question four named such a test, one more screen asks in which stage you can do it. When that stage comes, the test is waiting there as a step you can add.
 
-Open **GitHub connection** in the project to authorize an account and link a repository. The app prompts for explicit approval before publishing. [GitHub setup and permissions](GITHUB_CONNECTION.md)
+A project from an earlier version has no book yet. **Answer the questions** on its page adds one.
 
-## Plan and run work
+### One step at a time
 
-- **AI plan draft** turns a project goal into an editable proposal. Check the model and effort before generating. Review selected milestones, tickets and dependencies before approving the draft.
-- **Run AI** in a ticket can break the work into smaller tickets or produce a written result. Assign every original acceptance item to a selected child before creating tickets.
-- **Context and settings** holds project requirements, local repository, preview command and separate model choices. **Read repository references** shows excerpts from committed documents. Edit an excerpt and save settings to add it. This read uses no model calls.
-- Use **Run coding ticket** to review the source folder, destination visibility, base commit and model before starting. If an Issue is needed, review the exact proposed Issue. If setup fails after publishing it, refresh the run details so the app can use the existing Issue. **Publish approved work** is also available for a batch of approved coding tickets.
-- Codex runs in the prepared ticket worktree. Scope fixes, Stop and permission choices are in the ticket. The selected context and exact prompt are recorded locally. DeepSeek and compatible API coding drafts a patch for explicit tracked text files. Review the saved diff and choose **Apply this patch** or **Discard patch**.
-- **Preview** opens the saved command from that ticket's worktree. For FocusFlow use `focusflow`, which opens a separate named review workspace. For a web project use an `npm run SCRIPT` entry that reports a loopback address. Use **Stop preview** to stop the tracked process. If the app cannot verify its identity, close the old preview manually.
-- Review the actual diff and destination before publishing a PR. Refresh review evidence after the PR head, ticket requirements or project context changes. Ask for explanations or request a revision from the ticket. Merge explicitly on GitHub. FocusFlow marks the coding ticket Done after it observes the matching merge.
+The page shows **Only this one now**. The steps of the stage are numbers above it: a check is done, a ring is the one in front, and a dot says that it is described already. Click a number to look at another step, the plus to add some.
+
+The card has three lines, and they save themselves: what you **start with**, **done when**, and the **result**, which takes a text, a link or a number, before or after the step is done. Enter goes on to the next line and from the last one to the next step, so you can describe a whole stage without the mouse. A habit can carry the step. The pencil edits everything else.
+
+- **What you hold on to** stays at the top, with what happens otherwise. **I drifted** writes it into the book and asks for one small step that puts it right now, which comes in front. **Another way it may fail** adds what you find out on the way; it stays in the book beside the locked answers.
+- **Direction** and **effort** are one line: what you decided last or how sure you were, the hours of this week, and from the second week on the share of the planned time since the start.
+- **Done** brings the next step forward. If you like, write what came out of it, one line about how it was, and the minutes when no habit counts them. **Undo** takes the step back. **Do this first** on another step brings that one to the front.
+- **Still too big** cuts the step into smaller ones, which take its place. It is done with its last part.
+- **Put into Today** makes one task for today, labelled with its project; click the label to open the step. The note of the task and the result of the step are the same text. Finishing the task finishes the step, and undoing it takes that back. Cancelling or deleting the task only takes it off your day.
+- **Waiting for something?** in the step's window lets the next step come forward until you clear it.
+
+Later stages stay out of sight. **The whole path** shows everything when you want it: open a stage to see its steps, add, edit, move or delete, or go back to a finished one. **Note an idea for later** keeps a thought for a later stage; it is offered when that stage begins.
+
+### The crossing and the review
+
+A stage is over when you have what it is named after, not when its steps run out. After the last step it asks **Is it there now?** and shows your results: **Not yet, more steps**, or **Yes, it is there**. Then, or on the day of your bet, a **crossing** asks what exactly you have now (your results are filled in), what came out differently than you thought, and whether you held on to each rule. Then you decide, with one fact that speaks for it: go on, change direction, make it smaller, or stop. When less than 60% of the planned time was given, it says that the direction has hardly been tried.
+
+At the end **Look back** asks four things: whether it came out as you bet, better or worse, whether direction, effort or luck decided it, what you keep and change next time, and how it feels.
+
+**The book** shows all of it on one page: the locked answers with what you added, what was found, the results, every drift, line and crossing with its date, the hours of each week, and the review. **Copy it all** copies it as text.
+
+### Effort from Personal
+
+Habits with minutes can give their time to a project: tick them in question five or in the project's settings. Their minutes count from the day the answers were locked. In a step's window, **Carried by a habit** links one step to a habit with minutes or counts, such as reading for the step "Read the first book", with a total if you like; its minutes count until the step is done. A record counts once, and you still decide when a step is done.
+
+### Let AI look things up
+
+You do the thinking. AI is one button at the top right of a question, **Look up, fill gaps**, and it shows only after you wrote something. FocusFlow calls no model and needs no API key: it writes a note, opens the app you already have, and reads the answer back as text.
+
+1. **Look up** asks for facts about what you wrote, each with a source. **Fill gaps** asks for at most three things that are missing or do not fit. Neither writes your answer.
+2. Choose **Claude** or **ChatGPT**. A conversation leaves no folder or project behind; in a project about code a folder is also offered. Claude opens with the note filled in, or copied when it is long; for ChatGPT the note is copied. Choose the model and effort there and press send.
+3. Copy its answer, come back and choose **Read the clipboard**, or paste it. FocusFlow reads the clipboard only when you choose this. A wrong format is read as far as possible, and the rest is shown as text.
+4. Tick what you want to keep. A gap in the stages or steps becomes a row you can change; everything else is kept beside the question with its source.
+
+**Let AI read it** in the book hands over the whole record for an analysis and keeps the answer as text. **What the note says** always shows the note first. A note holds this project; of Personal it holds only the names of the project's habits and their hours per week, and only in the note of the whole book. Other habits are never in it.
+
+### Settings, code and GitHub
+
+**Settings** on a project opens a window with its name, its background for notes and, only after you turn on **This project is about code**, the project folder and GitHub.
+
+- Set a step's **Work type** to **Code**. **Let Claude do it** or **Let ChatGPT do it** in its window opens Claude Code or Codex in the project folder with the step filled in: what to do, when it is done, the Issue, and the background. Choose the model and effort there and press send. The app works by the repository's own rules, on a branch, and is told not to merge.
+- **Send to GitHub** appears when the project is linked to a repository. It shows the full text of one step first and creates the Issue only after you tick the box. [GitHub setup and permissions](GITHUB_CONNECTION.md)
+- A step on GitHub moves to **Review** when an open pull request says it closes the Issue, and is **Done** when that pull request merges. FocusFlow looks when you open **All projects**. Merge on GitHub yourself.
+
+API keys saved by versions up to 1.1 can be deleted in **Settings > Data**. **Delete project** in the project's settings asks you to type "delete" and removes its book, stages, steps and ideas; Issues and pull requests on GitHub stay.
 
 ## Review workspaces and recovery
 

@@ -5,7 +5,7 @@ type TaskApi = ReturnType<typeof createTaskService> & { snapshot(): Promise<Snap
 
 type TaskRoute =
   | { kind: 'view' | 'add' | 'addRecurrence' | 'backup' | 'focus' }
-  | { kind: 'resolve' | 'reopen' | 'reschedule' | 'stop' | 'resume'; id: string };
+  | { kind: 'resolve' | 'reopen' | 'reschedule' | 'note' | 'stop' | 'resume'; id: string };
 
 export function matchTaskRoute(method: string | undefined, path: string): TaskRoute | undefined {
   if (method === 'GET' && path === '/api/tasks') return { kind: 'view' };
@@ -16,6 +16,8 @@ export function matchTaskRoute(method: string | undefined, path: string): TaskRo
   if (path === '/api/focus') return { kind: 'focus' };
   const reschedule = /^\/api\/tasks\/([a-f0-9-]{36})\/reschedule$/.exec(path);
   if (reschedule?.[1]) return { kind: 'reschedule', id: reschedule[1] };
+  const note = /^\/api\/tasks\/([a-f0-9-]{36})\/note$/.exec(path);
+  if (note?.[1]) return { kind: 'note', id: note[1] };
   const resolve = /^\/api\/tasks\/([a-f0-9-]{36})\/resolve$/.exec(path);
   if (resolve?.[1]) return { kind: 'resolve', id: resolve[1] };
   const reopen = /^\/api\/tasks\/([a-f0-9-]{36})\/reopen$/.exec(path);
@@ -50,6 +52,11 @@ export async function dispatchTaskRoute(
     }
     case 'reopen': {
       const task = store.reopen(route.id);
+      return task ? { status: 200, body: { task, view: store.view() } }
+        : { status: 404, body: { error: 'Task not found' } };
+    }
+    case 'note': {
+      const task = store.note(route.id, input);
       return task ? { status: 200, body: { task, view: store.view() } }
         : { status: 404, body: { error: 'Task not found' } };
     }

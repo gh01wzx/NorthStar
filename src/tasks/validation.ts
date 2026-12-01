@@ -31,3 +31,8 @@ export function taskInput(input: unknown): { title: string; plannedDate: string 
   if (!validDate(value.plannedDate)) throw new TaskInputError('Choose a valid planned date.');
   return { title: value.title.trim(), plannedDate: value.plannedDate };
 }
+export function noteText(input: unknown): string {
+  const text = input && typeof input === 'object' ? (input as Record<string, unknown>).text : undefined;
+  if (typeof text !== 'string' || text.length > 4000) throw new TaskInputError('Keep the note within 4000 characters.');
+  return text.trim();
+}

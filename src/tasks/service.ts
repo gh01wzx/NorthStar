@@ -1,9 +1,9 @@
 import { localDay, nextOccurrence, validDate } from '../shared/calendar.ts';
 import { firstSelectedDate, nextScheduledDate, occurrenceEnd, scheduleDay } from '../shared/weekdays.ts';
 import { FOCUS_LIMIT, HABIT_FREQUENCIES, HISTORY_LIMIT } from '../shared/tasks.ts';
-import type { RecurrenceRule, Task } from '../shared/tasks.ts';
+import type { RecurrenceRule, Task, TaskView } from '../shared/tasks.ts';
 import type { TaskRepository } from './repository.ts';
-import { recurrenceInput, taskInput, TaskInputError } from './validation.ts';
+import { noteText, recurrenceInput, taskInput, TaskInputError } from './validation.ts';
 import { buildTaskView } from './view.ts';
 
 export type TaskTransaction = <T>(operation: (now: Date) => T) => T;
@@ -11,13 +11,15 @@ export type TaskTransaction = <T>(operation: (now: Date) => T) => T;
 export function createTaskService(repository: TaskRepository, transaction: TaskTransaction, nextId: () => string,
   onComplete: (task: Task, now: Date) => void = () => {},
   onCreate: (subject: string, repeating: boolean, input: unknown, now: Date) => void = () => {},
-  onReopen: (task: Task, now: Date) => void = () => {}) {
+  onReopen: (task: Task, now: Date) => void = () => {},
+  links: () => Pick<TaskView, 'tickets' | 'steps' | 'notes'> = () => ({ tickets: {}, steps: {}, notes: {} }),
+  saveNote: (id: string, text: string, at: string) => void = () => {}) {
   const tomorrowOf = (today: string) => nextOccurrence(today, 'daily') ?? today;
   return {
     view: () => transaction(now => {
       const today = localDay(now);
       return buildTaskView(today, repository.listPendingTasks(), repository.listRecentHistory(HISTORY_LIMIT),
-        repository.listActiveRules(), { today: repository.focus(today), tomorrow: repository.focus(tomorrowOf(today)) });
+        repository.listActiveRules(), { today: repository.focus(today), tomorrow: repository.focus(tomorrowOf(today)) }, links());
     }),
     // Replace the focus for today or tomorrow. A new choice must be an open one-off task due by that day;
     // tasks already in the list stay allowed after they are completed.
@@ -50,6 +52,12 @@ export function createTaskService(repository: TaskRepository, transaction: TaskT
       repository.rescheduleTask(id, plannedDate);
       return repository.findTask(id);
     }),
+    // A note on a task, open or done. One that came from a step of a project shares the step's result.
+    note: (id: string, input: unknown): Task | undefined => transaction(now => {
+      const task = repository.findTask(id);
+      if (task) saveNote(id, noteText(input), now.toISOString());
+      return task;
+    }),
     // afterAdd runs in the same transaction, for example to remove the Someday idea it came from.
     add: (input: unknown, afterAdd: (task: Task) => void = () => {}): Task => transaction(now => {
       const { title, plannedDate } = taskInput(input);
@@ -59,6 +67,8 @@ export function createTaskService(repository: TaskRepository, transaction: TaskT
       };
       repository.insertTask(task);
       onCreate(task.id, false, input, now);
+      const note = (input as { note?: unknown }).note;
+      if (note !== undefined) saveNote(task.id, noteText({ text: note }), now.toISOString());
       afterAdd(task);
       return task;
     }),

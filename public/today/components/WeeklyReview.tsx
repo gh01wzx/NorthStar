@@ -25,9 +25,9 @@ export function WeekPrompt({ busy, onOpen, onDismiss }: { busy: boolean; onOpen(
   return <section className="evening-prompt week-prompt glass" aria-label={t("New week")}>
     <span className="evening-icon"><SparkIcon /></span>
     <p><strong>{t("New week")}</strong> {t("Take a minute to see how your habits went and tune them for the week ahead.")}</p>
-    <div className="evening-actions">
-      <button className="primary" disabled={busy} onClick={onOpen}>{t("Review week")}</button>
-      <button className="text-button" disabled={busy} onClick={onDismiss}>{t("Not this week")}</button>
+    <div className="actions">
+      <button type="button" className="secondary-button" disabled={busy} onClick={onDismiss}>{t("Not this week")}</button>
+      <button type="button" className="secondary-button" disabled={busy} onClick={onOpen}>{t("Review week")}</button>
     </div>
   </section>;
 }
@@ -132,20 +132,20 @@ function ReviewBody({ today, reviews, votes, busy, onTarget, onGraduate, onEditP
           {review.marks.map((mark, index) => <i key={index} data-mark={mark} />)}</span>}
         <p className="review-note">{done ? t(done) : advice(review)}</p>
       </div>
-      {!done && confirming === review.id ? <div className="close-actions">
-        <button className="primary" disabled={busy} aria-label={t("Confirm graduating {0}", review.title)}
+      {!done && confirming === review.id ? <div className="row-actions">
+        <button type="button" className="secondary-button" disabled={busy} onClick={() => setConfirming('')}>{t("Keep it")}</button>
+        <button type="button" className="secondary-button" disabled={busy} aria-label={t("Confirm graduating {0}", review.title)}
           onClick={() => void save(review, onGraduate(review), 'Graduated. Well done.')}>{t("Graduate")}</button>
-        <button className="text-button" disabled={busy} onClick={() => setConfirming('')}>{t("Keep it")}</button>
-      </div> : !done && <div className="close-actions">
-        {(suggestion.kind === 'grow' || suggestion.kind === 'ease') && suggestion.target !== null && <button className="primary" disabled={busy}
+      </div> : !done && <div className="row-actions">
+        {(suggestion.kind === 'grow' || suggestion.kind === 'ease') && suggestion.target !== null && <button type="button" className="secondary-button" disabled={busy}
           aria-label={t("Change {0} to {1} minutes a day", review.title, suggestion.target)}
           onClick={() => void save(review, onTarget(review, suggestion.target!), t("Now {0} min a day.", suggestion.target!))}>
           {t("Make it {0} min", suggestion.target!)}</button>}
         {suggestion.kind === 'ease' && <button className="secondary-button" disabled={busy} aria-label={t("Edit plan for {0}", review.title)}
           onClick={() => onEditPlan(review)}><PencilIcon />{t("Edit plan")}</button>}
-        {suggestion.kind === 'stack' && <button className="primary" disabled={busy} aria-label={t("Stack a new habit after {0}", review.title)}
+        {suggestion.kind === 'stack' && <button type="button" className="secondary-button" disabled={busy} aria-label={t("Stack a new habit after {0}", review.title)}
           onClick={() => onStack(review)}><SparkIcon />{t("Stack a habit")}</button>}
-        {suggestion.kind === 'graduate' && <button className="primary" disabled={busy} aria-label={t("Graduate {0}", review.title)}
+        {suggestion.kind === 'graduate' && <button type="button" className="secondary-button" disabled={busy} aria-label={t("Graduate {0}", review.title)}
           onClick={() => setConfirming(review.id)}>{t("Graduate")}</button>}
       </div>}
     </ListItem>;
@@ -178,7 +178,7 @@ function ReviewBody({ today, reviews, votes, busy, onTarget, onGraduate, onEditP
           </ul>}
           {someday > 0 && <div className="someday-note">
             <p>{t(someday === 1 ? "{0} idea waits in Later. Plan it for this week?" : "{0} ideas wait in Later. Plan one or two for this week.", someday)}</p>
-            <button type="button" className="quiet-button" disabled={busy} onClick={onOpenLater}>{t("Open Later")}</button>
+            <button type="button" className="secondary-button" disabled={busy} onClick={onOpenLater}>{t("Open Later")}</button>
           </div>}
         </div>}
       </section>}

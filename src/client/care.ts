@@ -18,6 +18,8 @@ export const chooseBackupFolder = async () => parseCareStatus(await request('/ch
 export const clearBackupFolder = async () => parseCareStatus(await request('/clear-folder', {}));
 export const saveCarePreferences = async (change: { loginItem?: boolean; reminders?: boolean; backupMode?: BackupMode }) =>
   parseCareStatus(await request('/preferences', change));
+// Deletes the API keys and the Codex sign-in that earlier versions saved.
+export const removeSavedKeys = async () => parseCareStatus(await request('/remove-keys', {}));
 export const revealData = async () => parseCareStatus(await request('/reveal-data', {}));
 export const chooseDataFolder = async () => parseDataMove(await request('/data-choose', {}));
 export const defaultDataFolder = async () => parseDataMove(await request('/data-default', {}));

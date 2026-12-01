@@ -1,5 +1,5 @@
 export const APPLICATION_ID = 0x46464c57;
-export const SCHEMA_VERSION = 34;
+export const SCHEMA_VERSION = 38;
 // Schema 1 is an explicit synthetic prior product schema, not a historic release.
 export const MIGRATIONS = [
   { version: 1, sql: `PRAGMA application_id=${APPLICATION_ID};
@@ -304,4 +304,56 @@ export const MIGRATIONS = [
     baseline_done INTEGER NOT NULL, baseline_total INTEGER NOT NULL,
     status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','stopped')), created_at TEXT NOT NULL
   );` },
+  // A ticket put into Today and the task made from it, and the note a project or ticket waits on.
+  { version: 35, sql: `CREATE TABLE ticket_tasks (
+    task_id TEXT PRIMARY KEY, ticket_id TEXT NOT NULL REFERENCES project_tickets(id) ON DELETE CASCADE,
+    before_status TEXT NOT NULL, task_status TEXT NOT NULL, added_at TEXT NOT NULL
+  );
+  CREATE INDEX ticket_tasks_ticket ON ticket_tasks(ticket_id);
+  CREATE TABLE ai_notes (subject TEXT PRIMARY KEY, id TEXT NOT NULL, created_at TEXT NOT NULL);` },
+  // A project is a path of stages in order, with one small step in front. Steps say how to begin and
+  // how long they take; ideas wait for a later stage; a habit can carry a step.
+  { version: 36, sql: `ALTER TABLE projects ADD COLUMN coding INTEGER NOT NULL DEFAULT 0 CHECK(coding IN (0,1));
+  UPDATE projects SET coding=1 WHERE EXISTS(SELECT 1 FROM coding_tickets c JOIN project_tickets t ON t.id=c.ticket_id JOIN milestones m ON m.id=t.milestone_id WHERE m.project_id=projects.id)
+    OR EXISTS(SELECT 1 FROM project_settings s WHERE s.project_id=projects.id AND COALESCE(json_extract(s.settings_json,'$.sourcePath'),'')<>'');
+  ALTER TABLE milestones ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE milestones ADD COLUMN finished_at TEXT;
+  UPDATE milestones SET position=(SELECT COUNT(*) FROM milestones o WHERE o.project_id=milestones.project_id
+    AND (o.created_at<milestones.created_at OR o.created_at=milestones.created_at AND o.rowid<=milestones.rowid));
+  ALTER TABLE project_tickets ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE project_tickets ADD COLUMN first_step TEXT NOT NULL DEFAULT '';
+  ALTER TABLE project_tickets ADD COLUMN minutes INTEGER CHECK(minutes IS NULL OR minutes BETWEEN 1 AND 600);
+  UPDATE project_tickets SET position=(SELECT COUNT(*) FROM project_tickets o WHERE o.milestone_id=project_tickets.milestone_id
+    AND (o.created_at<project_tickets.created_at OR o.created_at=project_tickets.created_at AND o.rowid<=project_tickets.rowid));
+  UPDATE project_tickets SET status='done' WHERE status='review' AND id IN (SELECT ticket_id FROM ticket_ai WHERE json_array_length(draft_json,'$.children')>0);
+  UPDATE milestones SET finished_at=(SELECT MAX(t.updated_at) FROM project_tickets t WHERE t.milestone_id=milestones.id)
+    WHERE NOT EXISTS(SELECT 1 FROM project_tickets t WHERE t.milestone_id=milestones.id AND t.status<>'done');
+  CREATE TABLE project_ideas (
+    id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    milestone_id TEXT REFERENCES milestones(id) ON DELETE SET NULL, text TEXT NOT NULL, created_at TEXT NOT NULL
+  );
+  CREATE INDEX project_ideas_project ON project_ideas(project_id);
+  CREATE TABLE ticket_habits (
+    ticket_id TEXT PRIMARY KEY REFERENCES project_tickets(id) ON DELETE CASCADE,
+    recurrence_id TEXT NOT NULL, target INTEGER CHECK(target IS NULL OR target BETWEEN 1 AND 100000), since TEXT NOT NULL
+  );` },
+  // The book of a project: the answers given before it began, locked at the start, and a log of what
+  // happened and what the owner made of it.
+  { version: 37, sql: `CREATE TABLE project_books (
+    project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+    answers_json TEXT NOT NULL CHECK(json_valid(answers_json)), started_at TEXT NOT NULL, locked_at TEXT
+  );
+  CREATE TABLE project_log (
+    id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK(kind IN ('feeling','addition','signal','need','fact','gate','review','analysis')),
+    ticket_id TEXT REFERENCES project_tickets(id) ON DELETE SET NULL, milestone_id TEXT REFERENCES milestones(id) ON DELETE SET NULL,
+    data_json TEXT NOT NULL CHECK(json_valid(data_json)), created_at TEXT NOT NULL
+  );
+  CREATE INDEX project_log_project ON project_log(project_id,created_at);
+  CREATE INDEX project_log_ticket ON project_log(ticket_id);
+  ALTER TABLE project_tickets ADD COLUMN done_at TEXT;
+  UPDATE project_tickets SET done_at=updated_at WHERE status='done';` },
+  // Where the result of a step goes, and a note on any task. A task made from a step shares its result.
+  { version: 38, sql: `ALTER TABLE project_tickets ADD COLUMN result TEXT NOT NULL DEFAULT '';
+  CREATE TABLE task_notes (task_id TEXT PRIMARY KEY, text TEXT NOT NULL, updated_at TEXT NOT NULL);` },
 ] as const;
