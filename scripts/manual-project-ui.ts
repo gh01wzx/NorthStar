@@ -22,7 +22,7 @@ export async function completeManualProject(page: Page): Promise<ProjectView> {
     const beforePersonal = (await personalView(page)).due;
     await workspace(page, 'Projects');
     await newProject(page, PROJECT, 'One sentence that says what matters');
-    await choosePath(page, ['Read']);
+    await choosePath(page, ['Read', 'Write']);
     await beginStage(page, ['Read the sample paragraph']);
     await finishStep(page, 'Read the sample paragraph');
     await crossOver(page);

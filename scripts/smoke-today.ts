@@ -292,9 +292,13 @@ try {
     await page.screenshot({ path: join(artifacts, 'projects.png'), fullPage: true });
     mark('project-restart'); await closeApp(); page = await launch();
     const personalAfterProjects = await page.evaluate(async () => (await fetch('/api/tasks')).json()) as TaskView;
-    // Projects adds to Personal only the task that was put into Today from a ticket.
+    // Projects adds to Personal only the task that was put into Today from a ticket, and the habit made for the project.
+    const made = personalAfterProjects.recurrences.filter(rule => !rolled.recurrences.some(item => item.id === rule.id));
+    assert.deepEqual(made.map(rule => rule.title), ['Work on the video']);
     assert.equal(Object.keys(personalAfterProjects.tickets).length, 1);
-    assert.deepEqual({ ...personalAfterProjects, tickets: {}, history: personalAfterProjects.history.filter(task => !personalAfterProjects.tickets[task.id]) }, rolled);
+    const other = (task: TaskView['due'][number]) => task.recurrenceId !== made[0]!.id && !personalAfterProjects.tickets[task.id];
+    assert.deepEqual({ ...personalAfterProjects, tickets: {}, due: personalAfterProjects.due.filter(other), history: personalAfterProjects.history.filter(other),
+      recurrences: personalAfterProjects.recurrences.filter(rule => rule.id !== made[0]!.id) }, rolled);
     await workspace(page, 'Projects'); await openProject(page, EDITED_PROJECT);
     await waitForStep(page, 'Begin with the tower');
     assert.deepEqual(await page.evaluate(async () => (await fetch('/api/project-actions')).json()) as ProjectView[], projects);

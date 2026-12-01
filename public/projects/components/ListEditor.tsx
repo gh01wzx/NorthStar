@@ -1,14 +1,14 @@
 import { t } from '../../workspace/locale.ts';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowUpIcon, CloseIcon, FlagIcon, PlusIcon } from '../../today/components/Icons.tsx';
+import { ArrowUpIcon, CloseIcon, PlusIcon } from '../../today/components/Icons.tsx';
 
 const LIMIT = 12;
 
 // A list written row by row: Enter goes on to the next row, the last line adds one.
-export function ListEditor({ rows, onChange, label, add, placeholder = '', disabled = false, limit = LIMIT, end }: {
-  rows: string[]; onChange(rows: string[]): void; label: string; add: string; placeholder?: string; disabled?: boolean; limit?: number;
-  // What the list leads to. It is always the last row and cannot be changed here.
-  end?: string;
+export function ListEditor({ rows, onChange, label, add, placeholder, disabled = false, backwards = false }: {
+  rows: string[]; onChange(rows: string[]): void; label: string; add: string; placeholder?(index: number): string; disabled?: boolean;
+  // Written from the end: the last row is done first.
+  backwards?: boolean;
 }) {
   const list = useRef<HTMLDivElement>(null);
   const focus = useRef<number | null>(null);
@@ -18,7 +18,7 @@ export function ListEditor({ rows, onChange, label, add, placeholder = '', disab
     focus.current = null;
   });
   const insert = (index: number) => {
-    if (rows.length >= limit) return;
+    if (rows.length >= LIMIT) return;
     focus.current = index;
     onChange([...rows.slice(0, index), '', ...rows.slice(index)]);
   };
@@ -26,8 +26,8 @@ export function ListEditor({ rows, onChange, label, add, placeholder = '', disab
   const up = (index: number) => onChange(rows.map((row, place) => place === index - 1 ? rows[index]! : place === index ? rows[index - 1]! : row));
   return <div className="rows" role="group" aria-label={label} ref={list}>
     {rows.map((row, index) => <div className="row" key={index}>
-      <span className="row-number" aria-hidden="true">{index + 1}</span>
-      <input value={row} maxLength={300} disabled={disabled} aria-label={label + ' ' + (index + 1)} placeholder={index ? '' : placeholder}
+      <span className="row-number" aria-hidden="true">{backwards ? rows.length - index : index + 1}</span>
+      <input value={row} maxLength={300} disabled={disabled} aria-label={label + ' ' + (index + 1)} placeholder={placeholder?.(index) ?? ''}
         onChange={event => onChange(rows.map((item, place) => place === index ? event.target.value : item))}
         onKeyDown={event => {
           if (event.nativeEvent.isComposing) return;
@@ -37,8 +37,7 @@ export function ListEditor({ rows, onChange, label, add, placeholder = '', disab
       <button type="button" className="icon-button" disabled={disabled || !index} aria-label={t('Move up {0}', row || index + 1)} title={t('Move up')} onClick={() => up(index)}><ArrowUpIcon /></button>
       <button type="button" className="icon-button" disabled={disabled} aria-label={t('Delete {0}', row || index + 1)} title={t('Delete')} onClick={() => remove(index)}><CloseIcon /></button>
     </div>)}
-    {rows.length < limit && <button type="button" className="add-row" disabled={disabled} onClick={() => insert(rows.length)}><PlusIcon />{add}</button>}
-    {end && <p className="row-end"><FlagIcon /><span>{end}</span></p>}
+    {rows.length < LIMIT && <button type="button" className="add-row" disabled={disabled} onClick={() => insert(rows.length)}><PlusIcon />{add}</button>}
   </div>;
 }
 export const written = (rows: string[]) => rows.map(row => row.trim()).filter(Boolean);

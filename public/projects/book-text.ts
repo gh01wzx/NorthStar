@@ -1,7 +1,7 @@
 import { t } from '../workspace/locale.ts';
 import { percent } from '../today/review-text.ts';
 import { dateText } from '../today/view-options.ts';
-import { effortAgainstPlan, guardsOf } from '../../src/shared/book.ts';
+import { effortAgainstPlan } from '../../src/shared/book.ts';
 import type { Answers, Cause, Decision, Guard, LogEntry } from '../../src/shared/book.ts';
 import { localDay } from '../../src/shared/calendar.ts';
 import { stepsOf } from '../../src/shared/path.ts';
@@ -12,7 +12,7 @@ import type { ProjectView } from '../../src/shared/projects.ts';
 export const BOOK_QUESTIONS = ['want', 'other', 'bet', 'direction', 'effort'] as const;
 export type BookQuestion = typeof BOOK_QUESTIONS[number];
 export const questionText: Record<BookQuestion, { title: string; hint: string }> = {
-  want: { title: 'What will there be when it is done?', hint: 'A sentence or two that anyone could check. Say who gets what from it.' },
+  want: { title: 'What exactly will you make?', hint: 'The thing itself: how long, about what, for whom. What you expect to happen with it comes two questions later.' },
   other: { title: 'Is there another way to do it? Why not that one?', hint: 'You only know that you chose well when there was something to choose from.' },
   bet: { title: 'What do you bet on this?', hint: 'It is locked when you start. On that day you put it beside what really happened.' },
   direction: { title: 'It is finished, and still it failed. Why?', hint: 'Think backwards: what would make it fail for sure? Then do the opposite.' },
@@ -28,15 +28,15 @@ const reviewText = { happened: 'What really happened', next: 'Next time', feelin
 export const hoursText = (minutes: number) => minutes < 60 ? t('{0} min', minutes) : t('{0} h', (Math.round(minutes / 6) / 10).toLocaleString(document.documentElement.lang));
 export const dayOf = (at: string) => dateText(localDay(new Date(at)));
 
+const guardText = ({ cause, rule }: Guard) => [cause, rule && t('So I hold on to: {0}', rule)].filter(Boolean).join(' → ');
 // An answer as lines. Empty when nothing was written.
 export function answerLines(key: BookQuestion, value: Answers, habit = ''): string[] {
   const lines = ({
     want: [value.want],
     other: [value.other, value.why && t('Not that one, because: {0}', value.why)],
     bet: [value.until && t('By {0}', dateText(value.until)), value.expect && t('I expect: {0}', value.expect), value.confidence === null ? '' : t('How sure: {0}', value.confidence + '%'), value.lose && t('At worst I lose: {0}', value.lose)],
-    direction: [value.direction.cause && t('It fails because: {0}', value.direction.cause), value.direction.rule && t('So I hold on to: {0}', value.direction.rule), value.test && t('Found out early by: {0}', value.test)],
-    effort: [value.effort.cause && t('It stops because: {0}', value.effort.cause), value.effort.rule && t('So I hold on to: {0}', value.effort.rule),
-      value.hours === null ? '' : t('{0} a week', hoursText(Math.round(value.hours * 60))), habit && t('Counted by: {0}', habit)],
+    direction: [...value.direction.map(guardText), value.test && t('Found out early by: {0}', value.test)],
+    effort: [...value.effort.map(guardText), value.hours === null ? '' : t('{0} a week', hoursText(Math.round(value.hours * 60))), habit && t('Counted by: {0}', habit)],
   } satisfies Record<BookQuestion, (string | null)[]>)[key];
   return lines.map(line => line?.trim() ?? '').filter(Boolean);
 }
@@ -48,11 +48,12 @@ export const stageTitle = (view: ProjectView, entry: LogEntry) => view.milestone
 export function entryLines(view: ProjectView, entry: LogEntry): string[] {
   switch (entry.kind) {
     case 'feeling': return [stepTitle(view, entry), entry.data.text, entry.data.minutes ? hoursText(entry.data.minutes) : ''].filter(Boolean);
-    case 'signal': return [t('Drifted: {0}', entry.data.text), entry.data.response].filter(Boolean);
+    case 'signal': return [t('Drifted: {0}', entry.data.text), entry.data.response && t('Put right with: {0}', entry.data.response)].filter(Boolean);
+    case 'addition': return [entry.data.rule === undefined ? entry.data.text : guardText({ cause: entry.data.text, rule: entry.data.rule })];
     case 'gate': {
-      const { happened, decision, why } = entry.data, guards = view.book ? guardsOf(view.book.answers) : [];
+      const { happened, guards, decision, why } = entry.data;
       return [stageTitle(view, entry) ? t('After the stage {0}: {1}', stageTitle(view, entry), t(decisionText[decision])) : t('On the day: {0}', t(decisionText[decision])), why && t('Why: {0}', why), happened && t('What really happened: {0}', happened),
-        ...guards.map(guard => { const kept = entry.data[guard.side]; return kept ? t(keptText[kept]) + t(': ') + guardLine(guard) : ''; })].filter(line => !!line);
+        ...guards.map(guard => t(keptText[guard.kept]) + t(': ') + guard.text)].filter(line => !!line);
     }
     case 'review': return [...REVIEW_PARTS.filter(part => entry.data[part]).map(part => t(reviewText[part]) + t(': ') + entry.data[part]), entry.data.cause ? t('What decided it: {0}', t(causeText[entry.data.cause])) : ''].filter(Boolean);
     case 'fact': return [entry.data.text, entry.data.note].filter(Boolean);

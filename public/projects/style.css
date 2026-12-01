@@ -48,7 +48,7 @@
 .project-form { display: grid; gap: 8px; }
 .project-form label { color: var(--text-secondary); font-size: 13px; font-weight: 500; }
 .project-form input, .project-form textarea, .step-form input:not([type="checkbox"]), .step-form textarea, .step-form select, .github-connection input:not([type="checkbox"]),
-.settings-section input:not([type="checkbox"]):not([type="range"]), .settings-section textarea, .cut textarea, .questions textarea, .question-field > input, .row input, .feeling-line > input {
+.settings-section input:not([type="checkbox"]):not([type="range"]), .settings-section textarea, .cut textarea, .questions textarea, .question-field > input, .row input, .feeling-line > input, .step-details input {
   width: 100%; min-width: 0; min-height: 38px; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
   background: var(--surface); color: var(--text); font-weight: 400;
 }
@@ -64,8 +64,6 @@ nav[aria-label="Project list"] .nav-item { overflow-wrap: anywhere; }
 .row { display: flex; align-items: center; gap: 4px; }
 .row input { flex: 1; }
 .row-number { flex: none; width: 22px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
-.row-end { display: flex; align-items: flex-start; gap: 8px; margin: 2px 0 0; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--accent-text); font-size: 13.5px; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
-.row-end .icon { width: 17px; height: 17px; margin-top: 2px; }
 
 /* One question at a time */
 .questions { display: grid; gap: 16px; padding: 18px 24px 22px; border-radius: var(--radius-lg); }
@@ -96,13 +94,26 @@ nav[aria-label="Project list"] .nav-item { overflow-wrap: anywhere; }
 
 /* What to hold on to, in sight the whole time, and the day of the bet */
 .guards { display: grid; margin-top: 14px; padding: 4px 16px; border-radius: var(--radius-lg); }
-.guard { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+.guard { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
 .guard + .guard { border-top: 1px solid var(--separator); }
 .guard > .icon { flex: none; width: 32px; height: 32px; padding: 7px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
 .guard p { flex: 1; display: grid; gap: 1px; min-width: 0; margin: 0; }
 .guard strong { font-size: 14px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
 .guard span { color: var(--muted); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
-.guard span:empty { display: none; }
+.guard p > span:empty { display: none; }
+.guard-more { padding: 8px 0; border-top: 1px solid var(--separator); font-size: 13px; }
+.guards > .add-row { margin: 2px 0 10px; min-height: 34px; border-color: transparent; padding-inline: 8px; color: var(--muted); }
+.guards > .add-row:hover:not(:disabled) { border-color: var(--accent); }
+.guard-form { flex: 1 1 100%; display: grid; gap: 10px; padding-bottom: 4px; }
+.guards > .guard-form { padding: 10px 0 12px; border-top: 1px solid var(--separator); }
+.guard:has(.guard-form) { flex-wrap: wrap; }
+.guard:has(.guard-form) > p { flex-basis: calc(100% - 50px); }
+.guard-list { display: grid; gap: 10px; }
+.guard-item { position: relative; display: grid; gap: 10px; padding: 12px 14px 14px; border-radius: var(--radius); background: var(--surface-subtle); box-shadow: 0 0 0 1px var(--separator); }
+.guard-item > .icon-button { position: absolute; top: 6px; right: 6px; }
+.step-details { display: grid; gap: 8px; }
+.step-details label { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); align-items: center; gap: 10px; color: var(--muted); font-size: 14px; }
+.held { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
 .guards.due .icon { background: var(--orange-soft); color: var(--orange-text); }
 .readout { justify-content: flex-start !important; gap: 4px 18px !important; flex-wrap: wrap; font-size: 13px !important; }
 .readout b { color: var(--text); font-weight: 650; }
@@ -134,6 +145,7 @@ nav[aria-label="Project list"] .nav-item { overflow-wrap: anywhere; }
 /* One project: a stage and the step in front */
 .project-main.project-main { max-width: 760px; }
 .project-header { align-items: flex-start; }
+.project-header > .header-actions { flex: none; }
 .project-goal { margin: 4px 0 0; color: var(--text-secondary); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
 .project-main.project-main .feedback-row.feedback-row { min-height: 36px; margin: 0; }
 .stage-bar { display: grid; gap: 8px; margin: 18px 2px 0; }
@@ -325,9 +337,7 @@ nav[aria-label="Project list"] .nav-item { overflow-wrap: anywhere; }
   .now-step, .start-card, .questions, .book-part { padding: 16px; }
   .project-header { flex-direction: column; align-items: stretch; gap: 10px; }
   .question-body h2 { font-size: 19px; }
-  .guard { flex-wrap: wrap; }
-  .guard > p { flex-basis: calc(100% - 50px); }
-  .guard > button { margin-left: auto; }
+  .held { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .book-log li { grid-template-columns: minmax(0, 1fr) auto; }
   .book-log time { grid-column: 1 / -1; }
   .book-weeks li { grid-template-columns: 6em minmax(40px, 1fr) 4em; }

@@ -86,10 +86,7 @@ export function createProjectService(repository: ProjectRepository, transaction:
     deleteProject: (id: string, input: unknown): void => transaction(() => {
       const project = repository.findProject(id);
       if (!project) throw new ProjectNotFoundError('Project not found.');
-      if (!input || typeof input !== 'object' || !('title' in input) || input.title !== project.title
-        || !('confirm' in input) || input.confirm !== true) {
-        throw new ProjectInputError('Confirm the current project name before deleting.');
-      }
+      if (!input || typeof input !== 'object' || !('confirm' in input) || input.confirm !== true) throw new ProjectInputError('Confirm before deleting the project.');
       repository.deleteProject(id);
     }),
     assertRepositoryChange: (projectId: string, repositoryId: unknown): void => transaction(() => {

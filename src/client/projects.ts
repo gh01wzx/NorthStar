@@ -22,7 +22,7 @@ export function createProjectClient(transport: typeof fetch = fetch) {
     read: (id?: string) => request('/api/projects' + (id ? `?projectId=${encodeURIComponent(id)}` : '')),
     addProject: (draft: ProjectDraft) => request('/api/projects', draft),
     editProject: (id: string, draft: ProjectDraft) => change('projects', id, 'details', draft),
-    deleteProject: (id: string, title: string) => change('projects', id, 'delete', { title, confirm: true }),
+    deleteProject: (id: string) => change('projects', id, 'delete', { confirm: true }),
     addMilestone: (projectId: string, draft: EntityDraft) => request('/api/milestones', { ...draft, projectId }),
     editMilestone: (id: string, draft: EntityDraft) => change('milestones', id, 'details', draft),
     moveMilestone: (id: string, by: -1 | 1) => change('milestones', id, 'move', { by }),

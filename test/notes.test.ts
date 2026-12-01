@@ -115,7 +115,7 @@ test('only a ticket that can be worked on goes into Today, and deleting its proj
   store.tasks.resolve(store.tasks.view().due.find(item => item.title === 'Code')!.id, 'completed');
   assert.equal(find(code.id).status, 'done', 'A coding ticket that is not on GitHub is done by hand.');
   store.projects.setBlocker(first.id, { reason: '' }); store.putIntoToday(first.id);
-  store.projects.deleteProject(project.id, { title: 'Move house', confirm: true });
+  store.projects.deleteProject(project.id, { confirm: true });
   const view = store.tasks.view();
   assert.deepEqual([view.due.map(task => task.title), view.tickets], [['First'], {}]);
   // An idea for later becomes a project.

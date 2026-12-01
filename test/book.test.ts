@@ -9,7 +9,7 @@ import type { TestContext } from 'node:test';
 import { createProjectClient } from '../src/client/projects.ts';
 import { localDay } from '../src/shared/calendar.ts';
 import { cleanAnswers, dueOf, effortAgainstPlan, emptyAnswers, endOf, guardsOf, isAnswers, isEntry, missingAnswers, readAnswers } from '../src/shared/book.ts';
-import type { Answers, Decision, Entry } from '../src/shared/book.ts';
+import type { Answers, Decision, Entry, Guard } from '../src/shared/book.ts';
 import { placeOf } from '../src/shared/path.ts';
 import { parseProjectView } from '../src/shared/project-codec.ts';
 import { parseTaskView } from '../src/shared/task-codec.ts';
@@ -17,8 +17,8 @@ import { startWorkspaceServer } from '../src/workspace/server.ts';
 import { openWorkspaceStore } from '../src/workspace/store.ts';
 
 const answers = (more: Partial<Answers> = {}): Answers => ({ ...emptyAnswers, want: 'A talk people remember',
-  effort: { cause: 'The draft never gets read aloud', rule: 'Read every page to a friend' }, ...more });
-const gate = (decision: Decision): Entry => ({ kind: 'gate', data: { happened: 'Half of it', direction: null, effort: 'lost', decision, why: 'It still holds' } });
+  effort: [{ cause: 'The draft never gets read aloud', rule: 'Read every page to a friend' }], ...more });
+const gate = (decision: Decision): Entry => ({ kind: 'gate', data: { happened: 'Half of it', guards: [{ text: 'Read every page to a friend', kept: 'lost' }], decision, why: 'It still holds' } });
 const review: Entry = { kind: 'review', data: { happened: 'It worked', cause: 'direction', next: '', feeling: '' } };
 
 async function fixture(t: TestContext) {
@@ -49,29 +49,33 @@ test('the answers are a draft until they are locked, and never change afterwards
   assert.throws(() => store.books.save(project.id, { answers: { ...emptyAnswers, want: 'x' }, lock: true }), /one way it may fail/);
   assert.throws(() => add({ kind: 'addition', data: { question: 'want', text: 'More' } }), /Nothing is locked/);
   at(new Date(2026, 10, 3, 10));
-  store.books.save(project.id, { answers: answers({ other: ' A video ', direction: { cause: ' Nobody cares ', rule: '' } }), lock: true });
+  store.books.save(project.id, { answers: answers({ other: ' A video ', direction: [{ cause: ' Nobody cares ', rule: '' }, { cause: ' ', rule: ' ' }, { cause: 'It is flat', rule: 'One story each' }] }), lock: true });
   const book = view().book!;
   assert.equal(book.startedAt, new Date(2026, 10, 2, 9).toISOString());
   assert.equal(book.lockedAt, new Date(2026, 10, 3, 10).toISOString());
-  assert.deepEqual([book.answers.other, book.answers.direction], ['A video', { cause: 'Nobody cares', rule: '' }]);
-  assert.deepEqual(guardsOf(book.answers), [{ side: 'direction', cause: 'Nobody cares', rule: '' }, { side: 'effort', cause: 'The draft never gets read aloud', rule: 'Read every page to a friend' }]);
+  assert.deepEqual([book.answers.other, book.answers.direction], ['A video', [{ cause: 'Nobody cares', rule: '' }, { cause: 'It is flat', rule: 'One story each' }]]);
+  const locked = [{ side: 'direction', cause: 'Nobody cares', rule: '' }, { side: 'effort', cause: 'The draft never gets read aloud', rule: 'Read every page to a friend' }, { side: 'direction', cause: 'It is flat', rule: 'One story each' }];
+  assert.deepEqual(guardsOf(book.answers), locked, 'The first of each side, then the next.');
   assert.equal(view().projects[0]!.description, 'A talk people remember');
   assert.throws(() => store.books.save(project.id, { answers: answers({ want: 'Something easier' }), lock: true }), /locked/);
   assert.throws(() => store.books.save(project.id, { answers: answers() }), /locked/);
   // Memory may add, but the first answer stays.
   add({ kind: 'addition', data: { question: 'want', text: 'And they can repeat it' } });
   assert.deepEqual([view().book!.answers.want, view().log.map(entry => entry.kind)], ['A talk people remember', ['addition']]);
+  // One more way to fail can be added on the way, and stays.
+  add({ kind: 'addition', data: { question: 'effort', text: 'I get ill', rule: 'Two spare days a week' } });
+  assert.deepEqual(guardsOf(view().book!.answers, view().log), [...locked, { side: 'effort', cause: 'I get ill', rule: 'Two spare days a week' }]);
   assert.throws(() => store.books.remove(view().log[0]!.id), /record/);
 });
 
 test('only answers and lines of the right shape are kept', async t => {
   const { store, project, add } = await fixture(t);
-  for (const bad of [null, {}, { ...answers(), want: 1 }, answers({ confidence: 101 }), answers({ hours: 0 }), answers({ until: '2026-02-30' }), answers({ direction: { cause: 'x', rule: 'x'.repeat(251) } }), { ...answers(), effort: null }]) {
+  for (const bad of [null, {}, { ...answers(), want: 1 }, answers({ confidence: 101 }), answers({ hours: 0 }), answers({ until: '2026-02-30' }), answers({ direction: [{ cause: 'x', rule: 'x'.repeat(251) }] }), answers({ direction: Array(6).fill({ cause: 'x', rule: '' }) as Guard[] }), { ...answers(), effort: null }]) {
     assert.equal(isAnswers(bad), false);
     assert.throws(() => store.books.save(project.id, { answers: bad }));
   }
   assert.equal(isAnswers(cleanAnswers(answers({ confidence: 60, hours: 2.5, until: '2026-12-24' }))), true);
-  for (const bad of [{}, { kind: 'feeling', data: { text: ' ', minutes: null } }, { kind: 'feeling', data: { text: 'x', minutes: 0.5 } }, { kind: 'gate', data: { ...gate('go').data, effort: 'short' } }, { kind: 'gate', data: {} }, { kind: 'gate', data: { ...gate('go').data, decision: 'maybe' } },
+  for (const bad of [{}, { kind: 'feeling', data: { text: ' ', minutes: null } }, { kind: 'feeling', data: { text: 'x', minutes: 0.5 } }, { kind: 'gate', data: { ...gate('go').data, guards: [{ text: 'x', kept: 'maybe' }] } }, { kind: 'addition', data: { question: 'effort', text: 'x', rule: 5 } }, { kind: 'gate', data: {} }, { kind: 'gate', data: { ...gate('go').data, decision: 'maybe' } },
     { kind: 'fact', data: { text: 'x', note: '' } }, { kind: 'signal', data: { text: '', response: '' } }, { kind: 'other', data: { text: 'x' } }]) {
     assert.equal(isEntry(bad), false);
     assert.throws(() => add(bad));
@@ -106,7 +110,7 @@ test('a drift towards a foreseen failure is kept, and putting it right becomes t
   store.books.save(project.id, { answers: answers(), lock: true });
   assert.equal(label().guard, 'Read every page to a friend');
   // Everything goes with the project.
-  store.projects.deleteProject(project.id, { title: 'A talk', confirm: true });
+  store.projects.deleteProject(project.id, { confirm: true });
   assert.equal(store.projects.view().projects.some(item => item.id === project.id), false);
 });
 
@@ -224,21 +228,19 @@ test('the book is saved over the local service', async t => {
   await assert.rejects(client.removeEntry(randomUUID()), /gone/);
 });
 
-test('answers to the first form of the questions are read, and stay as they were saved', async t => {
+test('answers with one way to fail on each side are read, and stay as they were saved', async t => {
   const { root, store, project, view, habit } = await fixture(t), speaking = habit('Speaking');
-  const first = { quick: false, want: 'A talk', minimum: 'Ten minutes', expect: 'Twenty people', confidence: 60, others: ['A text', 'A film'], why: 'Nobody reads', truths: ['People come'], weakest: 0,
-    deaths: [{ kind: 'wrong', cause: 'It is flat', signal: 's', response: 'r' }, { kind: 'stall', cause: 'No draft', signal: '', response: '' }], lose: 'A month', back: 'b', left: 'l', probe: 'Tell a friend', hours: 3, habitId: null, until: '2026-12-31', sign: '' };
-  assert.deepEqual(readAnswers(first), { want: 'A talk\nTen minutes', other: 'A text\nA film', why: 'Nobody reads', until: '2026-12-31', expect: 'Twenty people', confidence: 60, lose: 'A month',
-    direction: { cause: 'It is flat', rule: '' }, test: 'Tell a friend', effort: { cause: 'No draft', rule: '' }, hours: 3, habitId: null });
-  for (const bad of [null, {}, { want: 5 }, { deaths: 'x', others: [1] }, { ...first, hours: 'x' }]) assert.equal(isAnswers(readAnswers(bad)), true);
+  const earlier = { ...answers(), direction: { cause: 'It is flat', rule: 'One story each' }, effort: { cause: '', rule: '' } };
+  assert.deepEqual(guardsOf(readAnswers(earlier)), [{ side: 'direction', cause: 'It is flat', rule: 'One story each' }]);
+  for (const bad of [null, {}, { want: 5 }, { direction: 'x' }, { ...earlier, hours: 'x' }]) assert.equal(isAnswers(readAnswers(bad)), true);
   store.books.save(project.id, { answers: answers(), lock: true });
   const db = new DatabaseSync(join(root, 'tracker.db'));
   try {
-    db.prepare('UPDATE project_books SET answers_json=?').run(JSON.stringify(first));
+    db.prepare('UPDATE project_books SET answers_json=?').run(JSON.stringify(earlier));
     db.prepare("INSERT INTO project_log(id,project_id,kind,data_json,created_at) VALUES('n',?,'need','{\"text\":\"x\"}','2026-11-02T09:00:00.000Z')").run(project.id);
-    assert.deepEqual([view().book!.answers.expect, view().log], ['Twenty people', []], 'What is no longer asked is left out, not refused.');
+    assert.deepEqual([view().book!.answers.direction, view().log], [[{ cause: 'It is flat', rule: 'One story each' }], []], 'What is no longer used is left out, not refused.');
     store.books.link(project.id, { habitId: speaking.id });
-    assert.deepEqual(JSON.parse(String(db.prepare('SELECT answers_json AS a FROM project_books').get()!.a)), { ...first, habitId: speaking.id });
+    assert.deepEqual(JSON.parse(String(db.prepare('SELECT answers_json AS a FROM project_books').get()!.a)), { ...earlier, habitId: speaking.id });
   } finally { db.close(); }
 });
 

@@ -123,23 +123,23 @@ Personal is for **effort**, a project is for **direction**. Five questions find 
 
 **New project** asks for a name, then one question at a time. Skip what does not fit.
 
-1. What will there be when it is done?
+1. What exactly will you make? The thing itself: how long, about what, for whom.
 2. Is there another way to do it, and why not that one?
 3. What do you bet: by which day, what do you expect, how sure are you, and what do you lose at most?
 4. It is finished, and still it failed. Why? What do you hold on to while you work, so that this does not happen, and how do you find out before it is finished?
-5. It never got finished. Why? What do you hold on to, how many hours a week does it get, and which habit in Personal counts them?
+5. It never got finished. Why? What do you hold on to, how many hours a week does it get, and which habit in Personal counts them? A daily habit can be made right there.
 
-The last two think backwards: what would make it fail for sure, and what is the opposite? Only the first answer and one way it may fail are needed. What you write saves itself. **Lock it and start** closes the answers: you can add to them later in the book, but never change them, so that memory cannot rewrite what you expected.
+The last two think backwards: what would make it fail for sure, and what is the opposite? Write as many reasons as you see, up to five each. Only the first answer and one way it may fail are needed. What you write saves itself. **Lock it and start** closes the answers: you can add to them later in the book, but never change them, so that memory cannot rewrite what you expected.
 
-Then find the way backwards from the end: to have this, what must be there before? Write one thing per row; each row is a **stage**, and the end is always the last one. Without rows there is only the end. A stage begins with the first few small steps. The early test from question four is offered there, for when there is something to test.
+Then walk backwards from the end. It is in the top row, and you can shorten it. Below each row write what it needs, one thing you can point at, down to what you can begin today. Each row is a **stage**. Below the rows you see the order you will do them in, which is the other way round. A stage begins with the first few small steps. The early test from question four is offered there, for when there is something to test.
 
 A project from an earlier version has no book yet. **Answer the questions** on its page adds one.
 
 ### One step at a time
 
-The page shows **Only this one now**: what to do, the very first move, how to see that it is done, and about how long it takes. The pencil edits these.
+The page shows **Only this one now**: what to do, the very first move, how to see that it is done, and about how long it takes. The first move and how to see that it is done are written right on the card; the pencil edits everything.
 
-- **What you hold on to** stays at the top, with what happens otherwise. **I drifted** writes it into the book and makes putting it right the step in front. Today shows the rule under a task or habit that works for the project.
+- **What you hold on to** stays at the top, with what happens otherwise. **I drifted** writes it into the book and asks for one small step that puts it right now, which comes in front. **Another way it may fail** adds what you find out on the way; it stays in the book beside the locked answers. Today shows the rule under a task or habit that works for the project.
 - **Direction** and **effort** are one line: what you decided last or how sure you were, the hours of this week, and the share of the planned time since the start.
 - **Done** brings the next step forward. The bar counts only this stage. If you like, write one line about how it was, and the minutes when no habit counts them. **Undo** takes the step back.
 - **Still too big** cuts the step into smaller ones, which take its place. It is done with its last part.
@@ -180,7 +180,7 @@ You do the thinking. AI is one button at the top right of a question, **Look up,
 - **Send to GitHub** appears when the project is linked to a repository. It shows the full text of one step first and creates the Issue only after you tick the box. [GitHub setup and permissions](GITHUB_CONNECTION.md)
 - A step on GitHub moves to **Review** when an open pull request says it closes the Issue, and is **Done** when that pull request merges. FocusFlow looks when you open **All projects**. Merge on GitHub yourself.
 
-API keys saved by versions up to 1.1 can be deleted in **Settings > Data**. **Delete project** in the project's settings asks for its name and removes its book, stages, steps and ideas; Issues and pull requests on GitHub stay.
+API keys saved by versions up to 1.1 can be deleted in **Settings > Data**. **Delete project** in the project's settings asks you to type "delete" and removes its book, stages, steps and ideas; Issues and pull requests on GitHub stay.
 
 ## Review workspaces and recovery
 

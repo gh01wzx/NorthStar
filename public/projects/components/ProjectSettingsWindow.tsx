@@ -1,12 +1,14 @@
 import { t } from '../../workspace/locale.ts';
 import { useEffect, useState } from 'react';
 import { chooseProjectFolder, projectSettings, repositoryContext } from '../../../src/client/project-settings.ts';
+import { localDay } from '../../../src/shared/calendar.ts';
 import type { GitHubRepository } from '../../../src/shared/github.ts';
 import type { ProjectSettings, RepositoryContext } from '../../../src/shared/project-settings.ts';
 import type { Project, ProjectView } from '../../../src/shared/projects.ts';
 import { projectClient as client } from '../useProject.ts';
 import type { ProjectController } from '../useProject.ts';
 import { GitHubConnection } from './GitHubConnection.tsx';
+import { NewHabit } from './NewHabit.tsx';
 import { ProjectDialog } from './ProjectDialog.tsx';
 
 type Tab = 'basics' | 'context' | 'code';
@@ -35,6 +37,7 @@ function Basics({ project, view, state, onDeleted }: { project: Project; view: P
   const [goal, setGoal] = useState(project.description);
   const [deleting, setDeleting] = useState(false);
   const [name, setName] = useState('');
+  const sure = name.trim().toLowerCase() === t('delete');
   const habits = (view.habitChoices ?? []).filter(item => item.unit === 'minutes');
   return <>
     <form className="settings-section" onSubmit={event => { event.preventDefault(); void state.run(() => client.editProject(project.id, { title, description: goal }), 'Saved.'); }}>
@@ -42,10 +45,12 @@ function Basics({ project, view, state, onDeleted }: { project: Project; view: P
       <label>{t("What it looks like when it is done")}<textarea rows={2} value={goal} maxLength={2000} disabled={state.busy} onChange={event => setGoal(event.target.value)} /></label>
       <div className="actions"><button className="primary" disabled={state.busy || !title.trim() || title === project.title && goal === project.description}>{t("Save")}</button></div>
     </form>
-    {view.book?.lockedAt && habits.length > 0 && <section className="settings-section">
-      <label>{t("Which habit gives its time to this project")}<select value={view.book.answers.habitId ?? ''} disabled={state.busy} onChange={event => void state.run(() => client.linkHabit(project.id, event.target.value || null), 'Saved.')}>
-        <option value="">{t("None")}</option>{habits.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>
+    {view.book?.lockedAt && <section className="settings-section">
+      {habits.length > 0 && <label>{t("Which habit gives its time to this project")}<select value={view.book.answers.habitId ?? ''} disabled={state.busy} onChange={event => void state.run(() => client.linkHabit(project.id, event.target.value || null), 'Saved.')}>
+        <option value="">{t("None")}</option>{habits.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>}
       <p className="group-note">{t("Its minutes since the start count as the effort of this project.")}</p>
+      {!view.book.answers.habitId && <NewHabit state={state} today={localDay(new Date())} hours={view.book.answers.hours} title={view.book.answers.effort.find(guard => guard.rule)?.rule ?? ''}
+        onMade={id => void state.run(() => client.linkHabit(project.id, id), 'Saved.')} />}
     </section>}
     <section className="settings-section">
       <label className="toggle-row"><input type="checkbox" checked={project.coding} disabled={state.busy}
@@ -55,10 +60,10 @@ function Basics({ project, view, state, onDeleted }: { project: Project; view: P
     {state.message && <p role="status" className="care-message">{t(state.message)}</p>}
     {state.error && <p role="alert" className="error">{t(state.error)}</p>}
     <section className="settings-section">
-      {deleting ? <form className="step-form" onSubmit={event => { event.preventDefault(); if (name === project.title) void state.run(() => client.deleteProject(project.id, name)).then(saved => { if (saved) onDeleted(); }); }}>
+      {deleting ? <form className="step-form" onSubmit={event => { event.preventDefault(); if (sure) void state.run(() => client.deleteProject(project.id)).then(saved => { if (saved) onDeleted(); }); }}>
         <p>{t("This deletes the project with its stages, steps and ideas. Issues and pull requests on GitHub stay.")}</p>
-        <label>{t("Type the project name to confirm")}<input value={name} disabled={state.busy} onChange={event => setName(event.target.value)} /></label>
-        <div className="actions"><button type="button" className="secondary-button" onClick={() => setDeleting(false)}>{t("Keep")}</button><button className="danger-button" disabled={state.busy || name !== project.title}>{t("Delete project permanently")}</button></div>
+        <label>{t('Type "{0}" to confirm', t("delete"))}<input value={name} autoFocus disabled={state.busy} onChange={event => setName(event.target.value)} /></label>
+        <div className="actions"><button type="button" className="secondary-button" onClick={() => setDeleting(false)}>{t("Keep")}</button><button className="danger-button" disabled={state.busy || !sure}>{t("Delete project permanently")}</button></div>
       </form> : <div className="actions"><button type="button" className="secondary-button delete" disabled={state.busy} onClick={() => setDeleting(true)}>{t("Delete project")}</button></div>}
     </section>
   </>;

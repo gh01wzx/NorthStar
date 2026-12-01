@@ -91,7 +91,7 @@ test('stages and steps can be ordered, edited and removed, and what hangs on the
   store.projects.editProject(project.id, { title: 'Two videos' });
   assert.deepEqual(view().projects.map(item => [item.title, item.coding]), [['Two videos', true]]);
   assert.throws(() => store.projects.editProject(project.id, { title: 'x', coding: 'yes' }), /code/);
-  store.projects.deleteProject(project.id, { title: 'Two videos', confirm: true });
+  store.projects.deleteProject(project.id, { confirm: true });
   assert.deepEqual(store.projects.view().projects, []);
 });
 

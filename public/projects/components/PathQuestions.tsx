@@ -11,19 +11,20 @@ import { Questions } from './Questions.tsx';
 
 const join = (rows: string[], more: string[]) => [...rows.filter(row => row.trim()), ...more].slice(0, 12);
 
-// The way there, found backwards from the end, which is always the last stage.
+// The way there, written backwards from the end down to what can begin today, and saved in the order it
+// is done in.
 export function RouteQuestions({ view, state }: { view: ProjectView; state: ProjectController }) {
   const projectId = view.selectedProjectId!, want = view.book?.answers.want || view.projects.find(item => item.id === projectId)?.description || '';
-  const [rows, setRows] = useState(['']);
-  const title = t('From today to the end: what do you need to get, one after the other?');
-  return <Questions label={t('The way there')} busy={state.busy} error={state.error} finish={t('This is the path')} onFinish={() => void state.run(async () => {
-    const made = await addTitles('project', projectId, [...written(rows), t('Finish it')]), last = made.milestones.at(-1)!;
-    return client.editMilestone(last.id, { title: last.title, description: want });
-  })} items={[{ key: 'route', title, hint: t('Think from the end: to have this, what must be there before? One thing per row, and only a few. Something small needs none.'),
-    tools: <AiHelpButton view={view} state={state} help={{ key: 'route', title, written: written(rows).join('\n') }} onRows={more => setRows(join(rows, more))} />,
-    body: <>
-      <ListEditor rows={rows} onChange={setRows} label={t('Stage')} add={t('Add a stage')} placeholder={t('For example: an outline on one page')} disabled={state.busy} limit={11} end={want || t('Finish it')} />
-      <Facts facts={view.log.filter(entry => entry.kind === 'fact' && entry.data.question === 'route')} state={state} /></> }]} />;
+  const [rows, setRows] = useState([want.replace(/\s+/g, ' ').trim().slice(0, 300), '']);
+  const title = t('Walk backwards: to have this, what must be there first?'), order = written(rows).reverse();
+  return <Questions label={t('The way there')} busy={state.busy} error={state.error} finish={t('This is the path')} onFinish={() => void state.run(() => addTitles('project', projectId, order.length ? order : [t('Finish it')]))}
+    items={[{ key: 'route', title, hint: t('The end is at the top; shorten it as you like. Below each row, write what it needs, one thing you can point at, down to what you can begin today.'),
+      tools: <AiHelpButton view={view} state={state} help={{ key: 'route', title, written: order.join('\n') }} onRows={more => setRows(join(rows, more))} />,
+      body: <>
+        <ListEditor rows={rows} onChange={setRows} label={t('Stage')} add={t('And before that')} backwards disabled={state.busy}
+          placeholder={index => index ? t('To have “{0}”, what must be there first?', rows[index - 1] ?? '') : t('What there will be in the end')} />
+        {order.length > 1 && <p className="question-recall"><span>{t('You will do it in this order')}</span>{order.join(' → ')}</p>}
+        <Facts facts={view.log.filter(entry => entry.kind === 'fact' && entry.data.question === 'route')} state={state} /></> }]} />;
 }
 
 // When a stage begins: only the first few small steps.
@@ -45,7 +46,7 @@ export function StageQuestions({ view, stage, state }: { view: ProjectView; stag
   return <Questions label={t('Begin this stage')} busy={state.busy} error={state.error} finish={t('Begin')} onFinish={() => void finish()} items={[
     { key: 'steps', title, hint: t('Only the first few, the easiest first. Each one fits into half an hour. What is still missing is a small step too.'), ready: taken.length > 0,
       tools: <AiHelpButton view={view} state={state} help={{ key: 'steps', title, written: taken.join('\n'), stage }} onRows={more => setSteps(join(steps, more))} />,
-      body: <><ListEditor rows={steps} onChange={setSteps} label={t('Step')} add={t('Add a step')} placeholder={t('A verb and a result: write down five titles')} disabled={state.busy} />
+      body: <><ListEditor rows={steps} onChange={setSteps} label={t('Step')} add={t('Add a step')} placeholder={index => index ? '' : t('A verb, a number and a result: write down five titles')} disabled={state.busy} />
         {open && offer(t('Find out early'), [test])}
         {waiting.length > 0 && offer(t('Ideas noted for it earlier'), waiting.map(idea => idea.text))}
         <Facts facts={view.log.filter(entry => entry.kind === 'fact' && entry.milestoneId === stage.id)} state={state} /></> },
@@ -63,7 +64,7 @@ export function StepsWindow({ view, stage, step, state, onClose }: { view: Proje
         event.preventDefault();
         void state.run(() => addTitles(step ? 'ticket' : 'stage', step?.id ?? stage.id, written(rows)), step ? 'Cut. It is done with its last part.' : 'Steps added.').then(saved => { if (saved) onClose(); });
       }}>
-        <ListEditor rows={rows} onChange={setRows} label={step ? t('Smaller step') : t('Step')} add={step ? t('Add a smaller step') : t('Add a step')} placeholder={t('The easiest first')} disabled={state.busy} />
+        <ListEditor rows={rows} onChange={setRows} label={step ? t('Smaller step') : t('Step')} add={step ? t('Add a smaller step') : t('Add a step')} placeholder={index => index ? '' : t('The easiest first')} disabled={state.busy} />
         {state.error && <p role="alert" className="error">{t(state.error)}</p>}
         <div className="actions"><button className="primary" disabled={state.busy || !written(rows).length}>{step ? t('Cut it like this') : t('Add these steps')}</button></div>
       </form>

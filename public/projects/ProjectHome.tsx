@@ -36,7 +36,7 @@ export function ProjectHome({ onWorkspaceChange, onProject, onNewProject }: Work
   }, []);
   const rows = (views ?? []).map(view => ({ view, project: view.projects[0]!, place: placeOf(view) }));
   const done = rows.filter(row => endOf(row.view) === 'closed'), open = rows.filter(row => !done.includes(row));
-  const guards = (view: ProjectView) => view.book?.lockedAt ? guardsOf(view.book.answers) : [];
+  const guards = (view: ProjectView) => view.book?.lockedAt ? guardsOf(view.book.answers, view.log).slice(0, 2) : [];
   const line = ({ view, place }: typeof rows[number]) => endOf(view) === 'review' ? t('Time to look back.') : place.now ? place.now.title : !place.stage ? t(view.book?.lockedAt ? 'Which way leads there?' : 'Think it through first.') : !place.steps.length ? t('Which small steps do you begin with?')
     : place.waiting.length ? t('Everything left here is waiting.') : t('Stage {0} is done.', place.number);
   return <WorkspaceShell workspace="projects" busy={false} onWorkspaceChange={onWorkspaceChange}
@@ -51,7 +51,7 @@ export function ProjectHome({ onWorkspaceChange, onProject, onNewProject }: Work
         </section>}
       <ul className="home-list">{open.map(row => <li key={row.project.id}><button type="button" className="home-card glass" aria-label={t("Open {0}", row.project.title)} onClick={() => onProject(row.project.id)}>
         <span className="home-name">{row.project.title}</span><strong>{line(row)}</strong>
-        {endOf(row.view) === 'open' && guards(row.view).map(guard => <span className="home-guard" key={guard.side}><ShieldIcon />{guardLine(guard)}</span>)}
+        {endOf(row.view) === 'open' && guards(row.view).map((guard, index) => <span className="home-guard" key={index}><ShieldIcon />{guardLine(guard)}</span>)}
         {row.place.stages > 1 && row.place.stage && <span className="home-stage">{t("Stage {0} · {1}", row.place.number, row.place.stage.title)}{row.place.steps.length > 0 && ` · ${row.place.done}/${row.place.steps.length}`}</span>}
       </button></li>)}</ul>
       {done.length > 0 && <><h2 className="home-done"><button type="button" className="more-toggle" aria-expanded={finished} onClick={() => setFinished(!finished)}><span>{t("Finished projects ({0})", done.length)}</span><ChevronIcon /></button></h2>

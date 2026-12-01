@@ -1,7 +1,7 @@
 import { t } from '../../workspace/locale.ts';
 import { useState } from 'react';
 import { DECISIONS, effortAgainstPlan, guardsOf, TRIED } from '../../../src/shared/book.ts';
-import type { Cause, Decision, Gate, Review } from '../../../src/shared/book.ts';
+import type { Cause, Decision, Gate, Kept, Review } from '../../../src/shared/book.ts';
 import type { Milestone, ProjectView } from '../../../src/shared/projects.ts';
 import { answerLines, causeText, decisionText, effortLine, guardLine, keptText } from '../book-text.ts';
 import { projectClient as client } from '../useProject.ts';
@@ -16,8 +16,9 @@ const tooLittle = (view: ProjectView, today: string) => (effortAgainstPlan(view.
 export function GateQuestions({ view, stage, today, state, onDecided, onClose }: {
   view: ProjectView; stage: Milestone | null; today: string; state: ProjectController; onDecided(decision: Decision): void; onClose(): void;
 }) {
-  const answers = view.book?.lockedAt ? view.book.answers : null, guards = answers ? guardsOf(answers) : [];
-  const [gate, setGate] = useState<Omit<Gate, 'decision'> & { decision: Decision | null }>({ happened: '', direction: null, effort: null, decision: null, why: '' });
+  const answers = view.book?.lockedAt ? view.book.answers : null, rules = answers ? [...new Set(guardsOf(answers, view.log).map(guardLine))] : [];
+  const [gate, setGate] = useState<Omit<Gate, 'decision'> & { decision: Decision | null }>({ happened: '', guards: [], decision: null, why: '' });
+  const hold = (text: string, kept: Kept) => set({ guards: [...gate.guards.filter(guard => guard.text !== text), { text, kept }] });
   const set = (part: Partial<typeof gate>) => setGate({ ...gate, ...part });
   const area = (key: 'happened' | 'why', label: string, rows: number) => <textarea rows={rows} maxLength={2000} value={gate[key]} disabled={state.busy} aria-label={label} onChange={event => set({ [key]: event.target.value })} />;
   async function finish() {
@@ -28,8 +29,8 @@ export function GateQuestions({ view, stage, today, state, onDecided, onClose }:
   const titles = { happened: t('How did it really go?'), decision: t('Go on, change direction, make it smaller, or stop?') };
   return <Questions label={t('Crossing')} busy={state.busy} error={state.error} finish={gate.decision ? t(decisionText[gate.decision]) : t('Decide')} onFinish={() => void finish()} onClose={onClose} items={[
     { key: 'happened', title: titles.happened, body: <>{area('happened', titles.happened, 3)}
-      {guards.map(guard => <div className="question-field" key={guard.side}><span>{guardLine(guard)}</span>
-        <Pick label={guardLine(guard)} value={gate[guard.side]} onChange={kept => set({ [guard.side]: kept })} options={(['kept', 'lost'] as const).map(key => [key, t(keptText[key])] as const)} /></div>)}
+      {rules.map(text => <div className="question-field held" key={text}><span>{text}</span>
+        <Pick label={text} value={gate.guards.find(guard => guard.text === text)?.kept ?? null} onChange={kept => hold(text, kept)} options={(['kept', 'lost'] as const).map(key => [key, t(keptText[key])] as const)} /></div>)}
       {recall(t('Effort'), effortLine(view, today))}</> },
     { key: 'decision', title: titles.decision, hint: t('What is spent is spent. Would you begin it today?'), ready: !!gate.decision, body: <>{recall(t('You bet'), answers ? answerLines('bet', answers).join(' · ') : '')}
       {gate.decision && gate.decision !== 'go' && tooLittle(view, today) && <p className="question-warning">{t('It got less than 60% of the planned time. The direction has hardly been tried.')}</p>}
@@ -48,7 +49,7 @@ export function ReviewQuestions({ view, today, state, onClose }: { view: Project
   return <Questions label={t('Looking back')} busy={state.busy} error={state.error} finish={t('Close the book')} onClose={onClose}
     onFinish={() => void state.run(() => client.addEntry(view.selectedProjectId!, { kind: 'review', data: review }), 'The book is closed.').then(saved => { if (saved) onClose(); })} items={[
       { key: 'happened', title: titles.happened, body: <>{recall(t('You bet'), answers ? answerLines('bet', answers).join(' · ') : '')}{area('happened', titles.happened, 3)}</> },
-      { key: 'cause', title: titles.cause, body: <>{recall(t('Effort'), effortLine(view, today))}{answers && guardsOf(answers).map(guard => <div key={guard.side}>{recall(t('You held on to'), guardLine(guard))}</div>)}
+      { key: 'cause', title: titles.cause, body: <>{recall(t('Effort'), effortLine(view, today))}{answers && recall(t('You held on to'), guardsOf(answers, view.log).map(guardLine).join('\n'))}
         {tooLittle(view, today) && <p className="question-warning">{t('It got less than 60% of the planned time. Do not judge the direction yet.')}</p>}
         <Pick label={titles.cause} value={review.cause} onChange={(cause: Cause) => set({ cause })} options={(['direction', 'effort', 'luck', 'unclear'] as const).map(key => [key, t(causeText[key])] as const)} /></> },
       { key: 'next', title: titles.next, hint: t('Judge the decision by what you knew then, not by how it came out.'), body: area('next', titles.next, 3) },
