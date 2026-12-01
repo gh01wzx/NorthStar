@@ -6,6 +6,8 @@ interface Question {
   key: string; title: string; hint?: string; body: React.ReactNode;
   // Without it the owner cannot go on.
   ready?: boolean;
+  // Nothing was written: the button says that it may stay so.
+  blank?: boolean;
   // Buttons at the top right of the card.
   tools?: React.ReactNode;
 }
@@ -43,7 +45,7 @@ export function Questions({ label, items, finish, busy, error, onFinish, onMove,
       <div className="actions">
         {onClose && <button type="button" className="secondary-button" disabled={busy} onClick={onClose}>{t('Not now')}</button>}
         {index > 0 && <button type="button" className="secondary-button" disabled={busy} onClick={() => go(index - 1)}>{t('Previous')}</button>}
-        <button className="primary" disabled={busy || item.ready === false}>{last ? finish : t('Next')}</button>
+        <button className="primary" disabled={busy || item.ready === false}>{last ? finish : t(item.blank && item.ready !== false ? 'Skip' : 'Next')}</button>
       </div>
     </form>
   </section>;

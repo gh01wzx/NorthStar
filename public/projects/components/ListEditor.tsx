@@ -1,14 +1,14 @@
 import { t } from '../../workspace/locale.ts';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowUpIcon, CloseIcon, PlusIcon } from '../../today/components/Icons.tsx';
+import { ArrowUpIcon, CloseIcon, FlagIcon, PlusIcon } from '../../today/components/Icons.tsx';
 
 const LIMIT = 12;
 
 // A list written row by row: Enter goes on to the next row, the last line adds one.
-export function ListEditor({ rows, onChange, label, add, placeholder = '', disabled = false, max = 300, limit = LIMIT, mark }: {
-  rows: string[]; onChange(rows: string[]): void; label: string; add: string; placeholder?: string; disabled?: boolean; max?: number; limit?: number;
-  // Something at the end of a row, such as "the least sure one".
-  mark?(index: number): React.ReactNode;
+export function ListEditor({ rows, onChange, label, add, placeholder = '', disabled = false, limit = LIMIT, end }: {
+  rows: string[]; onChange(rows: string[]): void; label: string; add: string; placeholder?: string; disabled?: boolean; limit?: number;
+  // What the list leads to. It is always the last row and cannot be changed here.
+  end?: string;
 }) {
   const list = useRef<HTMLDivElement>(null);
   const focus = useRef<number | null>(null);
@@ -27,18 +27,18 @@ export function ListEditor({ rows, onChange, label, add, placeholder = '', disab
   return <div className="rows" role="group" aria-label={label} ref={list}>
     {rows.map((row, index) => <div className="row" key={index}>
       <span className="row-number" aria-hidden="true">{index + 1}</span>
-      <input value={row} maxLength={max} disabled={disabled} aria-label={label + ' ' + (index + 1)} placeholder={index ? '' : placeholder}
+      <input value={row} maxLength={300} disabled={disabled} aria-label={label + ' ' + (index + 1)} placeholder={index ? '' : placeholder}
         onChange={event => onChange(rows.map((item, place) => place === index ? event.target.value : item))}
         onKeyDown={event => {
           if (event.nativeEvent.isComposing) return;
           if (event.key === 'Enter') { event.preventDefault(); if (row.trim()) insert(index + 1); }
           if (event.key === 'Backspace' && !row && rows.length > 1) { event.preventDefault(); remove(index); }
         }} />
-      {mark?.(index)}
       <button type="button" className="icon-button" disabled={disabled || !index} aria-label={t('Move up {0}', row || index + 1)} title={t('Move up')} onClick={() => up(index)}><ArrowUpIcon /></button>
       <button type="button" className="icon-button" disabled={disabled} aria-label={t('Delete {0}', row || index + 1)} title={t('Delete')} onClick={() => remove(index)}><CloseIcon /></button>
     </div>)}
     {rows.length < limit && <button type="button" className="add-row" disabled={disabled} onClick={() => insert(rows.length)}><PlusIcon />{add}</button>}
+    {end && <p className="row-end"><FlagIcon /><span>{end}</span></p>}
   </div>;
 }
 export const written = (rows: string[]) => rows.map(row => row.trim()).filter(Boolean);

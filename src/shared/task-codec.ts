@@ -43,10 +43,10 @@ function rule(value: unknown): value is RecurrenceRule {
 
 function step(value: unknown): value is HabitStep {
   return record(value) && typeof value.id === 'string' && typeof value.step === 'string' && typeof value.projectId === 'string' && typeof value.project === 'string'
-    && typeof value.amount === 'number' && (value.target === null || typeof value.target === 'number') && typeof value.death === 'string';
+    && typeof value.amount === 'number' && (value.target === null || typeof value.target === 'number') && typeof value.guard === 'string';
 }
 function ticket(value: unknown): value is TaskTicket {
-  return record(value) && typeof value.id === 'string' && typeof value.projectId === 'string' && typeof value.project === 'string' && typeof value.death === 'string';
+  return record(value) && typeof value.id === 'string' && typeof value.projectId === 'string' && typeof value.project === 'string' && typeof value.guard === 'string';
 }
 
 export function parseTask(value: unknown): Task {

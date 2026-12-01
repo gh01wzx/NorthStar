@@ -22,11 +22,11 @@ export async function completeManualProject(page: Page): Promise<ProjectView> {
     const beforePersonal = (await personalView(page)).due;
     await workspace(page, 'Projects');
     await newProject(page, PROJECT, 'One sentence that says what matters');
-    await choosePath(page, ['Read', 'Write']);
-    await beginStage(page, 'Begin this stage', ['Read the sample paragraph']);
+    await choosePath(page, ['Read']);
+    await beginStage(page, ['Read the sample paragraph']);
     await finishStep(page, 'Read the sample paragraph');
     await crossOver(page);
-    await beginStage(page, 'Begin this stage', ['Write a one-line summary', 'Compare it with the paragraph']);
+    await beginStage(page, ['Write a one-line summary', 'Compare it with the paragraph']);
     await finishStep(page, 'Write a one-line summary');
     await waitForStep(page, 'Compare it with the paragraph');
     await finishStep(page, 'Compare it with the paragraph');
@@ -34,9 +34,8 @@ export async function completeManualProject(page: Page): Promise<ProjectView> {
     const { card, next, finish, pick } = await questions(page, 'Looking back');
     await card.getByRole('textbox').fill('It took less than I thought');
     await next('What decided it?'); await pick('The direction');
-    await next('What would you do again, and what differently?');
-    await next('How does it feel?'); await card.getByRole('textbox').fill('Light');
-    await next('What does it leave behind?');
+    await next('What will you keep, and what will you change next time?');
+    await next('How does it feel, and what does it leave you?'); await card.getByRole('textbox').fill('Light');
     await finish();
     await page.getByRole('heading', { name: CLOSED, exact: true }).waitFor();
     const saved = await readProject(page, PROJECT);

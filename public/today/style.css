@@ -413,8 +413,9 @@ html[data-size="large"] { zoom: 1.125; }
 .starter, .identity, .bundle { margin: 4px 0 0; font-size: 12.5px; color: var(--text-secondary); }
 .identity { color: var(--accent-text); }
 .identity span { color: var(--muted); }
-.danger-line { margin: 4px 0 0; color: var(--red-text); font-size: 12.5px; overflow-wrap: anywhere; }
-.habit-card > .danger-line { margin: -4px 0 0; padding: 0 18px 10px 60px; }
+.guard-line { display: flex; align-items: flex-start; gap: 6px; margin: 4px 0 0; color: var(--text-secondary); font-size: 12.5px; overflow-wrap: anywhere; }
+.guard-line .icon { width: 15px; height: 15px; margin-top: 1px; color: var(--accent); }
+.habit-card > .guard-line { margin: -4px 0 0; padding: 0 18px 10px 60px; }
 .resolved .task-title { color: var(--text-secondary); }
 .state { padding: 1px 8px; border-radius: 999px; background: var(--green-soft); color: var(--green-text); font-size: 12px; font-weight: 600; }
 .state.cancelled, .state.missed { background: var(--fill); color: var(--text-secondary); }

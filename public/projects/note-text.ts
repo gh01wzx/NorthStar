@@ -62,7 +62,7 @@ export function analysisNote(view: ProjectView, today: string): string {
     t('This is the record of one project: what its owner expected, what they did, how much time it got, and what they made of it. Read all of it, then write:'), '',
     '1. ' + t('What was expected and what happened, side by side, with the dates.'),
     '2. ' + t('Direction or effort? If the planned time was not given, say that the direction has not been tested.'),
-    '3. ' + t('Which foreseen death came, which did not, and what nobody foresaw.'),
+    '3. ' + t('Which foreseen failure came, whether the rules against it were held, and what nobody foresaw.'),
     '4. ' + t('Whether the decisions were good with what was known then, apart from how it came out.'),
     '5. ' + t('At most three things to keep or change next time, each with the line of the record it comes from.'), '',
     '- ' + t('Keep to the record. Say where it is too thin to tell, and do not praise or comfort.'), data(), '- ' + t('Write in the language the person uses.'), ''].join('\n');

@@ -1,56 +1,44 @@
 import { t } from '../workspace/locale.ts';
 import { percent } from '../today/review-text.ts';
 import { dateText } from '../today/view-options.ts';
-import { effortAgainstPlan } from '../../src/shared/book.ts';
-import type { Answers, Cause, Death, DeathKind, Decision, LogEntry } from '../../src/shared/book.ts';
+import { effortAgainstPlan, guardsOf } from '../../src/shared/book.ts';
+import type { Answers, Cause, Decision, Guard, LogEntry } from '../../src/shared/book.ts';
 import { localDay } from '../../src/shared/calendar.ts';
 import { stepsOf } from '../../src/shared/path.ts';
 import type { ProjectView } from '../../src/shared/projects.ts';
 
 // The book of a project in words: its questions, and the whole of it as one text.
 
-export const BOOK_QUESTIONS = ['want', 'minimum', 'expect', 'others', 'truths', 'deaths', 'lose', 'probe', 'hours', 'until'] as const;
+export const BOOK_QUESTIONS = ['want', 'other', 'bet', 'direction', 'effort'] as const;
 export type BookQuestion = typeof BOOK_QUESTIONS[number];
-// What is asked about something small.
-export const QUICK: readonly BookQuestion[] = ['want', 'minimum', 'deaths', 'probe'];
 export const questionText: Record<BookQuestion, { title: string; hint: string }> = {
-  want: { title: 'What do you really want to have in the end?', hint: 'Not what you will do, but what you will have. A video is a way; being understood is what you want.' },
-  minimum: { title: 'What is the smallest version you would still call done?', hint: 'Small, but you can show it to someone. Everything beyond it is for later.' },
-  expect: { title: 'What do you expect to happen, and how sure are you?', hint: 'It is locked when you start. At the end you put it beside what really happened.' },
-  others: { title: 'Which two other ways lead to the same thing?', hint: 'You can only choose well when there is something to choose from.' },
-  truths: { title: 'For this way to work, what has to be true?', hint: 'Then mark the one you are least sure of.' },
-  deaths: { title: 'A month from now this is dead. What killed it?', hint: 'Write the most likely one first. It stays in sight while you work, so that you do not drift off.' },
-  lose: { title: 'If it fails, what do you lose, and what is left?', hint: 'Not every failure is bad. Only avoid a loss you cannot afford.' },
-  probe: { title: 'What is the cheapest way to test what you are least sure of?', hint: 'Before you build anything, find out. This becomes your first step.' },
-  hours: { title: 'How much time will it get each week?', hint: 'The right direction needs enough effort. A habit in Personal can count it for you.' },
-  until: { title: 'On which day, and by which sign, will you go on, turn or stop?', hint: 'Decide it now, while you are calm.' },
+  want: { title: 'What will there be when it is done?', hint: 'A sentence or two that anyone could check. Say who gets what from it.' },
+  other: { title: 'Is there another way to do it? Why not that one?', hint: 'You only know that you chose well when there was something to choose from.' },
+  bet: { title: 'What do you bet on this?', hint: 'It is locked when you start. On that day you put it beside what really happened.' },
+  direction: { title: 'It is finished, and still it failed. Why?', hint: 'Think backwards: what would make it fail for sure? Then do the opposite.' },
+  effort: { title: 'It never got finished. Why?', hint: 'Think backwards: what would let it drag on until it dies? Then do the opposite.' },
 };
-export const deathText: Record<DeathKind, string> = { start: 'Never started', stall: 'Stopped half way', close: 'Never finished it off', wrong: 'It was the wrong thing' };
+export const keptText = { kept: 'Held', lost: 'Not held' } as const;
+export const guardLine = ({ cause, rule }: Guard) => rule || cause;
 export const decisionText: Record<Decision, string> = { go: 'Go on', turn: 'Change direction', shrink: 'Make it smaller', stop: 'Stop' };
 export const causeText: Record<Cause, string> = { direction: 'The direction', effort: 'The effort', luck: 'Luck', unclear: 'Hard to say' };
-export const effortText = { enough: 'Enough', short: 'Not enough' } as const;
-export const signalText = { no: 'It did not show', some: 'A little', yes: 'It showed' } as const;
-const REVIEW_PARTS = ['happened', 'keep', 'change', 'feeling', 'left'] as const;
-const reviewText = { happened: 'What really happened', keep: 'What I would do again', change: 'What I would do differently', feeling: 'How it feels', left: 'What it leaves behind' } as const;
+const REVIEW_PARTS = ['happened', 'next', 'feeling'] as const;
+const reviewText = { happened: 'What really happened', next: 'Next time', feeling: 'How it feels' } as const;
 
 export const hoursText = (minutes: number) => minutes < 60 ? t('{0} min', minutes) : t('{0} h', (Math.round(minutes / 6) / 10).toLocaleString(document.documentElement.lang));
 export const dayOf = (at: string) => dateText(localDay(new Date(at)));
-export const deathLine = (death: Death) => [death.cause, death.signal && t('First sign: {0}', death.signal), death.response && t('Then: {0}', death.response)].filter(Boolean).join(' · ');
 
 // An answer as lines. Empty when nothing was written.
 export function answerLines(key: BookQuestion, value: Answers, habit = ''): string[] {
   const lines = ({
-    want: [value.want], minimum: [value.minimum],
-    expect: [value.expect, value.confidence === null ? '' : t('How sure: {0}', value.confidence + '%')],
-    others: [...value.others, value.why && t('Why this one: {0}', value.why)],
-    truths: value.truths.map((truth, index) => truth && index === value.weakest ? truth + ' ← ' + t('least sure') : truth),
-    deaths: value.deaths.map(death => death.cause && t(deathText[death.kind]) + t(': ') + deathLine(death)),
-    lose: [value.lose && t('At worst I lose: {0}', value.lose), value.back && t('Can I turn back: {0}', value.back), value.left && t('What is left even then: {0}', value.left)],
-    probe: [value.probe],
-    hours: [value.hours === null ? '' : t('{0} a week', hoursText(Math.round(value.hours * 60))), habit && t('Counted by: {0}', habit)],
-    until: [value.until ? dateText(value.until) : '', value.sign],
-  } satisfies Record<BookQuestion, string[]>)[key];
-  return lines.map(line => line.trim()).filter(Boolean);
+    want: [value.want],
+    other: [value.other, value.why && t('Not that one, because: {0}', value.why)],
+    bet: [value.until && t('By {0}', dateText(value.until)), value.expect && t('I expect: {0}', value.expect), value.confidence === null ? '' : t('How sure: {0}', value.confidence + '%'), value.lose && t('At worst I lose: {0}', value.lose)],
+    direction: [value.direction.cause && t('It fails because: {0}', value.direction.cause), value.direction.rule && t('So I hold on to: {0}', value.direction.rule), value.test && t('Found out early by: {0}', value.test)],
+    effort: [value.effort.cause && t('It stops because: {0}', value.effort.cause), value.effort.rule && t('So I hold on to: {0}', value.effort.rule),
+      value.hours === null ? '' : t('{0} a week', hoursText(Math.round(value.hours * 60))), habit && t('Counted by: {0}', habit)],
+  } satisfies Record<BookQuestion, (string | null)[]>)[key];
+  return lines.map(line => line?.trim() ?? '').filter(Boolean);
 }
 export const habitTitle = (view: ProjectView) => view.habitChoices?.find(item => item.id === view.book?.answers.habitId)?.title ?? '';
 // Entries that belong to the story of the project, not to one question of it.
@@ -60,11 +48,11 @@ export const stageTitle = (view: ProjectView, entry: LogEntry) => view.milestone
 export function entryLines(view: ProjectView, entry: LogEntry): string[] {
   switch (entry.kind) {
     case 'feeling': return [stepTitle(view, entry), entry.data.text, entry.data.minutes ? hoursText(entry.data.minutes) : ''].filter(Boolean);
-    case 'signal': return [t('The sign showed: {0}', entry.data.text), entry.data.response && t('Then: {0}', entry.data.response)].filter(Boolean);
+    case 'signal': return [t('Drifted: {0}', entry.data.text), entry.data.response].filter(Boolean);
     case 'gate': {
-      const { happened, effort, signal, assumption, decision, why } = entry.data;
+      const { happened, decision, why } = entry.data, guards = view.book ? guardsOf(view.book.answers) : [];
       return [stageTitle(view, entry) ? t('After the stage {0}: {1}', stageTitle(view, entry), t(decisionText[decision])) : t('On the day: {0}', t(decisionText[decision])), why && t('Why: {0}', why), happened && t('What really happened: {0}', happened),
-        effort && t('The effort: {0}', t(effortText[effort])), signal && t('The sign: {0}', t(signalText[signal])), assumption && t('What changed: {0}', assumption)].filter(line => !!line) as string[];
+        ...guards.map(guard => { const kept = entry.data[guard.side]; return kept ? t(keptText[kept]) + t(': ') + guardLine(guard) : ''; })].filter(line => !!line);
     }
     case 'review': return [...REVIEW_PARTS.filter(part => entry.data[part]).map(part => t(reviewText[part]) + t(': ') + entry.data[part]), entry.data.cause ? t('What decided it: {0}', t(causeText[entry.data.cause])) : ''].filter(Boolean);
     case 'fact': return [entry.data.text, entry.data.note].filter(Boolean);
@@ -95,7 +83,7 @@ export function bookText(view: ProjectView, today: string): string {
   }
   part(t('The path'), view.milestones.flatMap((stage, index) => [`${index + 1}. ${stage.title}` + (stage.description ? ` (${stage.description})` : '') + (stage.finishedAt ? ' ✓ ' + dayOf(stage.finishedAt) : ''),
     ...stepsOf(view, stage.id).map(step => `   - ${step.title}` + (step.doneAt ? ' ✓ ' + dayOf(step.doneAt) : '')),
-    ...view.log.filter(entry => (entry.kind === 'need' || entry.kind === 'fact') && entry.milestoneId === stage.id).map(entry => `   - ${t(entry.kind === 'need' ? 'Missing at the start' : 'Found')}${t(': ')}${entryLines(view, entry).join(' — ')}`)]));
+    ...view.log.filter(entry => entry.kind === 'fact' && entry.milestoneId === stage.id).map(entry => `   - ${t('Found')}${t(': ')}${entryLines(view, entry).join(' — ')}`)]));
   part(t('What happened'), view.log.filter(isStory).map(dated));
   part(t('Effort'), [effortLine(view, today), ...view.effort.weeks.map(week => `- ${t('Week of {0}', dateText(week.week))}${t(': ')}${hoursText(week.minutes)}`)]);
   for (const entry of view.log) if (entry.kind === 'review') part(t('Looking back') + ' · ' + dayOf(entry.at), entryLines(view, entry).map(line => '- ' + line));

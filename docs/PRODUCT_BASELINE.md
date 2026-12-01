@@ -38,19 +38,19 @@ These choices follow findings about what people tend to prefer across cultures. 
 
 Projects is project management for people; AI helps, and code is one kind of project (owner decision, 2026-12-01). Success is the right direction times enough effort: Personal is for effort, a project is for direction. No direction is known to be right ahead, so a project begins with questions that make it hard to fail, and then answers one question: which small step now?
 
-- **Questions first.** Ten before something big, four before something small, one on the screen at a time. The owner does the thinking. Asking how it will die is the most important one.
+- **Questions first, and few.** Five, one on the screen at a time, each with an answer anyone can give, and each may be skipped except the goal and one way to fail. The core is thinking backwards: it was finished and failed, or it was never finished; why, and what is the opposite? A question that asks the same thing twice or cannot be answered before the work begins is left out (owner feedback, 2026-12-01).
 - **Expectations are locked at the start.** Answers may be added to, never changed. Only the habit that gives its time may change, because it is a link.
-- **The most likely death is always in sight** while the project runs, so that the work does not drift. When its sign shows, the answer written down before becomes the step in front.
+- **The rules against failing are always in sight** while the project runs, so that the work does not drift: first what to hold on to, below it what happens otherwise, without alarm colors. After a drift, putting it right becomes the step in front.
 - **Avoid a loss you cannot afford,** not every failure. Judge a decision apart from its result. When less than 60% of the planned time was given, the direction counts as untested.
-- **Stages are in a line, not a loop.** A personal work such as a text cannot be released as a smallest product, but the questions about the smallest version and the cheapest test stay.
-- **A record, and few words on the screen.** Signs, lines after a step, crossings and the review make one book. Judgements cannot be deleted.
+- **Stages are in a line, not a loop.** A personal work such as a text cannot be released as a smallest product, but how to find out before it is finished is asked. The end is always the last stage.
+- **A record, and few words on the screen.** Drifts, lines after a step, crossings and the review make one book. Judgements cannot be deleted.
 
 - Project > Stage > Step (milestone and ticket in code and data). A step can be cut into smaller ones; no unlimited nesting.
 - Stages are in order and one is worked on at a time. Later stages and their steps stay out of sight, because seeing everything is pressure. They are hidden, never locked: the whole path is one click away.
-- A stage begins with three questions and ends at a crossing: go on, change direction, make it smaller, or stop. A step says what to do, the first move, when it is done and about how long it takes; more than 30 minutes asks to be cut. Progress counts the current stage only.
+- A stage begins with its first steps and ends at a crossing: go on, change direction, make it smaller, or stop. A step says what to do, the first move, when it is done and about how long it takes; more than 30 minutes asks to be cut. Progress counts the current stage only.
 - Finishing brings the next step forward at once. An idea can be noted for a later stage and shows up when it comes.
 - Status, waiting and order are in the step's window and the whole path, not on the page. Settings open in a window. Code and GitHub show only in a project about code.
-- Projects and Personal connect by hand: a step can be put into Today, an idea for later can become a project, and a habit can give its time to a project or carry a step. A step and the task made from it share their status; a habit lends its logged amount; Today shows the most likely death beside them. Nothing else moves between them.
+- Projects and Personal connect by hand: a step can be put into Today, an idea for later can become a project, and a habit can give its time to a project or carry a step. A step and the task made from it share their status; a habit lends its logged amount; Today shows the rule against failing beside them. Nothing else moves between them.
 
 ## AI and GitHub
 

@@ -69,7 +69,7 @@ test('a ticket put into Today follows the task made from it, both ways', async t
   const task = store.tasks.view().due.find(item => item.title === 'Pack the books')!;
   assert.deepEqual([find(pack.id).status, store.planned()[pack.id], task.recurrenceId], ['in_progress', '2026-11-04', null]);
   const view = store.tasks.view();
-  assert.deepEqual(view.tickets[task.id], { id: pack.id, projectId: project.id, project: 'Move house', death: '' });
+  assert.deepEqual(view.tickets[task.id], { id: pack.id, projectId: project.id, project: 'Move house', guard: '' });
   assert.deepEqual(parseTaskView(JSON.parse(JSON.stringify(view))), JSON.parse(JSON.stringify(view)));
   assert.throws(() => store.putIntoToday(pack.id), /already planned/);
   // Done, undone, moved to another day, cancelled and undone again.
@@ -263,7 +263,7 @@ test('the routes check their input, open nothing by themselves and refuse other 
   assert.equal((await call('project-tickets/' + small + '/work', { app: 'claude', text: 'Do', prompt: 'Read {path}' })).status, 400);
   const today = await call('project-tickets/' + small + '/today', {});
   assert.deepEqual(parseProjectView(today.body.view).planned, { [small]: '2026-11-04' });
-  assert.deepEqual(Object.values(parseTaskView((await call('tasks')).body).tickets), [{ id: small, projectId: project, project: 'Plan', death: '' }]);
+  assert.deepEqual(Object.values(parseTaskView((await call('tasks')).body).tickets), [{ id: small, projectId: project, project: 'Plan', guard: '' }]);
   for (const actions of [await call('project-actions'), await call('project-actions/check', {})]) {
     assert.deepEqual(parseProjectView((actions.body as unknown as unknown[])[0]).planned, { [small]: '2026-11-04' });
   }

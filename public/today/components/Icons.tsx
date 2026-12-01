@@ -14,6 +14,10 @@ export function ArrowUpIcon() {
 export function ArrowDownIcon() {
   return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6" /></svg>;
 }
+// What is guarded while working.
+export function ShieldIcon() {
+  return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 5 6v5.5c0 4.2 2.9 7.4 7 9 4.1-1.6 7-4.8 7-9V6l-7-2.5Z" /><path d="m9 12 2.2 2.2L15.2 10" /></svg>;
+}
 export function PlusIcon() {
   return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>;
 }

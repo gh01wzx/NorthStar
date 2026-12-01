@@ -28,7 +28,7 @@ export function BookPage({ view, today, state, onClose }: { view: ProjectView; t
     setCopied(await copyText(whole).catch(() => false) || await navigator.clipboard.writeText(whole).then(() => true, () => false) ? 'Copied.' : 'Could not copy it.');
   }
   const most = Math.max(1, ...view.effort.weeks.map(week => week.minutes));
-  const stageEntries = view.log.filter(entry => (entry.kind === 'need' || entry.kind === 'fact') && entry.milestoneId);
+  const stageEntries = view.log.filter(entry => entry.kind === 'fact' && entry.milestoneId);
   return <main className="project-main book">
     <header className="page-header project-header"><div><h1>{project.title}</h1>{project.description && <p className="project-goal">{t('Goal: {0}', project.description)}</p>}</div>
       <div className="header-actions">
@@ -43,7 +43,6 @@ export function BookPage({ view, today, state, onClose }: { view: ProjectView; t
       {BOOK_QUESTIONS.map(key => {
         const lines = answerLines(key, answers, habitTitle(view)), more = of('addition').filter(entry => entry.kind === 'addition' && entry.data.question === key);
         const facts = of('fact').filter(entry => entry.kind === 'fact' && entry.data.question === key);
-        if (!lines.length && !more.length && !facts.length && answers.quick) return null;
         return <article key={key} className="book-answer">
           <h3>{t(questionText[key].title)}{view.book?.lockedAt && <button type="button" className="icon-button" disabled={state.busy} aria-label={t('Add to: {0}', t(questionText[key].title))} title={t('Add to it')} onClick={() => { setAdding(adding === key ? null : key); setText(''); }}><PlusIcon /></button>}</h3>
           {lines.length ? lines.map((line, index) => <p key={index}>{line}</p>) : <p className="review-note">{t('Left open.')}</p>}

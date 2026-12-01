@@ -140,7 +140,7 @@ test('a habit carries a step: what is logged from then on counts, and only the o
   // Today says which step the habit carries: only one of the stage in front.
   store.ticketHabits.set(later.id, { habitId: reading.id, target: null });
   const view = parseTaskView(JSON.parse(JSON.stringify(store.tasks.view())));
-  assert.deepEqual(view.steps, { [reading.id]: { id: book.id, step: 'Read the first book', projectId: book.projectId, project: 'A video', death: '', unit: 'minutes', amount: 55, target: 300 } });
+  assert.deepEqual(view.steps, { [reading.id]: { id: book.id, step: 'Read the first book', projectId: book.projectId, project: 'A video', guard: '', unit: 'minutes', amount: 55, target: 300 } });
   // A changed goal keeps the amount; another habit starts from zero.
   store.ticketHabits.set(book.id, { habitId: reading.id, target: 400 });
   assert.deepEqual([store.ticketHabits.links()[book.id]!.amount, store.ticketHabits.links()[book.id]!.target], [55, 400]);

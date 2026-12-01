@@ -7,7 +7,7 @@ import type { Task, TaskResolution, TaskTicket } from '../../../src/shared/tasks
 import { dateText, frequencyLabels, startText, whenText } from '../view-options.ts';
 import type { HabitInsight } from '../../../src/shared/habits.ts';
 import { HabitTrack, VoteCount } from './HabitCard.tsx';
-import { CheckIcon, CloseIcon, DashIcon, MoonIcon, PencilIcon, StarIcon, UndoIcon } from './Icons.tsx';
+import { CheckIcon, CloseIcon, DashIcon, MoonIcon, PencilIcon, ShieldIcon, StarIcon, UndoIcon } from './Icons.tsx';
 
 interface TaskRowProps {
   task: Task;
@@ -67,7 +67,7 @@ export function TaskRow({ task, today, busy, completable = true, rule, insight, 
             {task.resolvedAt && <span>{new Intl.DateTimeFormat(document.documentElement.lang, { month: 'short', day: 'numeric' }).format(new Date(task.resolvedAt))}</span>}
           </>}
         </div>
-        {pending && ticket?.of.death && <p className="danger-line">{t("Most likely it dies of: {0}", ticket.of.death)}</p>}
+        {pending && ticket?.of.guard && <p className="guard-line"><ShieldIcon />{ticket.of.guard}</p>}
         {pending && start && <p className="starter">{start}</p>}
         {pending && rule?.identity && <p className="identity">{rule.identity}<VoteCount votes={votes} /></p>}
         {insight && <HabitTrack insight={insight} />}

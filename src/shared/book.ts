@@ -4,58 +4,63 @@ import type { ProjectView } from './projects.ts';
 // The book of a project: what the owner thought before it began, what happened, and what they made of
 // it. The first part is locked when the project starts, so that memory cannot rewrite it.
 
-// Four ways a project ends badly: it never begins, it stops half way, it is never closed, or it was the
-// wrong thing. The first three are where intentions fail; the last is a wrong direction.
-export const DEATHS = ['start', 'stall', 'close', 'wrong'] as const;
-export type DeathKind = typeof DEATHS[number];
-// One way it may die: why, what would show it first, and what to do then.
-export interface Death { kind: DeathKind; cause: string; signal: string; response: string }
+// Two ways to fail: it was finished and the direction was wrong, or it was never finished. Thinking each
+// one backwards gives a rule to keep while working.
+export interface Guard { cause: string; rule: string }
 export interface Answers {
-  // Four questions for something small, ten for something big.
-  quick: boolean;
-  want: string; minimum: string; expect: string; confidence: number | null;
-  others: string[]; why: string;
-  truths: string[]; weakest: number | null;
-  // The most likely one comes first. It stays in sight while the project runs.
-  deaths: Death[];
-  lose: string; back: string; left: string;
-  probe: string;
+  want: string;
+  // The other way to do it, and why not that one.
+  other: string; why: string;
+  // The bet: by which day, what is expected, how sure, and what is lost at worst.
+  until: string | null; expect: string; confidence: number | null; lose: string;
+  direction: Guard;
+  // How to find out before it is finished.
+  test: string;
+  effort: Guard;
   hours: number | null; habitId: string | null;
-  until: string | null; sign: string;
 }
+export const SIDES = ['direction', 'effort'] as const;
+export type Side = typeof SIDES[number];
 export interface Book { answers: Answers; startedAt: string; lockedAt: string | null }
 export const emptyAnswers: Answers = {
-  quick: false, want: '', minimum: '', expect: '', confidence: null, others: [], why: '', truths: [], weakest: null, deaths: [],
-  lose: '', back: '', left: '', probe: '', hours: null, habitId: null, until: null, sign: '',
+  want: '', other: '', why: '', until: null, expect: '', confidence: null, lose: '', direction: { cause: '', rule: '' }, test: '', effort: { cause: '', rule: '' }, hours: null, habitId: null,
 };
 
 const isText = (value: unknown, max = 2000): value is string => typeof value === 'string' && value.length <= max;
-const isList = (value: unknown): value is string[] => Array.isArray(value) && value.length <= 12 && value.every(item => isText(item, 500));
 const inRange = (value: unknown, from: number, to: number) => value === null || typeof value === 'number' && Number.isFinite(value) && value >= from && value <= to;
 export const isDay = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + 'T12:00:00Z')) && addDays(value, 0) === value;
-function isDeath(value: unknown): value is Death {
+const isGuard = (value: unknown): value is Guard => {
   const item = value && typeof value === 'object' ? value as Record<string, unknown> : {};
-  return DEATHS.includes(item.kind as DeathKind) && isText(item.cause, 500) && isText(item.signal, 500) && isText(item.response, 300);
-}
+  return isText(item.cause, 500) && isText(item.rule, 250);
+};
 export function isAnswers(value: unknown): value is Answers {
   const item = value && typeof value === 'object' ? value as Record<string, unknown> : {};
-  return typeof item.quick === 'boolean' && ['want', 'minimum', 'expect', 'why', 'lose', 'back', 'left', 'probe', 'sign'].every(key => isText(item[key]))
-    && inRange(item.confidence, 0, 100) && isList(item.others) && isList(item.truths) && inRange(item.weakest, 0, 11)
-    && Array.isArray(item.deaths) && item.deaths.length <= 6 && item.deaths.every(isDeath)
-    && inRange(item.hours, 0.1, 100) && (item.habitId === null || isText(item.habitId, 100)) && (item.until === null || isDay(item.until));
+  return ['want', 'other', 'why', 'expect', 'lose', 'test'].every(key => isText(item[key])) && isGuard(item.direction) && isGuard(item.effort)
+    && inRange(item.confidence, 0, 100) && inRange(item.hours, 0.1, 100) && (item.habitId === null || isText(item.habitId, 100)) && (item.until === null || isDay(item.until));
 }
-// Empty rows of a list are not answers.
 export function cleanAnswers(value: Answers): Answers {
-  const list = (items: string[]) => items.map(item => item.trim()).filter(Boolean);
-  const weakest = value.weakest === null ? null : value.truths[value.weakest]?.trim();
-  const truths = list(value.truths), at = weakest ? truths.indexOf(weakest) : -1;
-  return { ...value, others: list(value.others), truths, weakest: at < 0 ? null : at, deaths: value.deaths.filter(death => death.cause.trim()),
-    want: value.want.trim(), minimum: value.minimum.trim(), expect: value.expect.trim(), why: value.why.trim(), lose: value.lose.trim(), back: value.back.trim(),
-    left: value.left.trim(), probe: value.probe.trim(), sign: value.sign.trim() };
+  const guard = ({ cause, rule }: Guard): Guard => ({ cause: cause.trim(), rule: rule.trim() });
+  return { ...value, want: value.want.trim(), other: value.other.trim(), why: value.why.trim(), expect: value.expect.trim(), lose: value.lose.trim(),
+    direction: guard(value.direction), test: value.test.trim(), effort: guard(value.effort) };
 }
-// What has to be there before a project starts: what is wanted, and how it may die.
-export const missingAnswers = (value: Answers): ('want' | 'deaths')[] =>
-  [...(value.want.trim() ? [] : ['want' as const]), ...(value.deaths.some(death => death.cause.trim()) ? [] : ['deaths' as const])];
+// Answers as they were saved. The first form of the questions asked more and is read as far as it fits.
+export function readAnswers(saved: unknown): Answers {
+  const item = saved && typeof saved === 'object' ? saved as Record<string, unknown> : {};
+  if (isAnswers(item)) return item;
+  const text = (key: string) => isText(item[key]) ? item[key] : '';
+  const deaths = (Array.isArray(item.deaths) ? item.deaths : []) as { kind?: unknown; cause?: unknown }[];
+  const cause = (wrong: boolean): Guard => ({ cause: String(deaths.find(death => (death.kind === 'wrong') === wrong)?.cause ?? ''), rule: '' });
+  const read = { ...emptyAnswers, want: [text('want'), text('minimum')].filter(Boolean).join('\n'), other: (Array.isArray(item.others) ? item.others : []).filter(value => isText(value)).join('\n'), why: text('why'),
+    until: isDay(item.until) ? item.until : null, expect: text('expect'), confidence: item.confidence ?? null, lose: text('lose'), direction: cause(true), test: text('probe'), effort: cause(false),
+    hours: item.hours ?? null, habitId: item.habitId ?? null };
+  return isAnswers(read) ? read : emptyAnswers;
+}
+// What has to be there before a project starts: what it will be, and one way it may fail.
+export const missingAnswers = (value: Answers): ('want' | 'guards')[] =>
+  [...(value.want.trim() ? [] : ['want' as const]), ...(SIDES.some(side => value[side].cause.trim()) ? [] : ['guards' as const])];
+// The ways to fail that were thought of, each with the rule against it. They stay in sight while the
+// project runs.
+export const guardsOf = (answers: Answers): (Guard & { side: Side })[] => SIDES.map(side => ({ ...answers[side], side })).filter(guard => guard.cause || guard.rule);
 
 // ---- What happened ----
 
@@ -64,26 +69,26 @@ export const DECISIONS = ['go', 'turn', 'shrink', 'stop'] as const;
 export type Decision = typeof DECISIONS[number];
 export const CAUSES = ['direction', 'effort', 'luck', 'unclear'] as const;
 export type Cause = typeof CAUSES[number];
-export interface Gate { happened: string; effort: 'enough' | 'short' | null; signal: 'no' | 'some' | 'yes' | null; assumption: string; decision: Decision; why: string }
-export interface Review { happened: string; cause: Cause | null; keep: string; change: string; feeling: string; left: string }
+export type Kept = 'kept' | 'lost' | null;
+export interface Gate { happened: string; direction: Kept; effort: Kept; decision: Decision; why: string }
+export interface Review { happened: string; cause: Cause | null; next: string; feeling: string }
 export type Entry =
   // A line about a step, with the minutes it took when no habit counted them.
   | { kind: 'feeling'; data: { text: string; minutes: number | null } }
   // Something added to a locked answer. The answer itself stays.
   | { kind: 'addition'; data: { question: string; text: string } }
-  // The sign of the death that was foreseen has shown itself.
+  // The work drifted towards a failure that was foreseen, and the step that puts it right.
   | { kind: 'signal'; data: { text: string; response: string } }
-  // What is missing before a stage can begin, and facts found for it.
-  | { kind: 'need'; data: { text: string } }
+  // Something found for a question or a stage, with its source.
   | { kind: 'fact'; data: { text: string; note: string; question: string | null } }
   | { kind: 'gate'; data: Gate }
   | { kind: 'review'; data: Review }
   // What an AI app made of the whole book, shown as it came.
   | { kind: 'analysis'; data: { text: string } };
 export type LogEntry = Entry & { id: string; ticketId: string | null; milestoneId: string | null; at: string };
-export const ENTRY_KINDS = ['feeling', 'addition', 'signal', 'need', 'fact', 'gate', 'review', 'analysis'] as const;
+export const ENTRY_KINDS = ['feeling', 'addition', 'signal', 'fact', 'gate', 'review', 'analysis'] as const;
 // Lines that may be taken away again. Judgements stay: they are the record.
-export const REMOVABLE: readonly string[] = ['feeling', 'need', 'fact', 'analysis'];
+export const REMOVABLE: readonly string[] = ['feeling', 'fact', 'analysis'];
 
 const oneOf = (value: unknown, choices: readonly string[]) => choices.includes(value as string);
 export function isEntry(value: unknown): value is Entry {
@@ -94,11 +99,9 @@ export function isEntry(value: unknown): value is Entry {
     case 'feeling': return isText(item.text) && (item.minutes === null || Number.isInteger(item.minutes) && inRange(item.minutes, 1, 1440)) && (!!item.text.trim() || item.minutes !== null);
     case 'addition': return full('question', 40) && full('text');
     case 'signal': return full('text') && isText(item.response);
-    case 'need': return full('text', 500);
     case 'fact': return full('text', 500) && isText(item.note) && (item.question === null || full('question', 40));
-    case 'gate': return isText(item.happened) && (item.effort === null || oneOf(item.effort, ['enough', 'short'])) && (item.signal === null || oneOf(item.signal, ['no', 'some', 'yes']))
-      && isText(item.assumption) && oneOf(item.decision, DECISIONS) && isText(item.why);
-    case 'review': return (item.cause === null || oneOf(item.cause, CAUSES)) && ['happened', 'keep', 'change', 'feeling', 'left'].every(key => isText(item[key], 4000));
+    case 'gate': return isText(item.happened) && SIDES.every(side => item[side] === null || oneOf(item[side], ['kept', 'lost'])) && oneOf(item.decision, DECISIONS) && isText(item.why);
+    case 'review': return (item.cause === null || oneOf(item.cause, CAUSES)) && ['happened', 'next', 'feeling'].every(key => isText(item[key], 4000));
     case 'analysis': return full('text', 60_000);
     default: return false;
   }

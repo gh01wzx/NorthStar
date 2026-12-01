@@ -9,12 +9,12 @@ import type { GitHubRepository } from '../../src/shared/github.ts';
 import { placeOf } from '../../src/shared/path.ts';
 import type { ProjectTicket, ProjectView } from '../../src/shared/projects.ts';
 import { dayText } from '../today/review-text.ts';
-import { CheckIcon, CloseIcon, PencilIcon, PlusIcon } from '../today/components/Icons.tsx';
+import { CalendarIcon, CheckIcon, CloseIcon, PencilIcon, PlusIcon } from '../today/components/Icons.tsx';
 import { InterfaceContext } from '../workspace/interface-context.ts';
 import { BookPage } from './components/BookPage.tsx';
 import { BookQuestions } from './components/BookQuestions.tsx';
-import { DangerStrip } from './components/DangerStrip.tsx';
 import { FeelingLine } from './components/FeelingLine.tsx';
+import { Guards } from './components/Guards.tsx';
 import { IdeaWindow } from './components/IdeaWindow.tsx';
 import { AddRow } from './components/ListEditor.tsx';
 import { GateQuestions, ReviewQuestions } from './components/LookBack.tsx';
@@ -86,12 +86,12 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onLock 
       </div>
     </header>
     {state.error && !open && !asking && !questions && <div className="error" role="alert">{t(state.error)}<button disabled={state.busy} onClick={() => void state.refresh()}>{t('Retry')}</button></div>}
-    {!questions && end === 'open' && !!view.milestones.length && <DangerStrip view={view} state={state} working={!asking && steps.length > 0} onAsk={() => ask('book')} />}
-    {!questions && !asking && end === 'open' && dueOf(view.book, view.log, today) && <section className="due-strip" aria-label={t('The day to decide')}>
-      <div><strong>{t('The day you wrote down is here: {0}', dayText(view.book!.answers.until!))}</strong>{view.book!.answers.sign && <span>{t('I go on if I see: {0}', view.book!.answers.sign)}</span>}</div>
-      <button type="button" className="secondary-button" disabled={state.busy} onClick={() => ask('gate')}>{t('Decide')}</button></section>}
+    {!questions && end === 'open' && !!view.milestones.length && <Guards view={view} state={state} working={!asking && steps.length > 0} onAsk={() => ask('book')} />}
+    {!questions && !asking && end === 'open' && dueOf(view.book, view.log, today) && <section className="guards due glass" aria-label={t('The day to decide')}><div className="guard"><CalendarIcon />
+      <p><strong>{t('The day of your bet is here: {0}', dayText(view.book!.answers.until!))}</strong>{view.book!.answers.expect && <span>{t('I expect: {0}', view.book!.answers.expect)}</span>}</p>
+      <button type="button" className="secondary-button" disabled={state.busy} onClick={() => ask('gate')}>{t('Decide')}</button></div></section>}
     {!questions && stage && end === 'open' && <section className="stage-bar" aria-label={t('The stage you are in')}>
-      <p><strong>{staged ? t('Stage {0} · {1}', place.number, stage.title) : t('Progress')}</strong>{steps.length > 0 && <span>{place.done} / {steps.length}</span>}</p>
+      <p><strong>{staged ? t('Stage {0} · {1}', place.number, stage.title) : stage.title}</strong>{steps.length > 0 && <span>{place.done} / {steps.length}</span>}</p>
       {steps.length > 0 && <div className="stage-dots" aria-hidden="true">{steps.map(item => <i key={item.id} data-done={item.status === 'done'} />)}</div>}
       {(locked || view.effort.total > 0) && <p className="readout">
         {locked && <span>{t('Direction')} <b>{gate?.kind === 'gate' ? t(decisionText[gate.data.decision]) : view.book!.answers.confidence === null ? t('not tested yet') : t('{0} sure', view.book!.answers.confidence + '%')}</b></span>}
@@ -119,7 +119,7 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onLock 
           {view.log.some(entry => entry.kind === 'review') ? <button type="button" className="primary" onClick={() => read(true)}>{t('Read the book')}</button>
             : <button type="button" className="primary" onClick={() => ask('review')}>{t('Look back')}</button>}</div></section>
       : !stage ? null
-      : !steps.length ? <StageQuestions key={stage.id} view={view} stage={stage} number={place.number} stages={place.stages} state={state} />
+      : !steps.length ? <StageQuestions key={stage.id} view={view} stage={stage} state={state} />
       : now ? <NowCard step={now} next={next} view={view} state={state} coding={project.coding} onDone={() => void finish(now)}
         onCut={() => show({ window: 'cut', id: now.id })} onEdit={() => show({ window: 'step', id: now.id })} onToday={onToday} />
       : place.waiting.length ? <section className="start-card glass"><h2>{t('Everything left here is waiting.')}</h2>
