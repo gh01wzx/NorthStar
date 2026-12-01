@@ -44,7 +44,7 @@ export async function choosePath(page: Page, stages: string[], test?: { name: st
   await fillRows(card, 'Stage', [...stages].reverse());
   await card.locator('.question-recall').filter({ hasText: stages.join(' \u2192 ') }).waitFor();
   if (test) {
-    await next('In which stage can you try it early?');
+    await next('In which stage can you test it early?');
     await card.getByRole('group', { name: test.name, exact: true }).getByRole('button', { name: test.after }).click();
   }
   await finish();
@@ -211,7 +211,7 @@ export async function exerciseProjectUI(page: Page, homeScreenshot?: string, pat
   await stage.finish();
   await waitForStep(page, 'Begin with the tower');
   const second = await readProject(page, 'A video');
-  assert.deepEqual([second.ideas.map(item => item.text.slice(0, 9)), second.log.find(entry => entry.kind === 'gate')!.milestoneId], [['Try early'], second.milestones[0]!.id]);
+  assert.deepEqual([second.ideas.map(item => item.text.slice(0, 10)), second.log.find(entry => entry.kind === 'gate')!.milestoneId], [['Test early'], second.milestones[0]!.id]);
 
   // Settings in a window: the name, and code only when it matters.
   const settings = await openWindow(page, 'Settings', 'Project settings');
@@ -275,7 +275,7 @@ async function exerciseBookUI(page: Page, title: string): Promise<void> {
   const second = card.getByRole('region', { name: 'It failed because 2', exact: true });
   await second.getByRole('textbox', { name: 'It failed because', exact: true }).fill('It is too long');
   await second.getByRole('textbox', { name: 'So while I work I hold on to', exact: true }).fill('Ten minutes at most');
-  await card.getByRole('region', { name: 'It failed because 1', exact: true }).getByRole('textbox', { name: 'How I find out early whether it is coming true (optional)', exact: true }).fill('Tell it to a friend');
+  await card.getByRole('region', { name: 'It failed because 1', exact: true }).getByRole('textbox', { name: 'Before it is finished, how can I test whether it fails because of this: It is all <b>facts</b> (optional)', exact: true }).fill('Tell it to a friend');
   await next('You did not get through. Why?');
   await line('It stopped because').fill('I only collect material'); await pick('3 h');
   // The habit that gives its time is made right here.
@@ -345,7 +345,7 @@ async function exerciseGuardsUI(page: Page, title: string): Promise<void> {
   const [told, library] = ['Tell the first part as a story', 'Find the library'].map(name => view.tickets.find(ticket => ticket.title === name)!);
   assert.deepEqual([told!.firstStep, told!.result, library!.acceptanceCriteria], ['Say the first sentence aloud', 'Forty seconds, recorded', 'The address is in the note']);
   // The early test waits at the stage the owner chose for it.
-  assert.deepEqual(view.ideas.map(idea => [idea.text, view.milestones.find(stage => stage.id === idea.milestoneId)!.title]), [['Try early: Tell it to a friend. Is this coming true: It is all <b>facts</b>?', 'Write']]);
+  assert.deepEqual(view.ideas.map(idea => [idea.text, view.milestones.find(stage => stage.id === idea.milestoneId)!.title]), [['Test early: Tell it to a friend. Does it fail because of this: It is all <b>facts</b>?', 'Write']]);
   assert.deepEqual([view.log.map(entry => entry.kind), view.effort.total], [['addition', 'signal', 'addition', 'feeling'], 20]);
 }
 

@@ -28,7 +28,7 @@ export function RouteQuestions({ view, state }: { view: ProjectView; state: Proj
       const made = next.milestones.slice(-titles.length);
       for (const [index, guard] of tests.entries()) {
         const stage = made[Math.min(placeOf(index), made.length - 1)];
-        if (stage && placeOf(index) >= 0) next = await client.addIdea(projectId, t('Try early: {0}. Is this coming true: {1}?', guard.test, guard.cause).slice(0, 1000), stage.id);
+        if (stage && placeOf(index) >= 0) next = await client.addIdea(projectId, t('Test early: {0}. Does it fail because of this: {1}?', guard.test, guard.cause).slice(0, 1000), stage.id);
       }
       return next;
     });
@@ -41,8 +41,8 @@ export function RouteQuestions({ view, state }: { view: ProjectView; state: Proj
           placeholder={index => index ? t('To have “{0}”, what must be there first?', rows[index - 1] ?? '') : t('What there will be in the end')} />
         {order.length > 1 && <p className="question-recall"><span>{t('You will do it in this order')}</span>{order.join(' → ')}</p>}
         <Facts facts={view.log.filter(entry => entry.kind === 'fact' && entry.data.question === 'route')} state={state} /></> },
-    ...(tests.length && order.length > 1 ? [{ key: 'tests', title: t('In which stage can you try it early?'), hint: t('As soon as there is something to try with. It shows up when that stage comes.'),
-      body: <>{tests.map((guard, index) => <div className="question-field" key={index}><span>{t('{0} (is this coming true: {1}?)', guard.test, guard.cause)}</span>
+    ...(tests.length && order.length > 1 ? [{ key: 'tests', title: t('In which stage can you test it early?'), hint: t('As soon as there is something to try with. It shows up when that stage comes.'),
+      body: <>{tests.map((guard, index) => <div className="question-field" key={index}><span>{t('{0} (does it fail because of this: {1}?)', guard.test, guard.cause)}</span>
         <div className="chip-row" role="group" aria-label={guard.test}>{order.map((stage, at) => <button key={at} type="button" className={'chip ' + (placeOf(index) === at ? 'selected' : '')} aria-pressed={placeOf(index) === at} onClick={() => setPlaces({ ...places, [index]: at })}>{at + 1} · {stage}</button>)}
           <button type="button" className={'chip ' + (placeOf(index) < 0 ? 'selected' : '')} aria-pressed={placeOf(index) < 0} onClick={() => setPlaces({ ...places, [index]: -1 })}>{t('Nowhere')}</button></div></div>)}</> }] : []),
   ]} />;

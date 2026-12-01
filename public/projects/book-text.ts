@@ -29,7 +29,7 @@ const reviewText = { happened: 'What really happened', next: 'Next time', feelin
 export const hoursText = (minutes: number) => minutes < 60 ? t('{0} min', minutes) : t('{0} h', (Math.round(minutes / 6) / 10).toLocaleString(document.documentElement.lang));
 export const dayOf = (at: string) => dateText(localDay(new Date(at)));
 
-const guardText = ({ cause, rule, test }: Guard) => [cause, rule && t('So I hold on to: {0}', rule), test && t('Found out early by: {0}', test)].filter(Boolean).join(' → ');
+const guardText = ({ cause, rule, test }: Guard) => [cause, rule && t('So I hold on to: {0}', rule), test && t('Tested early by: {0}', test)].filter(Boolean).join(' → ');
 // An answer as lines. Empty when nothing was written.
 export function answerLines(key: BookQuestion, value: Answers, habit = ''): string[] {
   const lines = ({

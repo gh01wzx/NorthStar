@@ -59,7 +59,7 @@ export function BookQuestions({ view, state, today, onClose }: { view: ProjectVi
     direction: <>
       <GuardList guards={value.direction} causeLabel={t('It failed because')} causeExample={t('For example: it is all facts and no story')}
         ruleLabel={t('So while I work I hold on to')} ruleExample={t('For example: every part begins with a story')}
-        testLabel={t('How I find out early whether it is coming true (optional)')} testExample={t('For example: tell one part to a friend and watch their face')} onChange={direction => set({ direction })} />
+        testLabel={cause => cause ? t('Before it is finished, how can I test whether it fails because of this: {0} (optional)', cause) : t('Before it is finished, how can I test whether it fails like this? (optional)')} testExample={t('For example: tell one part to a friend and see whether they stay with it')} onChange={direction => set({ direction })} />
     </>,
     effort: <>
       <GuardList guards={value.effort} causeLabel={t('It stopped because')} causeExample={t('For example: I keep reading and never write')}

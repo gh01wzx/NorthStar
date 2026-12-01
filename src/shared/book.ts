@@ -8,7 +8,7 @@ import type { ProjectView } from './projects.ts';
 // many reasons as the owner can think of. Thinking one backwards gives a rule to keep while working.
 export interface Guard {
   cause: string; rule: string;
-  // How to find out early whether it is happening, for a direction that may be wrong.
+  // How to test, before it is finished, whether it fails for this reason.
   test: string;
 }
 // A way to do it. Those that are chosen are the project; the others say why not.

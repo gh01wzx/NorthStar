@@ -128,14 +128,14 @@ Personal is for **effort**, a project is for **direction**. Five questions find 
 1. On the day it is done, what can you point at? A video that is online, a result sheet, 500 meters without a stop. If you like, also what you want it for.
 2. Which ways lead there? Write at least two and tick the ones you take, one or several, each with a reason.
 3. What do you bet: by which day, what do you expect besides the thing itself, how sure are you (50% unless you move it), and what do you lose at most?
-4. You did it all, and still it failed. Why? For each reason: what you hold on to while you work, and, if you can, how you find out early whether it is coming true.
+4. You did it all, and still it failed. Why? For each reason: what you hold on to while you work, and, if you can, how to test before it is finished whether it fails for that reason.
 5. You did not get through. Why? What do you hold on to, how many hours a week does it get, and which habits in Personal count them? Tick the ones you have, several if you like, or make a daily habit right there.
 
 The last two think backwards: what would make it fail for sure, and what is the opposite? Write as many reasons as you see, up to five each. Only the first answer and one way it may fail are needed. What you write saves itself. **Lock it and start** closes the answers: you can add to them later in the book, but never change them, so that memory cannot rewrite what you expected.
 
 Then walk backwards from the end. It is in the top row, and you can shorten it. Below each row write what it needs, one thing you can point at, down to what you can begin today. Each row is a **stage**. Below the rows you see the order you will do them in, which is the other way round. A stage begins with the first few small steps.
 
-If question four named a way to find out early, one more screen asks in which stage you can try it. When that stage comes, the test is waiting there as a step you can add.
+If question four named such a test, one more screen asks in which stage you can do it. When that stage comes, the test is waiting there as a step you can add.
 
 A project from an earlier version has no book yet. **Answer the questions** on its page adds one.
 
