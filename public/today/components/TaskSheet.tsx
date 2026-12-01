@@ -35,6 +35,9 @@ interface SheetProps {
   onCreate(draft: TaskDraft): Promise<string>;
   onRemove(id: string, scope: 'plan' | 'occurrence'): Promise<string>;
   onSavePlan(id: string, update: PlanUpdate): Promise<string>;
+  onNote(id: string, text: string): Promise<string>;
+  // The notes of tasks, by task.
+  notes: Record<string, string>;
   onClose(): void;
 }
 
@@ -82,7 +85,7 @@ function planOf(rule: ScoringRule | undefined): HabitPlan {
   return { cue: rule.cue, identity: rule.identity, time: rule.time, place: rule.place, starter: rule.starter, bundle: rule.bundle };
 }
 
-function SheetForm({ request, today, busy, reward, anchors, identities, habits, goals, onCreate, onSavePlan, onRemove, onClose }: SheetProps & { request: SheetRequest }) {
+function SheetForm({ request, today, busy, reward, anchors, identities, habits, goals, notes, onCreate, onSavePlan, onRemove, onNote, onClose }: SheetProps & { request: SheetRequest }) {
   const editing = request.mode === 'edit' ? request : null;
   const guided = request.mode === 'create' && !!request.guided;
   const rule = editing?.rule;
@@ -117,6 +120,9 @@ function SheetForm({ request, today, busy, reward, anchors, identities, habits, 
   const [plan, setPlan] = useState<HabitPlan>(request.mode === 'create' && request.cue ? { ...emptyPlan, cue: request.cue } : planOf(rule));
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  // A note belongs to one task. A new one gets it with the task itself.
+  const savedNote = task ? notes[task.id] ?? '' : '', noted = !!task || !editing && kind === 'once' && !guided;
+  const [note, setNote] = useState(savedNote);
   const category = kind === 'checkoff' ? 'habit' : 'task';
   const [unit, setUnit] = useState<'minutes' | 'count'>(rule?.mode === 'minutes' ? rule.unit ?? 'minutes' : 'count');
   const repeating = kind !== 'once';
@@ -157,21 +163,31 @@ function SheetForm({ request, today, busy, reward, anchors, identities, habits, 
       if ((step > 0 || !basicsMissing) && (step !== 2 || !starterMissing)) setStep(step + 1);
       return;
     }
-    if (blocked || deletion || historyOnly) return;
+    if (deletion || saving || busy) return;
+    const noteFailure = async () => task && note.trim() !== savedNote ? onNote(task.id, note) : '';
+    if (historyOnly) {
+      setSaving(true); setError('');
+      const problem = await noteFailure();
+      setSaving(false);
+      if (problem) setError(problem); else onClose();
+      return;
+    }
+    if (blocked) return;
     setSaving(true); setError('');
     // Fields hidden for the chosen kind are saved empty.
     const shown: HabitPlan = category === 'habit' ? plan : { ...emptyPlan, time: plan.time, place: plan.place };
     const rate = Math.round(Number(pointsText) * 100);
     const minutes = counted ? Number(target) : 0;
     const tierAmounts = tiered ? { start: start ? Number(start) : null, maintain: maintain ? Number(maintain) : null } : {};
-    const failure = editing
+    const failure = await noteFailure() || (editing
       ? await onSavePlan(series?.id ?? task!.id, { ...shown, category,
           ...(changedSchedule ? { schedule: { date, frequency, weekdays: days, previous: JSON.stringify([series.frequency, series.weekdays, series.nextDate]), ...(flexible ? { flexible: true } : {}) } } : {}),
           ...(tiered ? { timesPerWeek: flexible ? Number(times) : null } : {}),
           ...(renamed ? { title: title.trim() } : {}), ...tierAmounts, goalId: goalId || null, mode: counted ? 'minutes' : 'complete', unit, rate, target: minutes })
       : await onCreate({ category, title, plannedDate: date, frequency: repeating ? frequency : 'none', mode: repeating ? 'minutes' : 'complete', unit,
+        ...(noted && note.trim() ? { note: note.trim() } : {}),
         ...(repeating && frequency === 'weekly' ? flexible ? { flexible: true } : { weekdays } : {}),
-        plan: { ...shown, ...tierAmounts, goalId: goalId || null, ...(flexible ? { timesPerWeek: Number(times) } : {}), rate, target: minutes } });
+        plan: { ...shown, ...tierAmounts, goalId: goalId || null, ...(flexible ? { timesPerWeek: Number(times) } : {}), rate, target: minutes } }));
     setSaving(false);
     if (failure) setError(failure); else onClose();
   }
@@ -196,10 +212,13 @@ function SheetForm({ request, today, busy, reward, anchors, identities, habits, 
       {needsStarter && ' ' + t("Each day the habit card shows this first, so it is required.")}</p>
   </section>;
 
+  const noteField = <section className="sheet-group"><label className="field">{t('Note (optional)')}
+    <textarea rows={3} maxLength={4000} value={note} disabled={saving} {...(historyOnly ? { 'data-autofocus': true } : {})} placeholder={t('What came out of it, a link, what to remember')} onChange={event => setNote(event.target.value)} /></label></section>;
+
   return <form ref={form} className="sheet-form" onSubmit={event => void submit(event)}>
     <header className="sheet-header">
       <div>
-        <h2 id="sheet-title">{editing ? t('Edit plan') : category === 'habit' ? t('New habit') : t('New task')}</h2>
+        <h2 id="sheet-title">{historyOnly ? t('Result') : editing ? t('Edit plan') : category === 'habit' ? t('New habit') : t('New task')}</h2>
         {guided && <p className="step-label" aria-live="polite">{t("Step {0} of {1}", step + 1, steps.length)} &middot; {t(steps[step] ?? '')}</p>}
       </div>
       <button type="button" className="icon-button" aria-label={t("Close")} disabled={saving} onClick={onClose}><CloseIcon /></button>
@@ -207,7 +226,7 @@ function SheetForm({ request, today, busy, reward, anchors, identities, habits, 
     {guided && <ol className="step-dots" aria-hidden="true">{steps.map((name, index) =>
       <li key={name} className={index === step ? 'current' : index < step ? 'past' : ''} />)}</ol>}
     <div className="sheet-body">
-      {historyOnly ? <p className="sheet-subject">{subject} · {dateText(task!.plannedDate)}</p> : <>
+      {historyOnly ? <><p className="sheet-subject">{subject} · {dateText(task!.plannedDate)}</p>{noteField}</> : <>
       {shownStep(0) && <>
         <fieldset className="segmented" disabled={saving}>
           <legend className="sr-only">{t("Kind")}</legend>
@@ -355,6 +374,8 @@ function SheetForm({ request, today, busy, reward, anchors, identities, habits, 
           : t("Completing this task adds one vote for this identity.")}</p>
       </section>}
 
+      {noted && shownStep(3) && noteField}
+
       {shownStep(3) && <section className="sheet-preview" aria-label={t("Plan summary")}>
         <p className="preview-title">{subject ? '“' + subject + '”' : t('Your plan')}</p>
         {cueText(category === 'habit' ? plan : { ...emptyPlan, time: plan.time, place: plan.place }) && <p>{cueText(category === 'habit' ? plan : { ...emptyPlan, time: plan.time, place: plan.place })}</p>}
@@ -388,8 +409,8 @@ function SheetForm({ request, today, busy, reward, anchors, identities, habits, 
       {guided && step < steps.length - 1
         ? <button type="submit" className="primary" disabled={saving || (step === 0 && basicsMissing) || (step === 2 && starterMissing)}>
           {step === 0 || step === 2 ? t('Next') : t('Next (or skip)')}</button>
-        : !historyOnly && <button type="submit" className="primary" disabled={blocked}>
-          {saving ? t('Saving...') : editing ? t('Save plan') : category === 'habit' ? t('Add habit') : t('Add task')}</button>}
+        : <button type="submit" className="primary" disabled={historyOnly ? saving || busy || note.trim() === savedNote : blocked}>
+          {historyOnly ? t('Save') : saving ? t('Saving...') : editing ? t('Save plan') : category === 'habit' ? t('Add habit') : t('Add task')}</button>}
       </>}
     </footer>
   </form>;

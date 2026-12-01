@@ -6,26 +6,32 @@ import type { ProjectView } from './projects.ts';
 
 // Two sides to fail on: it was finished and the direction was wrong, or it was never finished. Each has as
 // many reasons as the owner can think of. Thinking one backwards gives a rule to keep while working.
-export interface Guard { cause: string; rule: string }
+export interface Guard {
+  cause: string; rule: string;
+  // How to find out early whether it is happening, for a direction that may be wrong.
+  test: string;
+}
+// A way to do it. Those that are chosen are the project; the others say why not.
+export interface Way { text: string; chosen: boolean; why: string }
 export interface Answers {
-  want: string;
-  // The other way to do it, and why not that one.
-  other: string; why: string;
+  // What one can point at when it is done, and what it is for.
+  want: string; reason: string;
+  ways: Way[];
   // The bet: by which day, what is expected, how sure, and what is lost at worst.
   until: string | null; expect: string; confidence: number | null; lose: string;
   direction: Guard[];
-  // How to find out before it is finished.
-  test: string;
   effort: Guard[];
-  hours: number | null; habitId: string | null;
+  // The habits in Personal whose minutes are its effort.
+  hours: number | null; habitIds: string[];
 }
 // At most this many on one side: more than that cannot be held on to.
 export const GUARD_LIMIT = 5;
+export const WAY_LIMIT = 6;
 export const SIDES = ['direction', 'effort'] as const;
 export type Side = typeof SIDES[number];
 export interface Book { answers: Answers; startedAt: string; lockedAt: string | null }
 export const emptyAnswers: Answers = {
-  want: '', other: '', why: '', until: null, expect: '', confidence: null, lose: '', direction: [], test: '', effort: [], hours: null, habitId: null,
+  want: '', reason: '', ways: [], until: null, expect: '', confidence: 50, lose: '', direction: [], effort: [], hours: null, habitIds: [],
 };
 
 const isText = (value: unknown, max = 2000): value is string => typeof value === 'string' && value.length <= max;
@@ -33,22 +39,33 @@ const inRange = (value: unknown, from: number, to: number) => value === null || 
 export const isDay = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + 'T12:00:00Z')) && addDays(value, 0) === value;
 const isGuard = (value: unknown): value is Guard => {
   const item = value && typeof value === 'object' ? value as Record<string, unknown> : {};
-  return isText(item.cause, 500) && isText(item.rule, 250);
+  return isText(item.cause, 500) && isText(item.rule, 250) && isText(item.test, 500);
+};
+const isWay = (value: unknown): value is Way => {
+  const item = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+  return isText(item.text, 500) && isText(item.why, 500) && typeof item.chosen === 'boolean';
 };
 export function isAnswers(value: unknown): value is Answers {
   const item = value && typeof value === 'object' ? value as Record<string, unknown> : {};
-  return ['want', 'other', 'why', 'expect', 'lose', 'test'].every(key => isText(item[key])) && SIDES.every(side => { const list = item[side]; return Array.isArray(list) && list.length <= GUARD_LIMIT && list.every(isGuard); })
-    && inRange(item.confidence, 0, 100) && inRange(item.hours, 0.1, 100) && (item.habitId === null || isText(item.habitId, 100)) && (item.until === null || isDay(item.until));
+  return ['want', 'reason', 'expect', 'lose'].every(key => isText(item[key])) && Array.isArray(item.ways) && item.ways.length <= WAY_LIMIT && item.ways.every(isWay) && SIDES.every(side => { const list = item[side]; return Array.isArray(list) && list.length <= GUARD_LIMIT && list.every(isGuard); })
+    && inRange(item.confidence, 0, 100) && inRange(item.hours, 0.1, 100) && Array.isArray(item.habitIds) && item.habitIds.length <= 10 && item.habitIds.every(id => isText(id, 100)) && (item.until === null || isDay(item.until));
 }
 export function cleanAnswers(value: Answers): Answers {
-  const guard = (list: Guard[]): Guard[] => list.map(({ cause, rule }) => ({ cause: cause.trim(), rule: rule.trim() })).filter(item => item.cause || item.rule);
-  return { ...value, want: value.want.trim(), other: value.other.trim(), why: value.why.trim(), expect: value.expect.trim(), lose: value.lose.trim(),
-    direction: guard(value.direction), test: value.test.trim(), effort: guard(value.effort) };
+  const guard = (list: Guard[]): Guard[] => list.map(({ cause, rule, test }) => ({ cause: cause.trim(), rule: rule.trim(), test: test.trim() })).filter(item => item.cause || item.rule);
+  return { ...value, want: value.want.trim(), reason: value.reason.trim(), ways: value.ways.map(way => ({ ...way, text: way.text.trim(), why: way.why.trim() })).filter(way => way.text), expect: value.expect.trim(), lose: value.lose.trim(),
+    direction: guard(value.direction), effort: guard(value.effort) };
 }
-// Answers as they were saved. An earlier form had one way to fail on each side.
+// Answers as they were saved. An earlier form had one other way, one early test and one habit. Their names
+// do not come along: saved again, they would cover what was written since.
 export function readAnswers(saved: unknown): Answers {
-  const item = { ...emptyAnswers, ...(saved && typeof saved === 'object' ? saved as Record<string, unknown> : {}) };
-  const read = { ...item, ...Object.fromEntries(SIDES.map(side => [side, isGuard(item[side]) ? [item[side]] : item[side]])) };
+  const { other, why, test, habitId, ...item }: Record<string, unknown> = { ...emptyAnswers, ...(saved && typeof saved === 'object' ? saved : {}) };
+  const text = (value: unknown) => typeof value === 'string' ? value : '';
+  const guards = (side: Side) => {
+    const list = Array.isArray(item[side]) ? item[side] : item[side] ? [item[side]] : [];
+    return list.map((guard: Partial<Guard> | null, index) => ({ cause: text(guard?.cause), rule: text(guard?.rule), test: text(guard?.test) || (side === 'direction' && !index ? text(test) : '') }));
+  };
+  const read = { ...item, direction: guards('direction'), effort: guards('effort'),
+    ways: text(other) ? [{ text: text(other), chosen: false, why: text(why) }] : item.ways, habitIds: text(habitId) ? [habitId] : item.habitIds };
   return isAnswers(read) ? read : emptyAnswers;
 }
 // What has to be there before a project starts: what it will be, and one way it may fail.
@@ -58,7 +75,7 @@ export const missingAnswers = (value: Answers): ('want' | 'guards')[] =>
 // second, and last what was added on the way. They stay in sight while the project runs.
 export function guardsOf(answers: Answers, log: LogEntry[] = []): (Guard & { side: Side })[] {
   const before = Array.from({ length: GUARD_LIMIT }, (_, index) => SIDES.flatMap(side => answers[side][index] ? [{ ...answers[side][index], side }] : [])).flat();
-  const since = log.flatMap(entry => entry.kind === 'addition' && entry.data.rule !== undefined ? [{ cause: entry.data.text, rule: entry.data.rule, side: entry.data.question === 'effort' ? 'effort' as const : 'direction' as const }] : []);
+  const since = log.flatMap(entry => entry.kind === 'addition' && entry.data.rule !== undefined ? [{ cause: entry.data.text, rule: entry.data.rule, test: '', side: entry.data.question === 'effort' ? 'effort' as const : 'direction' as const }] : []);
   return [...before, ...since].filter(guard => guard.cause || guard.rule);
 }
 
@@ -70,8 +87,10 @@ export type Decision = typeof DECISIONS[number];
 export const CAUSES = ['direction', 'effort', 'luck', 'unclear'] as const;
 export type Cause = typeof CAUSES[number];
 export type Kept = 'kept' | 'lost';
-export interface Gate { happened: string; guards: { text: string; kept: Kept }[]; decision: Decision; why: string }
-export interface Review { happened: string; cause: Cause | null; next: string; feeling: string }
+// What there is now, in things and numbers, and what came out differently than thought.
+export interface Gate { happened: string; surprise: string; guards: { text: string; kept: Kept }[]; decision: Decision; why: string }
+export const MET = ['over', 'even', 'under'] as const;
+export interface Review { happened: string; met: typeof MET[number] | null; cause: Cause | null; next: string; feeling: string }
 export type Entry =
   // A line about a step, with the minutes it took when no habit counted them.
   | { kind: 'feeling'; data: { text: string; minutes: number | null } }
@@ -100,9 +119,9 @@ export function isEntry(value: unknown): value is Entry {
     case 'addition': return full('question', 40) && full('text') && (item.rule === undefined || isText(item.rule, 250));
     case 'signal': return full('text') && isText(item.response);
     case 'fact': return full('text', 500) && isText(item.note) && (item.question === null || full('question', 40));
-    case 'gate': return isText(item.happened) && Array.isArray(item.guards) && item.guards.length <= 40
+    case 'gate': return isText(item.happened) && isText(item.surprise) && Array.isArray(item.guards) && item.guards.length <= 40
       && item.guards.every((guard: { text?: unknown; kept?: unknown } | null) => isText(guard?.text, 500) && oneOf(guard?.kept, ['kept', 'lost'])) && oneOf(item.decision, DECISIONS) && isText(item.why);
-    case 'review': return (item.cause === null || oneOf(item.cause, CAUSES)) && ['happened', 'next', 'feeling'].every(key => isText(item[key], 4000));
+    case 'review': return (item.met === null || oneOf(item.met, MET)) && (item.cause === null || oneOf(item.cause, CAUSES)) && ['happened', 'next', 'feeling'].every(key => isText(item[key], 4000));
     case 'analysis': return full('text', 60_000);
     default: return false;
   }

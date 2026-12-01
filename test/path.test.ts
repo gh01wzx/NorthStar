@@ -38,9 +38,14 @@ test('a project shows one stage and one step, and moves on only when the owner d
   assert.deepEqual([list.firstStep, list.minutes, choose.firstStep, choose.minutes], ['Open a note', 15, '', null]);
   assert.deepEqual([place().now!.title, place().next!.title, place().done], ['List five books', 'Choose one', 0]);
   // Another one first, and back.
-  store.projects.moveTicket(list.id, { to: 'last' });
+  store.projects.doFirst(choose.id);
   assert.deepEqual([place().now!.title, place().next!.title], ['Choose one', 'List five books']);
-  store.projects.moveTicket(list.id, { to: 'first' });
+  store.projects.doFirst(list.id);
+  // What is done keeps its place: the front is the front of what is open.
+  store.projects.setStatus(list.id, 'done'); const third = step(read.id, 'Read it');
+  store.projects.doFirst(third.id);
+  assert.deepEqual(place().steps.map(item => item.title), ['List five books', 'Read it', 'Choose one']);
+  store.projects.removeTicket(third.id); store.projects.setStatus(list.id, 'backlog');
   // A step that waits lets the next one come forward; one in progress keeps its place.
   store.projects.setBlocker(list.id, { reason: 'The library is closed' });
   assert.deepEqual([place().now!.title, place().waiting.map(item => item.title)], ['Choose one', ['List five books']]);
@@ -85,7 +90,7 @@ test('stages and steps can be ordered, edited and removed, and what hangs on the
   assert.deepEqual(view().tickets.map(item => [item.title, item.milestoneId]), [['One', a.id], ['Use the story of the tower', a.id]]);
   store.projects.removeIdea(view().ideas[0]!.id); assert.deepEqual(view().ideas, []);
   for (const bad of [{}, { text: ' ' }, { text: 'x'.repeat(1001) }, { text: 'x', milestoneId: randomUUID() }]) assert.throws(() => store.projects.addIdea(project.id, bad));
-  for (const work of [() => store.projects.removeTicket(randomUUID()), () => store.projects.removeMilestone(randomUUID()), () => store.projects.moveTicket(randomUUID(), {}), () => store.projects.useIdea(randomUUID())]) assert.throws(work, /not found|gone/);
+  for (const work of [() => store.projects.removeTicket(randomUUID()), () => store.projects.removeMilestone(randomUUID()), () => store.projects.doFirst(randomUUID()), () => store.projects.useIdea(randomUUID())]) assert.throws(work, /not found|gone/);
   // Only the owner says that a project is about code; editing the name keeps it.
   store.projects.editProject(project.id, { title: 'A video', description: '', coding: true });
   store.projects.editProject(project.id, { title: 'Two videos' });
@@ -140,7 +145,7 @@ test('a habit carries a step: what is logged from then on counts, and only the o
   // Today says which step the habit carries: only one of the stage in front.
   store.ticketHabits.set(later.id, { habitId: reading.id, target: null });
   const view = parseTaskView(JSON.parse(JSON.stringify(store.tasks.view())));
-  assert.deepEqual(view.steps, { [reading.id]: { id: book.id, step: 'Read the first book', projectId: book.projectId, project: 'A video', guard: '', unit: 'minutes', amount: 55, target: 300 } });
+  assert.deepEqual(view.steps, { [reading.id]: { id: book.id, step: 'Read the first book', projectId: book.projectId, project: 'A video', unit: 'minutes', amount: 55, target: 300 } });
   // A changed goal keeps the amount; another habit starts from zero.
   store.ticketHabits.set(book.id, { habitId: reading.id, target: 400 });
   assert.deepEqual([store.ticketHabits.links()[book.id]!.amount, store.ticketHabits.links()[book.id]!.target], [55, 400]);
@@ -196,8 +201,8 @@ test('the clients use the real routes and refuse malformed projects', async t =>
   view = await client.moveMilestone(two!.id, -1); assert.equal(view.milestones[0]!.id, two!.id);
   view = await client.addTicket({ title: 'Step', description: '', acceptanceCriteria: '', milestoneId: two!.id });
   const step = view.tickets[0]!.id;
-  await client.addTicket({ title: 'Another', description: '', acceptanceCriteria: '', milestoneId: two!.id });
-  view = await client.moveTicket(step, 'last'); assert.equal(placeOf(view).now!.title, 'Another');
+  view = await client.addTicket({ title: 'Another', description: '', acceptanceCriteria: '', milestoneId: two!.id });
+  view = await client.doFirst(view.tickets[1]!.id); assert.equal(placeOf(view).now!.title, 'Another');
   assert.deepEqual((await client.setHabit(step, null, null)).habits, {});
   await assert.rejects(client.setHabit(step, randomUUID(), null), /habits/);
   view = await client.addIdea(id, 'Later', one!.id); assert.equal(view.ideas[0]!.milestoneId, one!.id);

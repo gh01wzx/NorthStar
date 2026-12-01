@@ -38,9 +38,10 @@ These choices follow findings about what people tend to prefer across cultures. 
 
 Projects is project management for people; AI helps, and code is one kind of project (owner decision, 2026-12-01). Success is the right direction times enough effort: Personal is for effort, a project is for direction. No direction is known to be right ahead, so a project begins with questions that make it hard to fail, and then answers one question: which small step now?
 
-- **Questions first, and few.** Five, one on the screen at a time, each with an answer anyone can give, and each may be skipped except the goal and one way to fail. The core is thinking backwards: it was finished and failed, or it was never finished; why, and what is the opposite? A question that asks the same thing twice or cannot be answered before the work begins is left out (owner feedback, 2026-12-01).
-- **Expectations are locked at the start.** Answers may be added to, never changed. Only the habit that gives its time may change, because it is a link.
-- **The rules against failing are always in sight** while the project runs, so that the work does not drift: first what to hold on to, below it what happens otherwise, without alarm colors. After a drift, the owner names one small step that puts it right, and it comes in front. More ways to fail may be added on the way.
+- **Questions first, and few.** Five, one on the screen at a time, each with an answer anyone can give, and each may be skipped except the goal and one way to fail. The core is thinking backwards: it was finished and failed, or it was never finished; why, and what is the opposite? A question that asks the same thing twice or cannot be answered before the work begins is left out (owner feedback, 2026-12-01). The first one fits any project, not only a product: what can you point at on the day it is done?
+- **Choose among several.** At least two ways are written down and one or more are taken. A way to find out early always belongs to one way of failing, and waits at the stage where it can be tried (owner feedback, 2026-12-01).
+- **Expectations are locked at the start.** Answers may be added to, never changed. Only the habits that give their time may change, because they are links.
+- **The rules against failing are always in sight** on the project's page, and only there, so that the work does not drift: first what to hold on to, below it what happens otherwise, without alarm colors. After a drift, the owner names one small step that puts it right, and it comes in front. More ways to fail may be added on the way.
 - **Avoid a loss you cannot afford,** not every failure. Judge a decision apart from its result. When less than 60% of the planned time was given, the direction counts as untested.
 - **Stages are in a line, not a loop.** A personal work such as a text cannot be released as a smallest product, but how to find out before it is finished is asked. The path is written backwards, from the end down to what can begin today, and saved in the order it is done in.
 - **Linear and concrete.** One way, one stage, one step. Questions and examples ask for things one can point at: a verb, a number, a time (owner feedback, 2026-12-01).
@@ -48,10 +49,11 @@ Projects is project management for people; AI helps, and code is one kind of pro
 
 - Project > Stage > Step (milestone and ticket in code and data). A step can be cut into smaller ones; no unlimited nesting.
 - Stages are in order and one is worked on at a time. Later stages and their steps stay out of sight, because seeing everything is pressure. They are hidden, never locked: the whole path is one click away.
-- A stage begins with its first steps and ends at a crossing: go on, change direction, make it smaller, or stop. A step says what to do, the first move, when it is done and about how long it takes; more than 30 minutes asks to be cut. Progress counts the current stage only.
+- A stage begins with its first steps and is over when the owner has what it is named after, not when its steps run out. It ends at a crossing that asks for things and facts, not for an opinion: go on, change direction, make it smaller, or stop.
+- A step says what to do, the first move, when it is done and what came out of it; more than 30 minutes asks to be cut. The steps of the current stage are numbers one can switch between, so that a whole stage can be prepared at once (owner feedback, 2026-12-01). Progress counts the current stage only.
 - Finishing brings the next step forward at once. An idea can be noted for a later stage and shows up when it comes.
 - Status, waiting and order are in the step's window and the whole path, not on the page. Settings open in a window. Code and GitHub show only in a project about code.
-- Projects and Personal connect by hand: a step can be put into Today, an idea for later can become a project, and a habit can give its time to a project or carry a step. A step and the task made from it share their status; a habit lends its logged amount; Today shows the rule against failing beside them. Nothing else moves between them.
+- Projects and Personal connect by hand: a step can be put into Today, an idea for later can become a project, and a habit can give its time to a project or carry a step. A step and the task made from it share their status and their note; a habit lends its logged amount. Nothing else moves between them.
 
 ## AI and GitHub
 

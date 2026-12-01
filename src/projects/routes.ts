@@ -3,11 +3,11 @@ import type { ProjectService } from './service.ts';
 // What a POST to one milestone, ticket, project or idea does. Each returns the project it belongs to.
 const changes = {
   milestones: { details: 'editMilestone', move: 'moveMilestone', finish: 'finishMilestone', remove: 'removeMilestone' },
-  'project-tickets': { details: 'editTicket', move: 'moveTicket', remove: 'removeTicket', blocker: 'setBlocker', prerequisites: 'setPrerequisites', status: 'setStatus' },
+  'project-tickets': { details: 'editTicket', first: 'doFirst', remove: 'removeTicket', blocker: 'setBlocker', result: 'setResult', prerequisites: 'setPrerequisites', status: 'setStatus' },
   projects: { details: 'editProject', ideas: 'addIdea' },
   'project-ideas': { remove: 'removeIdea', step: 'useIdea' },
 } as const;
-type Change = 'editMilestone' | 'moveMilestone' | 'finishMilestone' | 'removeMilestone' | 'editTicket' | 'moveTicket' | 'removeTicket' | 'setBlocker'
+type Change = 'editMilestone' | 'moveMilestone' | 'finishMilestone' | 'removeMilestone' | 'editTicket' | 'doFirst' | 'removeTicket' | 'setBlocker' | 'setResult'
   | 'setPrerequisites' | 'setStatus' | 'editProject' | 'addIdea' | 'removeIdea' | 'useIdea';
 type ProjectRoute = { kind: 'actions' } | { kind: 'view'; projectId?: string } | { kind: 'addProject' | 'addMilestone' | 'addTicket' }
   | { kind: 'deleteProject'; id: string } | { kind: 'change'; change: Change; id: string };

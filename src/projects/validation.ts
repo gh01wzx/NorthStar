@@ -60,6 +60,11 @@ export function ticketStatus(input: unknown): TicketStatus {
   if (!isTicketStatus(input)) throw new ProjectInputError('Choose a valid ticket status.');
   return input;
 }
+export function noteInput(input: unknown): string {
+  const value = record(input).text;
+  if (typeof value !== 'string' || value.length > 4000) throw new ProjectInputError('Keep the note within 4000 characters.');
+  return value.trim();
+}
 export function blockerInput(input: unknown): string {
   const value = record(input).reason;
   if (typeof value !== 'string' || value.length > 1000) throw new ProjectInputError('Describe the blocker using at most 1000 characters, or clear it explicitly.');

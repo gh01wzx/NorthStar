@@ -13,7 +13,7 @@ const SHOWN = 3;
 
 // The rules against failing, in sight the whole time, so that the work does not drift. Under each one is
 // what happens without it.
-export function Guards({ view, state, working, onAsk }: { view: ProjectView; state: ProjectController; working: boolean; onAsk(): void }) {
+export function Guards({ view, state, working, onAsk, onStep }: { view: ProjectView; state: ProjectController; working: boolean; onAsk(): void; onStep(): void }) {
   const [all, setAll] = useState(false);
   const [drifting, setDrifting] = useState<string | null>(null);
   const [step, setStep] = useState('');
@@ -32,7 +32,7 @@ export function Guards({ view, state, working, onAsk }: { view: ProjectView; sta
         {working && drifting !== line && <button type="button" className="secondary-button" disabled={state.busy} aria-label={t('I drifted: {0}', line)} onClick={() => { setDrifting(line); setStep(''); }}>{t('I drifted')}</button>}
         {working && drifting === line && <form className="guard-form" aria-label={t('Put it right')} onSubmit={event => {
           event.preventDefault();
-          void state.run(() => client.addEntry(projectId, { kind: 'signal', data: { text: line, response: step.trim() } }), step.trim() ? 'Written down. First put it right.' : 'Written down.').then(saved => { if (saved) setDrifting(null); });
+          void state.run(() => client.addEntry(projectId, { kind: 'signal', data: { text: line, response: step.trim() } }), step.trim() ? 'Written down. First put it right.' : 'Written down.').then(saved => { if (saved) { setDrifting(null); if (step.trim()) onStep(); } });
         }}>
           <label className="question-field"><span>{t('Which small step puts it right, now?')}</span><input autoFocus maxLength={300} value={step} disabled={state.busy} placeholder={t('One thing you can do today, with a number: read ten pages')} onChange={event => setStep(event.target.value)} /></label>
           <div className="actions"><button type="button" className="secondary-button" onClick={() => setDrifting(null)}>{t('Cancel')}</button>

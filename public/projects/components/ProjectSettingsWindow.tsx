@@ -8,6 +8,7 @@ import type { Project, ProjectView } from '../../../src/shared/projects.ts';
 import { projectClient as client } from '../useProject.ts';
 import type { ProjectController } from '../useProject.ts';
 import { GitHubConnection } from './GitHubConnection.tsx';
+import { HabitPick } from './HabitPick.tsx';
 import { NewHabit } from './NewHabit.tsx';
 import { ProjectDialog } from './ProjectDialog.tsx';
 
@@ -38,7 +39,6 @@ function Basics({ project, view, state, onDeleted }: { project: Project; view: P
   const [deleting, setDeleting] = useState(false);
   const [name, setName] = useState('');
   const sure = name.trim().toLowerCase() === t('delete');
-  const habits = (view.habitChoices ?? []).filter(item => item.unit === 'minutes');
   return <>
     <form className="settings-section" onSubmit={event => { event.preventDefault(); void state.run(() => client.editProject(project.id, { title, description: goal }), 'Saved.'); }}>
       <label>{t("Name of the project")}<input value={title} maxLength={300} required disabled={state.busy} onChange={event => setTitle(event.target.value)} /></label>
@@ -46,11 +46,10 @@ function Basics({ project, view, state, onDeleted }: { project: Project; view: P
       <div className="actions"><button className="primary" disabled={state.busy || !title.trim() || title === project.title && goal === project.description}>{t("Save")}</button></div>
     </form>
     {view.book?.lockedAt && <section className="settings-section">
-      {habits.length > 0 && <label>{t("Which habit gives its time to this project")}<select value={view.book.answers.habitId ?? ''} disabled={state.busy} onChange={event => void state.run(() => client.linkHabit(project.id, event.target.value || null), 'Saved.')}>
-        <option value="">{t("None")}</option>{habits.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>}
+      <HabitPick view={view} value={view.book.answers.habitIds} disabled={state.busy} onChange={ids => void state.run(() => client.linkHabits(project.id, ids), 'Saved.')} />
       <p className="group-note">{t("Its minutes since the start count as the effort of this project.")}</p>
-      {!view.book.answers.habitId && <NewHabit state={state} today={localDay(new Date())} hours={view.book.answers.hours} title={view.book.answers.effort.find(guard => guard.rule)?.rule ?? ''}
-        onMade={id => void state.run(() => client.linkHabit(project.id, id), 'Saved.')} />}
+      <NewHabit state={state} today={localDay(new Date())} hours={view.book.answers.hours} title={view.book.answers.effort.find(guard => guard.rule)?.rule ?? ''}
+        onMade={id => void state.run(() => client.linkHabits(project.id, [...view.book!.answers.habitIds, id]), 'Saved.')} />
     </section>}
     <section className="settings-section">
       <label className="toggle-row"><input type="checkbox" checked={project.coding} disabled={state.busy}

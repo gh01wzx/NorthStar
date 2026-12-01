@@ -1,6 +1,6 @@
 import { t } from '../../workspace/locale.ts';
 import { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { motion } from 'motion/react';
 
 interface Question {
   key: string; title: string; hint?: string; body: React.ReactNode;
@@ -11,6 +11,9 @@ interface Question {
   // Buttons at the top right of the card.
   tools?: React.ReactNode;
 }
+// Lines to write in, without boxes to tick and the scale.
+const LINES = 'input:not([type=checkbox], [type=radio], [type=range]), textarea';
+
 // One question on the screen at a time. Forward and back sit at the bottom right, always.
 export function Questions({ label, items, finish, busy, error, onFinish, onMove, onClose }: {
   label: string; items: Question[]; finish: string; busy: boolean; error?: string;
@@ -18,7 +21,8 @@ export function Questions({ label, items, finish, busy, error, onFinish, onMove,
 }) {
   const [at, setAt] = useState(0);
   const index = Math.min(at, items.length - 1), item = items[index]!, last = index === items.length - 1;
-  const go = (next: number) => { onMove?.(); setAt(next); };
+  const moved = useRef(false);
+  const go = (next: number) => { onMove?.(); moved.current = true; setAt(next); };
   return <section className="questions glass" aria-label={label}>
     <header className="card-top">
       <p className="now-heading">{label}{items.length > 1 && <span>{t('{0} of {1}', index + 1, items.length)}</span>}</p>
@@ -29,18 +33,17 @@ export function Questions({ label, items, finish, busy, error, onFinish, onMove,
       // Enter in a line goes to the next line, and only from the last one to the button.
       if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing || !(event.target instanceof HTMLInputElement)) return;
       event.preventDefault();
-      const fields = [...event.currentTarget.querySelectorAll<HTMLElement>('.question-body :is(input, textarea), .actions .primary')];
+      const fields = [...event.currentTarget.querySelectorAll<HTMLElement>('.question-body :is(' + LINES + '), .actions .primary')];
       fields[fields.indexOf(event.target) + 1]?.focus();
     }} onSubmit={event => {
       event.preventDefault();
       if (busy || item.ready === false) return;
       if (last) onFinish(); else go(index + 1);
     }}>
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.div key={item.key} initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -10 }} transition={{ duration: 0.14 }}>
-          <Body><h2>{item.title}</h2>{item.hint && <p className="review-note">{item.hint}</p>}{item.body}</Body>
-        </motion.div>
-      </AnimatePresence>
+      {/* The next question is there at once: nobody waits for the last one to leave. */}
+      <motion.div key={item.key} initial={moved.current ? { opacity: 0, x: 10 } : false} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.14 }}>
+        <Body><h2>{item.title}</h2>{item.hint && <p className="review-note">{item.hint}</p>}{item.body}</Body>
+      </motion.div>
       {error && <p role="alert" className="error">{t(error)}</p>}
       <div className="actions">
         {onClose && <button type="button" className="secondary-button" disabled={busy} onClick={onClose}>{t('Not now')}</button>}
@@ -50,10 +53,13 @@ export function Questions({ label, items, finish, busy, error, onFinish, onMove,
     </form>
   </section>;
 }
-// The first field of a new question takes the cursor, so the hands can stay on the keyboard.
+// The first empty line of a new question takes the cursor, so the hands can stay on the keyboard.
 function Body({ children }: { children: React.ReactNode }) {
   const body = useRef<HTMLDivElement>(null);
-  useEffect(() => { body.current?.querySelector<HTMLElement>(':is(input:not([type=checkbox], [type=radio], [type=range]), textarea)')?.focus({ preventScroll: true }); }, []);
+  useEffect(() => {
+    const lines = [...body.current?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(':is(' + LINES + ')') ?? []];
+    (lines.find(line => !line.value) ?? lines[0])?.focus({ preventScroll: true });
+  }, []);
   return <div className="question-body" ref={body}>{children}</div>;
 }
 

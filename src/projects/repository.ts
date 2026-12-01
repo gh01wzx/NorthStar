@@ -6,7 +6,7 @@ export function createProjectRepository(db: DatabaseSync) {
   const projectColumns = 'SELECT id,title,description,coding,created_at AS createdAt FROM projects';
   const milestoneColumns = 'SELECT id,project_id AS projectId,title,description,finished_at AS finishedAt,created_at AS createdAt FROM milestones';
   const ticketColumns = `SELECT t.id,m.project_id AS projectId,t.milestone_id AS milestoneId,t.title,t.description,
-    t.acceptance_criteria AS acceptanceCriteria,t.first_step AS firstStep,t.minutes,t.done_at AS doneAt,t.status,t.block_reason AS blockReason,t.execution_mode AS executionMode,
+    t.acceptance_criteria AS acceptanceCriteria,t.first_step AS firstStep,t.minutes,t.result,t.done_at AS doneAt,t.status,t.block_reason AS blockReason,t.execution_mode AS executionMode,
     t.created_at AS createdAt,t.updated_at AS updatedAt FROM project_tickets t
     JOIN milestones m ON m.id=t.milestone_id`;
   const projects = db.prepare(projectColumns + ' ORDER BY created_at,rowid');
@@ -140,6 +140,7 @@ export function createProjectRepository(db: DatabaseSync) {
       updateTicket.run(value.title, value.description, value.acceptanceCriteria, value.firstStep ?? before?.firstStep ?? '',
         value.minutes === undefined ? before?.minutes ?? null : value.minutes, at, id);
     },
+    setResult(id: string, text: string, at: string) { db.prepare('UPDATE project_tickets SET result=?1,updated_at=?2 WHERE id=?3 AND result!=?1').run(text, at, id); },
     order(ids: string[]) { ids.forEach((id, index) => place.run(index + 1, id)); },
     orderMilestones(ids: string[]) { ids.forEach((id, index) => placeMilestone.run(index + 1, id)); },
     finishMilestone(id: string, at: string | null) { db.prepare('UPDATE milestones SET finished_at=? WHERE id=?').run(at, id); },

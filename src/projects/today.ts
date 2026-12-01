@@ -1,19 +1,10 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { guardsOf, readAnswers } from '../shared/book.ts';
-import type { Side } from '../shared/book.ts';
 import type { TicketStatus } from '../shared/projects.ts';
 import type { TaskStatus, TaskTicket } from '../shared/tasks.ts';
 import type { ProjectRepository } from './repository.ts';
 import { ProjectInputError, ProjectNotFoundError } from './validation.ts';
 import { isTicketBlocked } from '../shared/dependencies.ts';
 
-// The rule the owner set against failing, or else the failure, so that it is in sight in Today too. A
-// task shows the one about the direction first, a habit the one about the effort.
-export const BOOK = '(SELECT b.answers_json FROM project_books b WHERE b.project_id=m.project_id AND b.locked_at IS NOT NULL) AS book';
-export function guardOf(book: unknown, side: Side): Pick<TaskTicket, 'guard'> {
-  const guards = typeof book === 'string' ? guardsOf(readAnswers(JSON.parse(book))).sort((a, b) => Number(b.side === side) - Number(a.side === side)) : [];
-  return { guard: guards.find(item => item.rule)?.rule ?? guards[0]?.cause ?? '' };
-}
 type Seen = TaskStatus | 'removed';
 interface Link { taskId: string; ticketId: string; before: TicketStatus; seen: Seen; status: Seen }
 
@@ -24,7 +15,7 @@ export function createTicketTodayRepository(db: DatabaseSync) {
   const changed = db.prepare(`SELECT l.task_id AS taskId,l.ticket_id AS ticketId,l.before_status AS before,l.task_status AS seen,COALESCE(t.status,'removed') AS status
     FROM ticket_tasks l JOIN project_tickets p ON p.id=l.ticket_id LEFT JOIN visible_tasks t ON t.id=l.task_id
     WHERE COALESCE(t.status,'removed')<>l.task_status OR l.task_status='pending' AND p.status='done'`);
-  const labels = db.prepare(`SELECT l.task_id AS taskId,t.id,m.project_id AS projectId,p.title AS project,${BOOK} FROM ticket_tasks l
+  const labels = db.prepare(`SELECT l.task_id AS taskId,t.id,m.project_id AS projectId,p.title AS project FROM ticket_tasks l
     JOIN project_tickets t ON t.id=l.ticket_id JOIN milestones m ON m.id=t.milestone_id JOIN projects p ON p.id=m.project_id`);
   const add = db.prepare("INSERT INTO ticket_tasks(task_id,ticket_id,before_status,task_status,added_at) VALUES(?,?,?,'pending',?)");
   const follow = db.prepare('UPDATE ticket_tasks SET task_status=? WHERE task_id=?');
@@ -35,7 +26,11 @@ export function createTicketTodayRepository(db: DatabaseSync) {
     add: (taskId: string, ticketId: string, before: TicketStatus, at: string) => { add.run(taskId, ticketId, before, at); },
     follow: (taskId: string, seen: Seen) => { follow.run(seen, taskId); },
     openTask: (ticketId: string) => open.get(ticketId)?.taskId as string | undefined,
-    labels: () => Object.fromEntries(labels.all().map(row => [String(row.taskId), { id: String(row.id), projectId: String(row.projectId), project: String(row.project), ...guardOf(row.book, 'direction') }])) as Record<string, TaskTicket>,
+    labels: () => Object.fromEntries(labels.all().map(row => [String(row.taskId), { id: String(row.id), projectId: String(row.projectId), project: String(row.project) }])) as Record<string, TaskTicket>,
+    // Task -> the step it was made from, and the results that steps and their tasks share.
+    ticketOf: (taskId: string) => db.prepare('SELECT ticket_id AS id FROM ticket_tasks WHERE task_id=?').get(taskId)?.id as string | undefined,
+    results: () => Object.fromEntries(db.prepare("SELECT l.task_id AS id,t.result FROM ticket_tasks l JOIN project_tickets t ON t.id=l.ticket_id WHERE t.result<>''").all()
+      .map(row => [String(row.id), String(row.result)])) as Record<string, string>,
     // Ticket -> the day its open task is planned for.
     planned: () => Object.fromEntries(planned.all().map(row => [String(row.ticketId), String(row.day)])) as Record<string, string>,
   };
@@ -50,6 +45,8 @@ export function createTicketToday(repository: ReturnType<typeof createTicketToda
   return {
     labels: repository.labels,
     planned: repository.planned,
+    ticketOf: repository.ticketOf,
+    results: repository.results,
     // What a ticket needs before it can be put into Today. Returns its title and current status.
     check(ticketId: string) {
       const ticket = projects.findTicket(ticketId);

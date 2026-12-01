@@ -225,7 +225,7 @@ test('project client rejects invalid nested data, foreign parents and unsupporte
   const project = { id: 'a', title: 'A', description: '', coding: false, createdAt: '2026-11-04T00:00:00Z' };
   const milestone = { id: 'm', projectId: 'a', title: 'M', description: '', finishedAt: null, createdAt: project.createdAt };
   const ticket = { id: 't', projectId: 'a', milestoneId: 'm', title: 'Ticket', description: '', acceptanceCriteria: '',
-    firstStep: '', minutes: null, doneAt: null, status: 'backlog', blockReason: '', executionMode: 'manual', createdAt: project.createdAt, updatedAt: project.createdAt };
+    firstStep: '', minutes: null, result: '', doneAt: null, status: 'backlog', blockReason: '', executionMode: 'manual', createdAt: project.createdAt, updatedAt: project.createdAt };
   const line = { id: 'l', kind: 'feeling', data: { text: 'Good', minutes: null }, ticketId: 't', milestoneId: null, at: project.createdAt };
   const valid = { projects: [project], selectedProjectId: 'a', milestones: [milestone], tickets: [ticket], dependencies: [], ideas: [], parts: {}, book: null, log: [line], effort: { total: 0, week: 0, weeks: [] } };
   for (const payload of [null, { ...valid, selectedProjectId: 'missing' },

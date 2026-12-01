@@ -38,7 +38,7 @@ export function MapWindow({ view, state, coding, onStep, onClose }: {
         <button type="button" className="map-step" onClick={() => onStep(step)}>{step.title}</button>
         <span className="map-state">{step.blockReason ? t('Waiting: {0}', step.blockReason) : coding && step.executionMode === 'codex' && step.status !== 'done' ? t(TICKET_STATUS_LABELS[step.status]) : ''}</span>
         {current && step.status !== 'done' && step.id !== place.now?.id && !isTicketBlocked(step, view.tickets, view.dependencies) && step.status !== 'review'
-          && <button type="button" className="icon-button" disabled={state.busy} aria-label={t("Do this first: {0}", step.title)} title={t("Do this first")} onClick={() => void state.run(() => client.moveTicket(step.id, 'first'))}><ArrowUpIcon /></button>}
+          && <button type="button" className="icon-button" disabled={state.busy} aria-label={t("Do this first: {0}", step.title)} title={t("Do this first")} onClick={() => void state.run(() => client.doFirst(step.id))}><ArrowUpIcon /></button>}
       </li>)}</ul>}
       {ideas.length > 0 && <><p className="map-heading">{t("Ideas noted for it earlier")}</p><ul className="map-ideas">{ideas.map(ideaRow)}</ul></>}
       {!stage.finishedAt && <AddRow label={t("Add a step")} busy={state.busy} onAdd={title => state.run(() => client.addTicket({ title, description: '', acceptanceCriteria: '', milestoneId: stage.id }), 'Step added.')} />}

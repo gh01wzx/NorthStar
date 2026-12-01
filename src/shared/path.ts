@@ -16,6 +16,12 @@ export interface Place {
   waiting: ProjectTicket[];
 }
 export const stepsOf = (view: ProjectView, stageId: string) => view.tickets.filter(ticket => ticket.milestoneId === stageId && !view.parts[ticket.id]);
+// The ids of a stage with one step brought to the front: what is done keeps its place before it.
+export function inFront(tickets: ProjectTicket[], stageId: string | null, id: string): string[] {
+  const others = tickets.filter(ticket => ticket.milestoneId === stageId && ticket.id !== id);
+  const at = others.findIndex(ticket => ticket.status !== 'done'), place = at < 0 ? others.length : at;
+  return [...others.slice(0, place).map(ticket => ticket.id), id, ...others.slice(place).map(ticket => ticket.id)];
+}
 export function placeOf(view: ProjectView): Place {
   const index = view.milestones.findIndex(stage => !stage.finishedAt), stage = view.milestones[index] ?? null;
   const steps = stage ? stepsOf(view, stage.id) : [];

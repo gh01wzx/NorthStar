@@ -1,5 +1,5 @@
 export const APPLICATION_ID = 0x46464c57;
-export const SCHEMA_VERSION = 37;
+export const SCHEMA_VERSION = 38;
 // Schema 1 is an explicit synthetic prior product schema, not a historic release.
 export const MIGRATIONS = [
   { version: 1, sql: `PRAGMA application_id=${APPLICATION_ID};
@@ -353,4 +353,7 @@ export const MIGRATIONS = [
   CREATE INDEX project_log_ticket ON project_log(ticket_id);
   ALTER TABLE project_tickets ADD COLUMN done_at TEXT;
   UPDATE project_tickets SET done_at=updated_at WHERE status='done';` },
+  // Where the result of a step goes, and a note on any task. A task made from a step shares its result.
+  { version: 38, sql: `ALTER TABLE project_tickets ADD COLUMN result TEXT NOT NULL DEFAULT '';
+  CREATE TABLE task_notes (task_id TEXT PRIMARY KEY, text TEXT NOT NULL, updated_at TEXT NOT NULL);` },
 ] as const;

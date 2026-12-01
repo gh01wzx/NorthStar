@@ -19,11 +19,11 @@ import { IdeaWindow } from './components/IdeaWindow.tsx';
 import { AddRow } from './components/ListEditor.tsx';
 import { GateQuestions, ReviewQuestions } from './components/LookBack.tsx';
 import { MapWindow } from './components/MapWindow.tsx';
-import { NowCard } from './components/NowCard.tsx';
 import { RouteQuestions, StageQuestions, StepsWindow } from './components/PathQuestions.tsx';
 import { ProjectSettingsWindow } from './components/ProjectSettingsWindow.tsx';
+import { StepCard, StepStrip } from './components/StepCard.tsx';
 import { StepWindow } from './components/StepWindow.tsx';
-import { decisionText, hoursText } from './book-text.ts';
+import { decisionText, hoursText, resultLines } from './book-text.ts';
 import { projectClient as client } from './useProject.ts';
 import type { ProjectController } from './useProject.ts';
 
@@ -44,9 +44,14 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onLock 
   const [repository, setRepository] = useState<GitHubRepository | null>(null);
   // The step finished last: one click takes it back, and one line says how it was.
   const [last, setLast] = useState<ProjectTicket | null>(null);
+  // A step the owner looks at instead of the one in front.
+  const [picked, setPicked] = useState<string | null>(null);
+  // Enter in its last line led to the next step, so the hands stay on the keyboard.
+  const [typing, setTyping] = useState(false);
   const today = localDay(new Date());
   const place = placeOf(view), { stage, steps, now, next } = place, end = endOf(view);
   const locked = !!view.book?.lockedAt, staged = place.stages > 1;
+  const shown = steps.find(item => item.id === picked) ?? now;
   // A step deleted meanwhile has no window.
   const step = wanted && 'id' in wanted ? view.tickets.find(item => item.id === wanted.id) : undefined;
   const open = wanted && 'id' in wanted && !step ? null : wanted;
@@ -64,7 +69,7 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onLock 
   const read = (value: boolean) => { state.clear(); setReading(value); };
   async function finish(ticket: ProjectTicket) {
     const saved = await state.run(() => client.setStatus(ticket.id, 'done'), 'One step further.');
-    if (saved) setLast(ticket);
+    if (saved) { setLast(ticket); setPicked(null); setTyping(false); }
     return saved;
   }
   const after = view.milestones.slice(place.number).find(item => !item.finishedAt);
@@ -86,17 +91,17 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onLock 
       </div>
     </header>
     {state.error && !open && !asking && !questions && <div className="error" role="alert">{t(state.error)}<button disabled={state.busy} onClick={() => void state.refresh()}>{t('Retry')}</button></div>}
-    {!questions && end === 'open' && !!view.milestones.length && <Guards view={view} state={state} working={!asking && steps.length > 0} onAsk={() => ask('book')} />}
+    {!questions && asking !== 'gate' && end === 'open' && !!view.milestones.length && <Guards view={view} state={state} working={!asking && steps.length > 0} onAsk={() => ask('book')} onStep={() => setPicked(null)} />}
     {!questions && !asking && end === 'open' && dueOf(view.book, view.log, today) && <section className="guards due glass" aria-label={t('The day to decide')}><div className="guard"><CalendarIcon />
       <p><strong>{t('The day of your bet is here: {0}', dayText(view.book!.answers.until!))}</strong>{view.book!.answers.expect && <span>{t('I expect: {0}', view.book!.answers.expect)}</span>}</p>
       <button type="button" className="secondary-button" disabled={state.busy} onClick={() => ask('gate')}>{t('Decide')}</button></div></section>}
     {!questions && stage && end === 'open' && <section className="stage-bar" aria-label={t('The stage you are in')}>
       <p><strong>{staged ? t('Stage {0} · {1}', place.number, stage.title) : stage.title}</strong>{steps.length > 0 && <span>{place.done} / {steps.length}</span>}</p>
-      {steps.length > 0 && <div className="stage-dots" aria-hidden="true">{steps.map(item => <i key={item.id} data-done={item.status === 'done'} />)}</div>}
+      {steps.length > 0 && <StepStrip steps={steps} now={now} shown={asking ? null : shown} busy={state.busy || asking !== null} onPick={item => { setTyping(false); setPicked(item.id === now?.id || item.id === picked ? null : item.id); }} onAdd={() => show({ window: 'add' })} />}
       {(locked || view.effort.total > 0) && <p className="readout">
-        {locked && <span>{t('Direction')} <b>{gate?.kind === 'gate' ? t(decisionText[gate.data.decision]) : view.book!.answers.confidence === null ? t('not tested yet') : t('{0} sure', view.book!.answers.confidence + '%')}</b></span>}
+        {locked && <span>{t('Direction')} <b>{gate?.kind === 'gate' ? t(decisionText[gate.data.decision]) : view.book!.answers.confidence === null || !view.book!.answers.until && !view.book!.answers.expect ? t('not tested yet') : t('{0} sure', view.book!.answers.confidence + '%')}</b></span>}
         <span>{t('Effort this week')} <b>{hours ? t('{0} of {1}', hoursText(view.effort.week), hoursText(Math.round(hours * 60))) : hoursText(view.effort.week)}</b></span>
-        {plan && <span>{t('Since the start')} <b>{Math.round(plan.share * 100)}%</b></span>}
+        {plan && hours && plan.planned > hours * 60 && <span>{t('Since the start')} <b>{Math.round(plan.share * 100)}%</b></span>}
       </p>}
     </section>}
     <div className="feedback-row"><p className="feedback" role="status" aria-live="polite">{!open && t(state.message)}</p></div>
@@ -120,26 +125,27 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onLock 
             : <button type="button" className="primary" onClick={() => ask('review')}>{t('Look back')}</button>}</div></section>
       : !stage ? null
       : !steps.length ? <StageQuestions key={stage.id} view={view} stage={stage} state={state} />
-      : now ? <NowCard step={now} next={next} view={view} state={state} coding={project.coding} onDone={() => void finish(now)}
-        onCut={() => show({ window: 'cut', id: now.id })} onEdit={() => show({ window: 'step', id: now.id })} onToday={onToday} />
+      : shown ? <StepCard step={shown} number={steps.indexOf(shown) + 1} current={shown.id === now?.id} view={view} state={state} coding={project.coding} typing={typing} onDone={() => void finish(shown)} onFirst={() => setPicked(null)}
+        onCut={() => show({ window: 'cut', id: shown.id })} onEdit={() => show({ window: 'step', id: shown.id })} onToday={onToday}
+        onNext={steps[steps.indexOf(shown) + 1] ? () => { setTyping(true); setPicked(steps[steps.indexOf(shown) + 1]!.id); } : null} />
       : place.waiting.length ? <section className="start-card glass"><h2>{t('Everything left here is waiting.')}</h2>
         <ul className="waiting-list">{place.waiting.map(item => <li key={item.id}><span>{item.title}</span><small>{item.blockReason || t(item.status === 'review' ? 'In review' : 'Waiting for another step')}</small>
           <button type="button" className="icon-button" aria-label={t('Edit {0}', item.title)} title={t('Edit')} onClick={() => show({ window: 'step', id: item.id })}><PencilIcon /></button></li>)}</ul>
         <AddRow label={t('Add a step')} busy={state.busy} onAdd={title => state.run(() => client.addTicket({ title, description: '', acceptanceCriteria: '', milestoneId: stage.id }), 'Step added.')} /></section>
-      : <section className="start-card glass passed"><h2>{staged ? t('Stage {0} is done.', place.number) : t('Every step is done.')}</h2>
-        <p className="review-note">{t('You took {0} steps.', steps.length)}{stage.description ? ' ' + t('Done when: {0}', stage.description) : ''}</p>
+      : <section className="start-card glass"><h2>{t('These steps are done. Is it there now: {0}?', stage.title)}</h2>
+        {resultLines(view, stage.id).length > 0 && <ul className="result-list">{resultLines(view, stage.id).map((line, index) => <li key={index}>{line}</li>)}</ul>}
+        <p className="review-note">{t('A stage is over when you have what it is named after, not when its steps run out.')}</p>
         <div className="actions">
-          <button type="button" className="secondary-button" disabled={state.busy} onClick={() => show({ window: 'add' })}>{t('One more step here')}</button>
-          <button type="button" className="primary" disabled={state.busy} onClick={leave}>{after ? t('To the crossing') : t('Look back')}</button></div></section>}
+          <button type="button" className="secondary-button" disabled={state.busy} onClick={() => show({ window: 'add' })}>{t('Not yet, more steps')}</button>
+          <button type="button" className="primary" disabled={state.busy} onClick={leave}>{t('Yes, it is there')}</button></div></section>}
     {!questions && !asking && end === 'open' && stage && steps.length > 0 && <>
-      {now && next && <p className="next-line">{t('Next: {0}', next.title)}</p>}
+      {now && next && shown?.id === now.id && <p className="next-line">{t('Next: {0}', next.title)}</p>}
       {now && place.waiting.length > 0 && <p className="next-line">{t(place.waiting.length === 1 ? '{0} step is waiting.' : '{0} steps are waiting.', place.waiting.length)}</p>}
       {ideas.length > 0 && <section className="stage-ideas" aria-label={t('Ideas noted for it earlier')}><p>{t('Ideas noted for it earlier')}</p>
         <ul>{ideas.map(idea => <li key={idea.id}><span>{idea.text}</span>
           <button type="button" className="icon-button" disabled={state.busy} aria-label={t('Make it a step: {0}', idea.text)} title={t('Make it a step')} onClick={() => void state.run(() => client.useIdea(idea.id), 'Step added.')}><CheckIcon /></button>
           <button type="button" className="icon-button" disabled={state.busy} aria-label={t('Delete {0}', idea.text)} title={t('Delete')} onClick={() => void state.run(() => client.removeIdea(idea.id))}><CloseIcon /></button></li>)}</ul></section>}
       <div className="project-foot">
-        {now && <button type="button" className="add-row" disabled={state.busy} onClick={() => show({ window: 'add' })}><PlusIcon />{t('Add steps')}</button>}
         <button type="button" className="add-row" disabled={state.busy} onClick={() => show({ window: 'idea' })}><PlusIcon />{t('Note an idea for later')}</button>
       </div>
     </>}

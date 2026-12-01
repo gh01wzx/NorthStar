@@ -33,7 +33,7 @@ function ticket(value: unknown): value is ProjectTicket {
   return record(value) && typeof value.id === 'string' && typeof value.projectId === 'string'
     && typeof value.milestoneId === 'string'
     && typeof value.title === 'string' && typeof value.description === 'string'
-    && typeof value.acceptanceCriteria === 'string' && typeof value.firstStep === 'string' && (value.minutes === null || typeof value.minutes === 'number')
+    && typeof value.acceptanceCriteria === 'string' && typeof value.firstStep === 'string' && typeof value.result === 'string' && (value.minutes === null || typeof value.minutes === 'number')
     && (value.doneAt === null || timestamp(value.doneAt)) && isTicketStatus(value.status)
     && typeof value.blockReason === 'string' && value.blockReason.length <= 1000
     && (value.executionMode === 'manual' && value.coding === undefined || value.executionMode === 'codex' && coding(value.coding))

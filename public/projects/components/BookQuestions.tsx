@@ -9,9 +9,12 @@ import type { BookQuestion } from '../book-text.ts';
 import { projectClient as client } from '../useProject.ts';
 import type { ProjectController } from '../useProject.ts';
 import { AiHelpButton, Facts } from './AiHelp.tsx';
+import { HabitPick } from './HabitPick.tsx';
 import { GuardList } from './GuardList.tsx';
 import { NewHabit } from './NewHabit.tsx';
 import { Questions } from './Questions.tsx';
+import { Scale } from './Scale.tsx';
+import { WayList } from './WayList.tsx';
 
 const SAVE_AFTER = 900;
 
@@ -37,38 +40,34 @@ export function BookQuestions({ view, state, today, onClose }: { view: ProjectVi
     clearTimeout(timer.current); timer.current = undefined;
     if (await state.run(() => client.saveBook(projectId, draft.current, true), 'Locked. You can always add to it, but never change it.')) onClose?.();
   }
-  const field = (label: string, text: string, placeholder: string, max: number, change: (text: string) => void, rows = 1) => <label className="question-field"><span>{label}</span>
-    {rows > 1 ? <textarea rows={rows} maxLength={max} value={text} placeholder={placeholder} onChange={event => change(event.target.value)} />
-      : <input maxLength={max} value={text} placeholder={placeholder} onChange={event => change(event.target.value)} />}</label>;
-  const habits = (view.habitChoices ?? []).filter(item => item.unit === 'minutes');
+  const field = (label: string, text: string, placeholder: string, max: number, change: (text: string) => void) => <label className="question-field"><span>{label}</span>
+    <input maxLength={max} value={text} placeholder={placeholder} onChange={event => change(event.target.value)} /></label>;
   const failing = !missingAnswers(value).includes('guards');
   const bodies: Record<BookQuestion, React.ReactNode> = {
-    want: <textarea rows={3} maxLength={2000} value={value.want} aria-label={t(questionText.want.title)} placeholder={t('For example: a ten-minute talk about how one person started from nothing, for the book club')} onChange={event => set({ want: event.target.value })} />,
-    other: <>
-      {field(t('Another way'), value.other, t('For example: write it as an article'), 2000, other => set({ other }))}
-      {field(t('Not that one, because'), value.why, t('For example: a text cannot answer questions'), 2000, why => set({ why }))}
+    want: <>
+      <textarea rows={2} maxLength={2000} value={value.want} aria-label={t(questionText.want.title)} placeholder={t('One thing, with a number if you can')} onChange={event => set({ want: event.target.value })} />
+      {field(t('What do you want it for? (optional)'), value.reason, t('You will need this on the day you would rather stop'), 2000, reason => set({ reason }))}
     </>,
+    ways: <WayList ways={value.ways} onChange={ways => set({ ways })} />,
     bet: <>
       <div className="question-field"><span>{t('By this day')}</span><div className="chip-row">{[14, 30, 60, 90].map(days => <button key={days} type="button" className={'chip ' + (value.until === addDays(today, days) ? 'selected' : '')} aria-pressed={value.until === addDays(today, days)} onClick={() => set({ until: addDays(today, days) })}>{t('In {0} days', days)}</button>)}
         <input type="date" min={today} value={value.until ?? ''} aria-label={t('By this day')} onChange={event => set({ until: event.target.value || null })} /></div></div>
-      {field(t('I expect'), value.expect, t('In numbers: 20 people come, 5 of them ask something'), 2000, expect => set({ expect }))}
-      <div className="question-field"><span>{t('How sure are you?')}</span><div className="range-row"><input type="range" min={0} max={100} step={5} value={value.confidence ?? 50} aria-label={t('How sure are you?')} onChange={event => set({ confidence: Number(event.target.value) })} />
-        <output>{value.confidence === null ? '–' : value.confidence + '%'}</output></div></div>
+      {field(t('Besides the thing itself, I expect (optional)'), value.expect, t('In numbers: 20 people come, 5 of them ask something'), 2000, expect => set({ expect }))}
+      <div className="question-field"><span>{t('How sure are you that it will be so on that day? {0}', (value.confidence ?? 50) + '%')}</span><Scale label={t('How sure are you?')} value={value.confidence ?? 50} onChange={confidence => set({ confidence })} /></div>
       {field(t('If I lose, it costs at most'), value.lose, t('If you cannot afford this, make it smaller first'), 2000, lose => set({ lose }))}
     </>,
     direction: <>
       <GuardList guards={value.direction} causeLabel={t('It failed because')} causeExample={t('For example: it is all facts and no story')}
-        ruleLabel={t('So while I work I hold on to')} ruleExample={t('For example: every part begins with a story')} onChange={direction => set({ direction })} />
-      {field(t('How I find out before it is finished'), value.test, t('For example: tell one part to a friend and watch their face'), 2000, test => set({ test }))}
+        ruleLabel={t('So while I work I hold on to')} ruleExample={t('For example: every part begins with a story')}
+        testLabel={t('How I find out early whether it is coming true (optional)')} testExample={t('For example: tell one part to a friend and watch their face')} onChange={direction => set({ direction })} />
     </>,
     effort: <>
       <GuardList guards={value.effort} causeLabel={t('It stopped because')} causeExample={t('For example: I keep reading and never write')}
         ruleLabel={t('So I hold on to')} ruleExample={t('When, where, how much: at 9 in the evening, 100 words before I read')} onChange={effort => set({ effort })} />
       <div className="question-field"><span>{t('Hours a week')}</span><div className="chip-row">{[1, 2, 3, 5, 10].map(hours => <button key={hours} type="button" className={'chip ' + (value.hours === hours ? 'selected' : '')} aria-pressed={value.hours === hours} onClick={() => set({ hours: value.hours === hours ? null : hours })}>{t('{0} h', hours)}</button>)}
         <input type="number" min={0.5} max={100} step={0.5} value={value.hours ?? ''} aria-label={t('Hours a week')} placeholder={t('Other')} onChange={event => { const hours = Number(event.target.value); set({ hours: hours >= 0.1 && hours <= 100 ? hours : null }); }} /></div></div>
-      {!value.habitId && <NewHabit state={state} today={today} hours={value.hours} title={value.effort.find(guard => guard.rule)?.rule ?? ''} onMade={habitId => set({ habitId })} />}
-      {habits.length > 0 && <label className="question-field"><span>{t('Counted by a habit (optional)')}</span><select value={value.habitId ?? ''} onChange={event => set({ habitId: event.target.value || null })}>
-        <option value="">{t('None. I note the minutes with each step.')}</option>{habits.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>}
+      <HabitPick view={view} value={value.habitIds} onChange={habitIds => set({ habitIds })} />
+      <NewHabit state={state} today={today} hours={value.hours} title={value.effort.find(guard => guard.rule)?.rule ?? ''} onMade={id => set({ habitIds: [...draft.current.habitIds, id] })} />
       {!failing && <p className="review-note">{t('Write at least one way it may fail, here or one question back.')}</p>}
     </>,
   };

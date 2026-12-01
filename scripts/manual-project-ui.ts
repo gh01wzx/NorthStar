@@ -30,7 +30,7 @@ export async function completeManualProject(page: Page): Promise<ProjectView> {
     await finishStep(page, 'Write a one-line summary');
     await waitForStep(page, 'Compare it with the paragraph');
     await finishStep(page, 'Compare it with the paragraph');
-    await page.getByRole('button', { name: 'Look back', exact: true }).click();
+    await page.getByRole('button', { name: 'Yes, it is there', exact: true }).click();
     const { card, next, finish, pick } = await questions(page, 'Looking back');
     await card.getByRole('textbox').fill('It took less than I thought');
     await next('What decided it?'); await pick('The direction');

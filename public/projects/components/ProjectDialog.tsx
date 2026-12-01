@@ -15,6 +15,8 @@ export function ProjectDialog({ title, locked = false, onClose, children, return
     const element = dialog.current;
     const returnFocus = document.activeElement;
     element?.showModal();
+    // The browser would put the cursor on the button that closes the window.
+    if (kind === 'window') element?.querySelector<HTMLElement>('.dialog-body :is(input:not([type=checkbox], [type=radio], [type=range]), textarea):not(:disabled)')?.focus({ preventScroll: true });
     return () => {
       element?.close();
       const target = returnFocusId ? document.getElementById(returnFocusId) : returnFocus;

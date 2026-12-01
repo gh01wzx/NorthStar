@@ -25,6 +25,7 @@ export function createTaskClient(transport: typeof fetch = fetch) {
     add: (draft: TaskDraft) => request(draft.frequency === 'none' ? '/api/tasks' : '/api/recurrences', draft),
     resolve: (id: string, status: TaskResolution) => request(`/api/tasks/${encodeURIComponent(id)}/resolve`, { status }),
     reopen: (id: string) => request(`/api/tasks/${encodeURIComponent(id)}/reopen`, {}),
+    note: (id: string, text: string) => request(`/api/tasks/${encodeURIComponent(id)}/note`, { text }),
     reschedule: (id: string, plannedDate: string) => request(`/api/tasks/${encodeURIComponent(id)}/reschedule`, { plannedDate }),
     setFocus: (day: string, taskIds: string[]) => request('/api/focus', { day, taskIds }),
     resumeRecurrence: (id: string) => request(`/api/recurrences/${encodeURIComponent(id)}/resume`, {}),

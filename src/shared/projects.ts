@@ -44,6 +44,8 @@ export interface ProjectTicket {
   // The very first move, and about how long the step takes.
   firstStep: string;
   minutes: number | null;
+  // What came out of it: text, a link, a number.
+  result: string;
   doneAt: string | null;
   status: TicketStatus;
   blockReason: string;

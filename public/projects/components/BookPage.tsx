@@ -6,7 +6,7 @@ import type { ProjectView } from '../../../src/shared/projects.ts';
 import { CloseIcon, PlusIcon } from '../../today/components/Icons.tsx';
 import { dayText } from '../../today/review-text.ts';
 import { AiAppChoice } from '../../workspace/AiAppChoice.tsx';
-import { answerLines, BOOK_QUESTIONS, bookText, dayOf, effortLine, entryLines, habitTitle, hoursText, isStory, questionText, stageTitle } from '../book-text.ts';
+import { answerLines, BOOK_QUESTIONS, bookText, dayOf, effortLine, entryLines, habitTitles, hoursText, isStory, questionText, stageTitle } from '../book-text.ts';
 import type { BookQuestion } from '../book-text.ts';
 import { analysisNote } from '../note-text.ts';
 import { projectClient as client } from '../useProject.ts';
@@ -41,7 +41,7 @@ export function BookPage({ view, today, state, onClose }: { view: ProjectView; t
     {answers && <section className="book-part glass" aria-label={t('Before the start')}>
       <h2>{t('Before the start')}<span>{view.book?.lockedAt ? t('Locked on {0}.', dayOf(view.book.lockedAt)) : t('Not locked yet.')}</span></h2>
       {BOOK_QUESTIONS.map(key => {
-        const lines = answerLines(key, answers, habitTitle(view)), more = of('addition').filter(entry => entry.kind === 'addition' && entry.data.question === key);
+        const lines = answerLines(key, answers, habitTitles(view)), more = of('addition').filter(entry => entry.kind === 'addition' && entry.data.question === key);
         const facts = of('fact').filter(entry => entry.kind === 'fact' && entry.data.question === key);
         return <article key={key} className="book-answer">
           <h3>{t(questionText[key].title)}{view.book?.lockedAt && <button type="button" className="icon-button" disabled={state.busy} aria-label={t('Add to: {0}', t(questionText[key].title))} title={t('Add to it')} onClick={() => { setAdding(adding === key ? null : key); setText(''); }}><PlusIcon /></button>}</h3>
@@ -58,6 +58,8 @@ export function BookPage({ view, today, state, onClose }: { view: ProjectView; t
         </article>;
       })}
     </section>}
+    {view.tickets.some(step => step.result) && <section className="book-part glass" aria-label={t('Results')}><h2>{t('Results')}</h2>
+      <ul className="book-log">{view.tickets.filter(step => step.result).map(step => <li key={step.id}><time>{step.title}</time><div><p>{step.result}</p></div></li>)}</ul></section>}
     {stageEntries.length > 0 && <section className="book-part glass" aria-label={t('Found on the way')}><h2>{t('Found on the way')}</h2>
       <ul className="book-log">{stageEntries.map(entry => <li key={entry.id}><time>{stageTitle(view, entry)}</time><div>{entryLines(view, entry).map((line, index) => <p key={index}>{line}</p>)}</div>{removable(entry)}</li>)}</ul></section>}
     <section className="book-part glass" aria-label={t('What happened')}><h2>{t('What happened')}</h2>

@@ -7,7 +7,7 @@ import type { Task, TaskResolution, TaskTicket } from '../../../src/shared/tasks
 import { dateText, frequencyLabels, startText, whenText } from '../view-options.ts';
 import type { HabitInsight } from '../../../src/shared/habits.ts';
 import { HabitTrack, VoteCount } from './HabitCard.tsx';
-import { CheckIcon, CloseIcon, DashIcon, MoonIcon, PencilIcon, ShieldIcon, StarIcon, UndoIcon } from './Icons.tsx';
+import { CheckIcon, CloseIcon, DashIcon, MoonIcon, PencilIcon, StarIcon, UndoIcon } from './Icons.tsx';
 
 interface TaskRowProps {
   task: Task;
@@ -26,9 +26,10 @@ interface TaskRowProps {
   votes?: number;
   // The project ticket this task was made from.
   ticket?: { of: TaskTicket; open(): void } | undefined;
+  note?: string | undefined;
 }
 
-export function TaskRow({ task, today, busy, completable = true, rule, insight, onResolve, onReopen, onEdit, focus, votes = 0, ticket }: TaskRowProps) {
+export function TaskRow({ task, today, busy, completable = true, rule, insight, onResolve, onReopen, onEdit, focus, votes = 0, ticket, note }: TaskRowProps) {
   // The circle fills at once; it empties again only if saving fails.
   const [checking, setChecking] = useState(false);
   const habit = isHabit(task);
@@ -67,7 +68,7 @@ export function TaskRow({ task, today, busy, completable = true, rule, insight, 
             {task.resolvedAt && <span>{new Intl.DateTimeFormat(document.documentElement.lang, { month: 'short', day: 'numeric' }).format(new Date(task.resolvedAt))}</span>}
           </>}
         </div>
-        {pending && ticket?.of.guard && <p className="guard-line"><ShieldIcon />{ticket.of.guard}</p>}
+        {note && <p className="task-note">{note}</p>}
         {pending && start && <p className="starter">{start}</p>}
         {pending && rule?.identity && <p className="identity">{rule.identity}<VoteCount votes={votes} /></p>}
         {insight && <HabitTrack insight={insight} />}

@@ -39,9 +39,9 @@ export function isHabit(item: Task | RecurrenceRule): boolean {
   return !('recurrenceId' in item) || item.recurrenceId !== null;
 }
 // The step of a project that a habit carries.
-export interface HabitStep { id: string; step: string; projectId: string; project: string; unit: 'minutes' | 'count'; amount: number; target: number | null; guard: string }
+export interface HabitStep { id: string; step: string; projectId: string; project: string; unit: 'minutes' | 'count'; amount: number; target: number | null }
 // The project ticket a task was made from, when it was put into Today.
-export interface TaskTicket { id: string; projectId: string; project: string; guard: string }
+export interface TaskTicket { id: string; projectId: string; project: string }
 export interface TaskView {
   today: string;
   due: Task[];
@@ -54,6 +54,8 @@ export interface TaskView {
   tickets: Record<string, TaskTicket>;
   // Repeating task or habit ID -> the step it carries.
   steps: Record<string, HabitStep>;
+  // Task ID -> its note.
+  notes: Record<string, string>;
 }
 
 export type TaskResolution = 'completed' | 'cancelled';
@@ -77,4 +79,6 @@ export interface TaskDraft {
   mode?: 'minutes' | 'complete';
   unit?: 'minutes' | 'count';
   plan?: PlanDraft;
+  // A one-off task can be added with a note.
+  note?: string;
 }

@@ -10,6 +10,7 @@ import { exportPointRows, exportTables, exportTaskRows } from '../database/expor
 import { recoverPlanVersions } from '../database/plan-recovery.ts';
 import { openDatabase, inTransaction } from '../database/connection.ts';
 import { createTaskRepository } from '../tasks/repository.ts';
+import { createTaskNoteRepository } from '../tasks/notes.ts';
 import { reconcileRecurrences } from '../tasks/recurrence.ts';
 import { createTaskService } from '../tasks/service.ts';
 import type { TaskTransaction } from '../tasks/service.ts';
@@ -49,6 +50,7 @@ export async function openWorkspaceStore(path: string, clock: () => Date = () =>
     });
     const projectRepository = createProjectRepository(db);
     const ticketToday = createTicketToday(createTicketTodayRepository(db), projectRepository);
+    const taskNotes = createTaskNoteRepository(db);
     const habitRepository = createTicketHabitRepository(db);
     const ticketHabits = createTicketHabits(habitRepository, projectRepository, projectTransaction);
     // Whatever changed a task or a ticket, the other one follows in the same transaction.
@@ -61,7 +63,11 @@ export async function openWorkspaceStore(path: string, clock: () => Date = () =>
       });
     }
     const tasks = createTaskService(repository, taskTransaction, randomUUID, personal.complete, personal.createRule, personal.reopen,
-      () => ({ tickets: ticketToday.labels(), steps: ticketHabits.steps() }));
+      () => ({ tickets: ticketToday.labels(), steps: ticketHabits.steps(), notes: { ...taskNotes.all(), ...ticketToday.results() } }),
+      (id, text, at) => {
+        const ticketId = ticketToday.ticketOf(id);
+        if (ticketId) projectRepository.setResult(ticketId, text, at); else taskNotes.set(id, text, at);
+      });
     const books = createBooks(createBookRepository(db), projectRepository, projectTransaction, randomUUID, habitRepository.choices);
     const projects = createProjectService(projectRepository, projectTransaction, randomUUID,
       (id, now) => ({ book: books.read(id), log: books.log(id), effort: books.effort(id, localDay(now)) }));

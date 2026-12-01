@@ -10,7 +10,7 @@ import type { HabitInsight, Mark, TierLevel } from '../../../src/shared/habits.t
 import type { PersonalController } from '../usePersonal.ts';
 import { afterCue, cueText, habitAmount } from '../view-options.ts';
 import { spring } from './Animated.tsx';
-import { CheckIcon, MoonIcon, PencilIcon, ShieldIcon } from './Icons.tsx';
+import { CheckIcon, MoonIcon, PencilIcon } from './Icons.tsx';
 
 const markText: Record<Mark, string> = { done: 'done', started: 'showed up', missed: 'missed', rest: 'rest day', open: 'not yet' };
 
@@ -140,7 +140,6 @@ export function HabitCard({ task, rule, insight, state, logged, week, step, onEd
         aria-label={t("Record {0}", task.title)} onClick={open}>{t("Record")}</button>
     </div>
     {step && <p className="step-habit"><button type="button" className="task-project" onClick={step.open} title={t("Open in Projects")}>{step.of.step}</button><span>{habitAmount(step.of)}</span></p>}
-    {step?.of.guard && <p className="guard-line"><ShieldIcon />{step.of.guard}</p>}
     {/* Quick amounts save at once; another amount saves with Enter, and Esc closes. */}
     {draft && <form className="log-panel" onSubmit={save}
       onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); setDraft(undefined); } }}>

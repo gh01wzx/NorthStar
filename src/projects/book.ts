@@ -4,6 +4,7 @@ import type { Book, Effort, LogEntry } from '../shared/book.ts';
 import type { HabitChoice } from '../shared/projects.ts';
 import { localDay } from '../shared/calendar.ts';
 import { mondayOf } from '../shared/insights.ts';
+import { inFront } from '../shared/path.ts';
 import type { ProjectRepository } from './repository.ts';
 import type { ProjectTransaction } from './service.ts';
 import { ProjectInputError, ProjectNotFoundError } from './validation.ts';
@@ -15,8 +16,8 @@ export function createBookRepository(db: DatabaseSync) {
   // step from the day the two were linked until the step was done. A record counts once. Only minutes are
   // effort.
   const logged = db.prepare(`WITH carried(id,since,until) AS (
-      SELECT json_extract(b.answers_json,'$.habitId'),b.locked_at,?2
-        FROM project_books b WHERE b.project_id=?1 AND b.locked_at IS NOT NULL
+      SELECT h.value,b.locked_at,?2 FROM project_books b,
+        json_each(COALESCE(json_extract(b.answers_json,'$.habitIds'),json_array(json_extract(b.answers_json,'$.habitId')))) h WHERE b.project_id=?1 AND b.locked_at IS NOT NULL
       UNION ALL SELECT h.recurrence_id,h.since,COALESCE(t.done_at,?2) FROM ticket_habits h JOIN project_tickets t ON t.id=h.ticket_id JOIN milestones m ON m.id=t.milestone_id WHERE m.project_id=?1)
     SELECT e.day,e.minutes+COALESCE((SELECT SUM(x.minutes) FROM personal_entries x WHERE x.reference=e.id),0) AS minutes
     FROM personal_entries e JOIN tasks o ON o.id=e.subject JOIN personal_scoring s ON s.subject=o.recurrence_id
@@ -32,7 +33,7 @@ export function createBookRepository(db: DatabaseSync) {
         .run(projectId, JSON.stringify(book.answers), book.startedAt, book.lockedAt);
     },
     // Only the link changes; what was written stays byte for byte.
-    link(projectId: string, habitId: string | null) { db.prepare("UPDATE project_books SET answers_json=json_set(answers_json,'$.habitId',?2) WHERE project_id=?1").run(projectId, habitId); },
+    link(projectId: string, habitIds: string[]) { db.prepare("UPDATE project_books SET answers_json=json_set(json_remove(answers_json,'$.habitId'),'$.habitIds',json(?2)) WHERE project_id=?1").run(projectId, JSON.stringify(habitIds)); },
     log: (projectId: string) => log.all(projectId).map(row => ({ ...row, data: JSON.parse(String(row.data)) as unknown })).filter(isEntry) as unknown as LogEntry[],
     entry: (id: string) => db.prepare('SELECT project_id AS projectId,kind FROM project_log WHERE id=?').get(id) as { projectId: string; kind: string } | undefined,
     add(projectId: string, entry: LogEntry) {
@@ -78,12 +79,13 @@ export function createBooks(repository: ReturnType<typeof createBookRepository>,
       if (lock === true && !projects.findProject(projectId)!.description) projects.editProject(projectId, { ...projects.findProject(projectId)!, description: final.want });
       return projectId;
     }),
-    // Which habit gives its time to the project. This is a link and no expectation, so it may change.
+    // Which habits give their time to the project. These are links and no expectation, so they may change.
     link: (projectId: string, input: unknown): string => transaction(() => {
-      const { habitId } = input && typeof input === 'object' ? input as Record<string, unknown> : {}, book = repository.find(project(projectId));
+      const { habitIds } = input && typeof input === 'object' ? input as Record<string, unknown> : {}, book = repository.find(project(projectId));
       if (!book) throw new ProjectInputError('Answer the questions of this project first.');
-      if (habitId !== null && (typeof habitId !== 'string' || book.answers.habitId !== habitId && !habits().some(item => item.id === habitId && item.unit === 'minutes'))) throw new ProjectInputError('Choose one of your timed habits.');
-      repository.link(projectId, habitId);
+      const timed = habits().filter(item => item.unit === 'minutes').map(item => item.id);
+      if (!Array.isArray(habitIds) || habitIds.length > 10 || !habitIds.every(id => typeof id === 'string' && (timed.includes(id) || book.answers.habitIds.includes(id)))) throw new ProjectInputError('Choose some of your timed habits.');
+      repository.link(projectId, [...new Set(habitIds as string[])]);
       return projectId;
     }),
     add: (projectId: string, input: unknown): string => transaction(now => {
@@ -102,10 +104,10 @@ export function createBooks(repository: ReturnType<typeof createBookRepository>,
       if (entry.kind === 'signal' && entry.data.response.trim()) {
         const current = projects.listMilestones(projectId).find(item => !item.finishedAt);
         if (current) {
-          const id = nextId(), others = projects.listTickets(projectId).filter(item => item.milestoneId === current.id).map(item => item.id);
+          const id = nextId(), before = projects.listTickets(projectId);
           projects.insertTicket({ id, projectId, milestoneId: current.id, title: entry.data.response.trim().slice(0, 300), description: '', acceptanceCriteria: '', firstStep: '', minutes: null,
-            status: 'backlog', blockReason: '', executionMode: 'manual', createdAt: at, updatedAt: at, doneAt: null });
-          projects.order([id, ...others]);
+            status: 'backlog', blockReason: '', executionMode: 'manual', createdAt: at, updatedAt: at, result: '', doneAt: null });
+          projects.order(inFront(before, current.id, id));
         }
       }
       return projectId;

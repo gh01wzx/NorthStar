@@ -39,10 +39,14 @@ export async function questions(page: Page, label: string) {
   return { card, heading, next, finish: () => card.locator('.actions .primary').click(), pick: (name: string) => card.locator('.chip').filter({ hasText: name }).first().click() };
 }
 // Written from the end, saved in the order it is done in.
-export async function choosePath(page: Page, stages: string[]) {
-  const { card, finish } = await questions(page, 'The way there');
+export async function choosePath(page: Page, stages: string[], test?: { name: string; after: string }) {
+  const { card, next, finish } = await questions(page, 'The way there');
   await fillRows(card, 'Stage', [...stages].reverse());
   await card.locator('.question-recall').filter({ hasText: stages.join(' \u2192 ') }).waitFor();
+  if (test) {
+    await next('In which stage can you try it early?');
+    await card.getByRole('group', { name: test.name, exact: true }).getByRole('button', { name: test.after }).click();
+  }
   await finish();
 }
 export async function beginStage(page: Page, steps: string[]) {
@@ -50,9 +54,9 @@ export async function beginStage(page: Page, steps: string[]) {
   await fillRows(card, 'Step', steps);
   await finish();
 }
-// The crossing at the end of a stage: what happened, whether the rule was held, and the decision.
+// The crossing at the end of a stage: what there is now, whether the rule was held, and the decision.
 export async function crossOver(page: Page) {
-  await page.getByRole('button', { name: 'To the crossing', exact: true }).click();
+  await page.getByRole('button', { name: 'Yes, it is there', exact: true }).click();
   const { next, finish, pick } = await questions(page, 'Crossing');
   await pick('Not held');
   await next('Go on, change direction, make it smaller, or stop?'); await pick('Go on');
@@ -82,12 +86,12 @@ export async function newProject(page: Page, title: string, goal: string): Promi
   await window.getByRole('button', { name: 'Think it through', exact: true }).click();
   await page.getByRole('heading', { name: title, exact: true }).waitFor();
   const { card, next, finish } = await questions(page, 'Before the start');
-  await card.getByRole('textbox').fill(goal);
-  await next('Is there another way to do it? Why not that one?');
+  await card.getByRole('textbox', { name: 'On the day it is done, what can you point at?', exact: true }).fill(goal);
+  await next('Which ways lead there? Tick the ones you take.');
   await card.getByRole('button', { name: 'Skip', exact: true }).click();
   await card.getByRole('heading', { name: 'What do you bet on this?', exact: true }).waitFor();
-  await next('It is finished, and still it failed. Why?');
-  await next('It never got finished. Why?');
+  await next('You did it all, and still it failed. Why?');
+  await next('You did not get through. Why?');
   assert.equal(await card.locator('.actions .primary').isDisabled(), true, 'How it may fail has to be thought about.');
   await card.getByRole('textbox', { name: 'It stopped because', exact: true }).fill('I never begin');
   await finish();
@@ -114,10 +118,8 @@ export async function exerciseProjectUI(page: Page, homeScreenshot?: string, pat
   await exerciseBookUI(page, 'A video');
 
   // First the stages, then only the steps of the first one, which begins with the test.
-  await choosePath(page, ['Read', 'Write', 'Record', 'Publish']);
-  const beginning = await questions(page, 'Begin this stage');
-  await beginning.card.locator('.question-recall').filter({ hasText: 'Tell it to a friend' }).getByRole('button', { name: 'Add it', exact: true }).click();
-  await beginning.finish();
+  await choosePath(page, ['Read', 'Write', 'Record', 'Publish'], { name: 'Tell it to a friend', after: 'Write' });
+  await beginStage(page, ['Find the library']);
   await page.getByRole('region', { name: 'The stage you are in', exact: true }).filter({ hasText: 'Stage 1 \u00b7 Read' }).waitFor();
   assert.equal(await page.getByText('Publish', { exact: true }).count(), 0, 'Later stages stay out of sight.');
   await exerciseGuardsUI(page, 'A video');
@@ -125,7 +127,7 @@ export async function exerciseProjectUI(page: Page, homeScreenshot?: string, pat
   const adding = page.getByRole('dialog', { name: 'Add steps', exact: true });
   await fillRows(adding, 'Step', [TRICKY, 'Choose one', 'Read the book']);
   await adding.getByRole('button', { name: 'Add these steps', exact: true }).click();
-  await finishStep(page, 'Tell it to a friend');
+  await finishStep(page, 'Find the library');
   await waitForStep(page, TRICKY);
   assert.equal(await page.locator('img').count(), 0);
   await page.getByText('Next: Choose one', { exact: true }).waitFor();
@@ -143,14 +145,15 @@ export async function exerciseProjectUI(page: Page, homeScreenshot?: string, pat
   await page.unroute('**/api/project-tickets/*/details');
   await window.getByRole('button', { name: 'Save', exact: true }).click();
   await window.waitFor({ state: 'hidden' });
-  await (await waitForStep(page, TRICKY)).getByText('Open a note', { exact: true }).waitFor();
+  await page.waitForFunction(() => document.querySelector<HTMLInputElement>('.step-details input')?.value === 'Open a note');
 
   // Done, taken back, another one first, waiting, and cut.
   await finishStep(page, TRICKY);
   await waitForStep(page, 'Choose one');
   await page.getByRole('button', { name: 'Undo ' + TRICKY, exact: true }).click();
   await finishStep(page, TRICKY);
-  await (await waitForStep(page, 'Choose one')).getByRole('button', { name: 'Another one first', exact: true }).click();
+  await page.getByRole('group', { name: 'Steps of this stage', exact: true }).getByRole('button', { name: 'Read the book' }).click();
+  await page.locator('.now-step').getByRole('button', { name: 'Do this first', exact: true }).click();
   window = await editStep(page, 'Read the book');
   await window.getByRole('textbox', { name: 'Waiting for something?', exact: true }).fill('The library');
   await window.getByRole('button', { name: 'Save', exact: true }).click();
@@ -200,15 +203,15 @@ export async function exerciseProjectUI(page: Page, homeScreenshot?: string, pat
   // The stage is done when its steps are. The crossing decides, and the next one takes the idea noted for it.
   await finishStep(page, 'Chapter 2');
   await finishStep(page, 'Tell someone about it');
-  await page.getByRole('heading', { name: 'Stage 1 is done.', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'These steps are done. Is it there now: Read?', exact: true }).waitFor();
   await crossOver(page);
   await page.getByRole('region', { name: 'The stage you are in', exact: true }).filter({ hasText: 'Stage 2 \u00b7 Write' }).waitFor();
   const stage = await questions(page, 'Begin this stage');
-  await stage.card.getByRole('button', { name: 'Add it', exact: true }).click();
+  await stage.card.locator('.question-recall').filter({ hasText: 'Begin with the tower' }).getByRole('button', { name: 'Add it', exact: true }).click();
   await stage.finish();
   await waitForStep(page, 'Begin with the tower');
   const second = await readProject(page, 'A video');
-  assert.deepEqual([second.ideas, second.log.find(entry => entry.kind === 'gate')!.milestoneId], [[], second.milestones[0]!.id]);
+  assert.deepEqual([second.ideas.map(item => item.text.slice(0, 9)), second.log.find(entry => entry.kind === 'gate')!.milestoneId], [['Try early'], second.milestones[0]!.id]);
 
   // Settings in a window: the name, and code only when it matters.
   const settings = await openWindow(page, 'Settings', 'Project settings');
@@ -243,46 +246,54 @@ export async function exerciseProjectUI(page: Page, homeScreenshot?: string, pat
 async function exerciseBookUI(page: Page, title: string): Promise<void> {
   const { card, heading, next, finish, pick } = await questions(page, 'Before the start');
   const line = (name: string) => card.getByRole('textbox', { name, exact: true });
-  await heading('What exactly will you make?');
+  await heading('On the day it is done, what can you point at?');
   const primary = card.locator('.actions .primary');
   assert.equal(await primary.isDisabled(), true);
   await page.route('**/api/projects/*/book', route => route.fulfill({ status: 500, json: { error: 'Could not save local data. Try again.' } }));
-  await card.getByRole('textbox').fill('Ten minutes, online, and people can retell it');
+  const want = line('On the day it is done, what can you point at?');
+  await want.fill('Ten minutes, online');
+  await line('What do you want it for? (optional)').fill('So that people can retell it');
   await card.getByRole('alert').filter({ hasText: 'Could not save local data.' }).waitFor();
   await page.unroute('**/api/projects/*/book');
-  await next('Is there another way to do it? Why not that one?');
+  await next('Which ways lead there? Tick the ones you take.');
   await card.getByRole('button', { name: 'Previous', exact: true }).click();
-  await heading('What exactly will you make?');
-  assert.equal(await card.getByRole('textbox').inputValue(), 'Ten minutes, online, and people can retell it');
-  await next('Is there another way to do it? Why not that one?'); await line('Another way').fill('An article'); await line('Not that one, because').fill('Nobody reads it');
-  await next('What do you bet on this?'); await pick('In 30 days'); await line('I expect').fill('Five comments'); await card.getByRole('slider').fill('40'); await line('If I lose, it costs at most').fill('A month of evenings');
-  await next('It is finished, and still it failed. Why?');
+  await heading('On the day it is done, what can you point at?');
+  assert.equal(await want.inputValue(), 'Ten minutes, online');
+  await next('Which ways lead there? Tick the ones you take.');
+  await line('Way 1').fill('A video'); await card.getByRole('checkbox', { name: 'I take it: A video', exact: true }).check(); await line('I take it because').fill('It can be shared');
+  await line('Way 2').fill('An article'); await line('Not this one, because').fill('Nobody reads it');
+  await card.getByRole('button', { name: 'Add a way', exact: true }).click(); await line('Way 3').fill('A podcast'); await card.getByRole('checkbox', { name: 'I take it: A podcast', exact: true }).check();
+  await next('What do you bet on this?');
+  const scale = card.getByRole('slider', { name: 'How sure are you?', exact: true });
+  assert.equal(await scale.inputValue(), '50');
+  await pick('In 30 days'); await line('Besides the thing itself, I expect (optional)').fill('Five comments'); await card.locator('.scale-stops').getByText('40', { exact: true }).click(); await line('If I lose, it costs at most').fill('A month of evenings');
+  assert.equal(await scale.inputValue(), '40');
+  await next('You did it all, and still it failed. Why?');
   await line('It failed because').fill('It is all <b>facts</b>');
   await line('So while I work I hold on to').fill('Every part begins with a story');
   await card.getByRole('button', { name: 'Add another reason', exact: true }).click();
   const second = card.getByRole('region', { name: 'It failed because 2', exact: true });
   await second.getByRole('textbox', { name: 'It failed because', exact: true }).fill('It is too long');
   await second.getByRole('textbox', { name: 'So while I work I hold on to', exact: true }).fill('Ten minutes at most');
-  await line('How I find out before it is finished').fill('Tell it to a friend');
-  await next('It never got finished. Why?');
+  await card.getByRole('region', { name: 'It failed because 1', exact: true }).getByRole('textbox', { name: 'How I find out early whether it is coming true (optional)', exact: true }).fill('Tell it to a friend');
+  await next('You did not get through. Why?');
   await line('It stopped because').fill('I only collect material'); await pick('3 h');
   // The habit that gives its time is made right here.
-  await card.getByRole('button', { name: 'Make a daily habit for it in Personal', exact: true }).click();
-  const habit = card.getByRole('region', { name: 'Make a daily habit for it in Personal', exact: true });
+  await card.getByRole('button', { name: 'Make a new daily habit for it', exact: true }).click();
+  const habit = card.getByRole('region', { name: 'Make a new daily habit for it', exact: true });
   assert.equal(await habit.getByRole('spinbutton', { name: 'Minutes a day', exact: true }).inputValue(), '25');
   await habit.getByRole('textbox', { name: 'Habit', exact: true }).fill('Work on the video');
   await habit.getByRole('textbox', { name: 'On a bad day, only two minutes of it', exact: true }).fill('Open the draft');
   await habit.getByRole('button', { name: 'Make the habit', exact: true }).click();
   await habit.waitFor({ state: 'hidden' });
-  const counted = card.getByRole('combobox', { name: 'Counted by a habit (optional)', exact: true });
-  assert.notEqual(await counted.inputValue(), '');
+  assert.equal(await card.getByRole('button', { name: 'Work on the video', exact: true }).getAttribute('aria-pressed'), 'true');
   await finish();
   await page.getByRole('status').filter({ hasText: 'Locked.' }).waitFor();
   const book = (await readProject(page, title)).book!;
-  assert.deepEqual([book.lockedAt !== null, book.answers.confidence, book.answers.other, book.answers.direction.map(guard => guard.rule), book.answers.effort, book.answers.hours, book.answers.habitId !== null],
-    [true, 40, 'An article', ['Every part begins with a story', 'Ten minutes at most'], [{ cause: 'I only collect material', rule: '' }], 3, true]);
+  assert.deepEqual([book.lockedAt !== null, book.answers.confidence, book.answers.ways.map(way => [way.text, way.chosen]), book.answers.direction.map(guard => guard.rule), book.answers.effort, book.answers.hours, book.answers.habitIds.length],
+    [true, 40, [['A video', true], ['An article', false], ['A podcast', true]], ['Every part begins with a story', 'Ten minutes at most'], [{ cause: 'I only collect material', rule: '', test: '' }], 3, 1]);
   await page.locator('.project-header').getByRole('button', { name: 'The book', exact: true }).click();
-  await page.getByRole('button', { name: 'Add to: What exactly will you make?', exact: true }).click();
+  await page.getByRole('button', { name: 'Add to: On the day it is done, what can you point at?', exact: true }).click();
   await page.getByRole('textbox', { name: 'Add to it', exact: true }).fill('Someone who knows nothing about it');
   await page.getByRole('button', { name: 'Write it down', exact: true }).click();
   await page.locator('.book-more').filter({ hasText: 'Someone who knows nothing about it' }).waitFor();
@@ -313,17 +324,28 @@ async function exerciseGuardsUI(page: Page, title: string): Promise<void> {
   // The step is made concrete where it is done.
   const step = await waitForStep(page, 'Tell the first part as a story');
   await step.getByRole('textbox', { name: 'Start with', exact: true }).fill('Say the first sentence aloud');
-  await step.getByRole('button', { name: 'Save', exact: true }).click();
-  await step.getByText('Say the first sentence aloud', { exact: true }).waitFor();
+  await step.getByRole('textbox', { name: 'Result', exact: true }).fill('Forty seconds, recorded');
+  // Any step of the stage can be looked at and prepared by its number.
+  await page.getByRole('button', { name: 'Step 2: Find the library', exact: true }).click();
+  const second = page.getByRole('article', { name: 'Step 2', exact: true });
+  await second.getByRole('textbox', { name: 'Done when', exact: true }).fill('The address is in the note');
+  await second.getByRole('textbox', { name: 'Done when', exact: true }).press('Tab');
+  await page.getByRole('button', { name: 'Step 1: Tell the first part as a story', exact: true }).click();
+  await waitForStep(page, 'Tell the first part as a story');
   await finishStep(page, 'Tell the first part as a story');
   const line = page.getByRole('form', { name: 'How was it?', exact: true });
+  assert.equal(await line.getByRole('textbox', { name: 'Result', exact: true }).inputValue(), 'Forty seconds, recorded');
   await line.getByRole('textbox', { name: 'How was it?', exact: true }).fill('Better');
   await line.getByRole('spinbutton', { name: 'Minutes it took', exact: true }).fill('20');
   await line.getByRole('button', { name: 'Write it down', exact: true }).click();
   await page.getByRole('status').filter({ hasText: 'Written down.' }).waitFor();
   await guards.getByText('drifted once', { exact: false }).waitFor();
-  await waitForStep(page, 'Tell it to a friend');
+  await waitForStep(page, 'Find the library');
   const view = await readProject(page, title);
+  const [told, library] = ['Tell the first part as a story', 'Find the library'].map(name => view.tickets.find(ticket => ticket.title === name)!);
+  assert.deepEqual([told!.firstStep, told!.result, library!.acceptanceCriteria], ['Say the first sentence aloud', 'Forty seconds, recorded', 'The address is in the note']);
+  // The early test waits at the stage the owner chose for it.
+  assert.deepEqual(view.ideas.map(idea => [idea.text, view.milestones.find(stage => stage.id === idea.milestoneId)!.title]), [['Try early: Tell it to a friend. Is this coming true: It is all <b>facts</b>?', 'Write']]);
   assert.deepEqual([view.log.map(entry => entry.kind), view.effort.total], [['addition', 'signal', 'addition', 'feeling'], 20]);
 }
 

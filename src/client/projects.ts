@@ -31,10 +31,11 @@ export function createProjectClient(transport: typeof fetch = fetch) {
     addTicket: (draft: TicketDraft) => request('/api/project-tickets', draft),
     editTicket: (id: string, draft: TicketDetailsDraft) => change('project-tickets', id, 'details', draft),
     setStatus: (id: string, status: TicketStatus) => change('project-tickets', id, 'status', { status }),
-    moveTicket: (id: string, to: 'first' | 'last') => change('project-tickets', id, 'move', { to }),
+    doFirst: (id: string) => change('project-tickets', id, 'first'),
     removeTicket: (id: string) => change('project-tickets', id, 'remove'),
     setPrerequisites: (id: string, prerequisiteIds: string[]) => change('project-tickets', id, 'prerequisites', { prerequisiteIds }),
     setBlocker: (id: string, reason: string) => change('project-tickets', id, 'blocker', { reason }),
+    setResult: (id: string, text: string) => change('project-tickets', id, 'result', { text }),
     setHabit: (id: string, habitId: string | null, target: number | null) => change('project-tickets', id, 'habit', { habitId, target }),
     addIdea: (projectId: string, text: string, milestoneId: string | null) => change('projects', projectId, 'ideas', { text, milestoneId }),
     removeIdea: (id: string) => change('project-ideas', id, 'remove'),
@@ -42,7 +43,7 @@ export function createProjectClient(transport: typeof fetch = fetch) {
     // A draft of the book, or with `lock` the start of the project.
     saveBook: (id: string, answers: Answers, lock = false) => change('projects', id, 'book', { answers, lock }),
     addEntry: (id: string, entry: Entry, at: { ticketId?: string; milestoneId?: string } = {}) => change('projects', id, 'log', { ...entry, ...at }),
-    linkHabit: (id: string, habitId: string | null) => change('projects', id, 'habit', { habitId }),
+    linkHabits: (id: string, habitIds: string[]) => change('projects', id, 'habit', { habitIds }),
     removeEntry: (id: string) => change('project-log', id, 'remove'),
   };
 }

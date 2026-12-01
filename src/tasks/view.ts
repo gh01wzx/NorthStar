@@ -1,7 +1,7 @@
 import type { RecurrenceRule, Task, TaskView } from '../shared/tasks.ts';
 
 export function buildTaskView(today: string, pending: Task[], history: Task[], recurrences: RecurrenceRule[],
-  focus: TaskView['focus'], links: Pick<TaskView, 'tickets' | 'steps'>): TaskView {
+  focus: TaskView['focus'], links: Pick<TaskView, 'tickets' | 'steps' | 'notes'>): TaskView {
   return {
     today,
     due: pending.filter(task => task.plannedDate <= today),

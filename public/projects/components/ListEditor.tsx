@@ -31,7 +31,13 @@ export function ListEditor({ rows, onChange, label, add, placeholder, disabled =
         onChange={event => onChange(rows.map((item, place) => place === index ? event.target.value : item))}
         onKeyDown={event => {
           if (event.nativeEvent.isComposing) return;
-          if (event.key === 'Enter') { event.preventDefault(); if (row.trim()) insert(index + 1); }
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            // An empty row below is used first. Enter in the empty last row leaves the list.
+            if (!row.trim()) event.currentTarget.form?.querySelector<HTMLElement>('.actions .primary')?.focus();
+            else if (rows[index + 1] === '') list.current?.querySelectorAll('input')[index + 1]?.focus();
+            else insert(index + 1);
+          }
           if (event.key === 'Backspace' && !row && rows.length > 1) { event.preventDefault(); remove(index); }
         }} />
       <button type="button" className="icon-button" disabled={disabled || !index} aria-label={t('Move up {0}', row || index + 1)} title={t('Move up')} onClick={() => up(index)}><ArrowUpIcon /></button>
