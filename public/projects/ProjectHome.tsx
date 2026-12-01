@@ -8,11 +8,12 @@ import { WorkspaceShell } from '../workspace/WorkspaceShell.tsx';
 import type { WorkspaceProps } from '../workspace/WorkspaceShell.tsx';
 import { ChevronIcon } from '../today/components/Icons.tsx';
 import { ProjectNavigation } from './components/ProjectNavigation.tsx';
+import type { SelfPage } from './SelfPages.tsx';
 
 const client = createActionClient();
 
 // Every project on one page, each with the one step in front.
-export function ProjectHome({ onWorkspaceChange, onProject, onNewProject }: WorkspaceProps & { onProject(id: string): void; onNewProject(): void }) {
+export function ProjectHome({ onWorkspaceChange, onPage, onProject, onNewProject }: WorkspaceProps & { onPage(page: SelfPage): void; onProject(id: string): void; onNewProject(): void }) {
   const [views, setViews] = useState<ProjectView[] | null>(null);
   const [error, setError] = useState('');
   const [finished, setFinished] = useState(false);
@@ -38,7 +39,7 @@ export function ProjectHome({ onWorkspaceChange, onProject, onNewProject }: Work
   const line = ({ view, place }: typeof rows[number]) => endOf(view) === 'review' ? t('Time to look back.') : place.now ? place.now.title : !place.stage ? t(view.book?.lockedAt ? 'Which way leads there?' : 'Think it through first.') : !place.steps.length ? t('Which small steps do you begin with?')
     : place.waiting.length ? t('Everything left here is waiting.') : t('Is it there now: {0}?', place.stage.title);
   return <WorkspaceShell workspace="projects" busy={false} onWorkspaceChange={onWorkspaceChange}
-    navigation={<ProjectNavigation projects={rows.map(row => row.project)} overview busy={false} onOverview={() => {}} onProject={onProject} onNewProject={onNewProject} />}>
+    navigation={<ProjectNavigation projects={rows.map(row => row.project)} page="overview" busy={false} onOverview={() => {}} onPage={onPage} onProject={onProject} onNewProject={onNewProject} />}>
     <main className="project-main">
       <header className="page-header"><h1>{t("All projects")}</h1>
         <div className="header-actions"><button type="button" className="primary" onClick={onNewProject}>{t("New project")}</button></div></header>

@@ -5,6 +5,7 @@ import { createGitHubClient } from '../../src/client/github.ts';
 import { dueOf, effortAgainstPlan, endOf } from '../../src/shared/book.ts';
 import { localDay } from '../../src/shared/calendar.ts';
 import { defaultInterface } from '../../src/shared/interface.ts';
+import type { Decision } from '../../src/shared/book.ts';
 import type { GitHubRepository } from '../../src/shared/github.ts';
 import { placeOf } from '../../src/shared/path.ts';
 import type { ProjectTicket, ProjectView } from '../../src/shared/projects.ts';
@@ -24,6 +25,7 @@ import { ProjectSettingsWindow } from './components/ProjectSettingsWindow.tsx';
 import { StepCard, StepStrip } from './components/StepCard.tsx';
 import { StepWindow } from './components/StepWindow.tsx';
 import { decisionText, hoursText, resultLines } from './book-text.ts';
+import { PersonaTags } from './components/PersonaTags.tsx';
 import { projectClient as client } from './useProject.ts';
 import type { ProjectController } from './useProject.ts';
 
@@ -33,8 +35,8 @@ type Asking = 'book' | 'gate' | 'review' | null;
 
 // One project: the stage being worked on, how it may die, and one small step in front. Everything else is
 // a click away.
-export function ProjectPage({ view, state, initialStep, onToday, onHome, onLock }: {
-  view: ProjectView; state: ProjectController; initialStep: string | undefined; onToday(): void; onHome(): void; onLock(locked: boolean): void;
+export function ProjectPage({ view, state, initialStep, onToday, onHome, onPersonas, onLock }: {
+  view: ProjectView; state: ProjectController; initialStep: string | undefined; onToday(): void; onHome(): void; onPersonas(): void; onLock(locked: boolean): void;
 }) {
   const project = view.projects.find(item => item.id === view.selectedProjectId)!;
   const settings = useContext(InterfaceContext)?.settings ?? defaultInterface;
@@ -74,16 +76,23 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onLock 
   }
   const after = view.milestones.slice(place.number).find(item => !item.finishedAt);
   // The last stage ends in the review, which asks everything a crossing asks.
-  const leave = () => after ? ask('gate') : void state.run(() => client.finishMilestone(stage!.id, true)).then(saved => { if (saved) ask('review'); });
+  const leave = () => void state.run(() => client.finishMilestone(stage!.id, true)).then(saved => { if (saved) ask('review'); });
+  const decided = (decision: Decision) => { ask(decision === 'stop' ? 'review' : null); if (decision === 'turn' || decision === 'shrink') setOpen({ window: 'map' }); };
+  // The steps are done, and another stage follows: the crossing takes the place of the step.
+  const crossing = asking === 'gate' || !asking && !!stage && steps.length > 0 && !now && !place.waiting.length && !!after;
   const ideas = view.ideas.filter(idea => stage && idea.milestoneId === stage.id);
   const gate = view.log.filter(entry => entry.kind === 'gate').at(-1);
   const plan = effortAgainstPlan(view.book, view.effort, today), hours = locked ? view.book!.answers.hours : null;
+  const until = locked ? view.book!.answers.until : null, left = until ? Math.round((Date.parse(until + 'T12:00:00Z') - Date.parse(today + 'T12:00:00Z')) / 86_400_000) : null;
+  // Something that does not help towards the life one wants should not take more than was meant for it.
+  const over = !!hours && view.book?.answers.life === 'no' && view.effort.week > hours * 60;
+  const free = steps.filter(item => item.status !== 'done' && item.status !== 'review' && !view.planned?.[item.id] && !view.later?.includes(item.id));
   const questions = asking === 'book' || !locked && !view.milestones.length;
 
-  if (reading) return <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}><BookPage view={view} today={today} state={state} onClose={() => read(false)} /></MotionConfig>;
+  if (reading) return <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}><BookPage view={view} today={today} state={state} onPersonas={onPersonas} onClose={() => read(false)} /></MotionConfig>;
   return <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}><main className="project-main">
     <header className="page-header project-header">
-      <div><h1>{project.title}</h1>{project.description && <p className="project-goal">{t('Goal: {0}', project.description)}</p>}</div>
+      <div><h1>{project.title}</h1>{project.description && <p className="project-goal">{t('Goal: {0}', project.description)}</p>}<PersonaTags view={view} onPersonas={onPersonas} /></div>
       <div className="header-actions">
         {(locked || view.log.length > 0) && <button type="button" className="secondary-button" disabled={state.busy} onClick={() => read(true)}>{t('The book')}</button>}
         {view.milestones.length > 0 && <button type="button" className="secondary-button" disabled={state.busy} onClick={() => show({ window: 'map' })}>{t('The whole path')}</button>}
@@ -91,16 +100,18 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onLock 
       </div>
     </header>
     {state.error && !open && !asking && !questions && <div className="error" role="alert">{t(state.error)}<button disabled={state.busy} onClick={() => void state.refresh()}>{t('Retry')}</button></div>}
-    {!questions && asking !== 'gate' && end === 'open' && !!view.milestones.length && <Guards view={view} state={state} working={!asking && steps.length > 0} onAsk={() => ask('book')} onStep={() => setPicked(null)} />}
+    {!questions && !crossing && end === 'open' && !!view.milestones.length && <Guards view={view} state={state} working={!asking && steps.length > 0} onAsk={() => ask('book')} onStep={() => setPicked(null)} />}
     {!questions && !asking && end === 'open' && dueOf(view.book, view.log, today) && <section className="guards due glass" aria-label={t('The day to decide')}><div className="guard"><CalendarIcon />
-      <p><strong>{t('The day of your bet is here: {0}', dayText(view.book!.answers.until!))}</strong>{view.book!.answers.expect && <span>{t('I expect: {0}', view.book!.answers.expect)}</span>}</p>
+      <p><strong>{t('The day you chose is here: {0}', dayText(view.book!.answers.until!))}</strong><span>{view.book!.answers.want}</span></p>
       <button type="button" className="secondary-button" disabled={state.busy} onClick={() => ask('gate')}>{t('Decide')}</button></div></section>}
     {!questions && stage && end === 'open' && <section className="stage-bar" aria-label={t('The stage you are in')}>
-      <p><strong>{staged ? t('Stage {0} · {1}', place.number, stage.title) : stage.title}</strong>{steps.length > 0 && <span>{place.done} / {steps.length}</span>}</p>
+      <p><strong>{staged ? t('Stage {0} · {1}', place.number, stage.title) : stage.title}</strong>{steps.length > 0 && <span>{place.done} / {steps.length}</span>}
+        {free.length > 0 && <button type="button" className="secondary-button" disabled={state.busy || asking !== null} onClick={() => void state.run(() => client.putIntoLater(stage.id), 'In Later. Give each one a day there.')}>{t('Put the stage into Personal')}</button>}</p>
       {steps.length > 0 && <StepStrip steps={steps} now={now} shown={asking ? null : shown} busy={state.busy || asking !== null} onPick={item => { setTyping(false); setPicked(item.id === now?.id || item.id === picked ? null : item.id); }} onAdd={() => show({ window: 'add' })} />}
       {(locked || view.effort.total > 0) && <p className="readout">
-        {locked && <span>{t('Direction')} <b>{gate?.kind === 'gate' ? t(decisionText[gate.data.decision]) : view.book!.answers.confidence === null || !view.book!.answers.until && !view.book!.answers.expect ? t('not tested yet') : t('{0} sure', view.book!.answers.confidence + '%')}</b></span>}
-        <span>{t('Effort this week')} <b>{hours ? t('{0} of {1}', hoursText(view.effort.week), hoursText(Math.round(hours * 60))) : hoursText(view.effort.week)}</b></span>
+        {gate?.kind === 'gate' && <span>{t('Direction')} <b>{t(decisionText[gate.data.decision])}</b></span>}
+        {left !== null && <span>{left > 0 ? t(left === 1 ? '{0} day left' : '{0} days left', left) : left === 0 ? t('Today is the day') : t(left === -1 ? '{0} day over' : '{0} days over', -left)}</span>}
+        <span data-over={over}>{t('Effort this week')} <b>{hours ? t('{0} of {1}', hoursText(view.effort.week), hoursText(Math.round(hours * 60))) : hoursText(view.effort.week)}</b>{over && ' ' + t('More than you wanted to give it.')}</span>
         {plan && hours && plan.planned > hours * 60 && <span>{t('Since the start')} <b>{Math.round(plan.share * 100)}%</b></span>}
       </p>}
     </section>}
@@ -108,8 +119,7 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onLock 
     {last && !open && !asking && <FeelingLine key={last.id} view={view} step={last} state={state} onClose={() => setLast(null)} onUndo={() => void state.run(() => client.setStatus(last.id, 'backlog')).then(saved => { if (saved) setLast(null); })} />}
     {questions ? <BookQuestions view={view} state={state} today={today} onClose={view.milestones.length ? () => ask(null) : undefined} />
       : !view.milestones.length ? <RouteQuestions view={view} state={state} />
-      : asking === 'gate' ? <GateQuestions view={view} stage={now || place.waiting.length || !steps.length ? null : stage} today={today} state={state} onClose={() => ask(null)}
-        onDecided={decision => { ask(decision === 'stop' ? 'review' : null); if (decision === 'turn' || decision === 'shrink') setOpen({ window: 'map' }); }} />
+      : asking === 'gate' ? <GateQuestions view={view} stage={now || place.waiting.length || !steps.length ? null : stage} today={today} state={state} onClose={() => ask(null)} onDecided={decided} />
       : end !== 'open' && asking === 'review' ? <ReviewQuestions view={view} today={today} state={state} onClose={() => ask(null)} />
       : end === 'review' ? <section className="start-card glass passed"><h2>{stage ? t('You decided to stop here.') : t('Every stage is done.')}</h2>
         <p className="review-note">{t('One last thing: put what you expected beside what happened.')}</p>
@@ -132,6 +142,7 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onLock 
         <ul className="waiting-list">{place.waiting.map(item => <li key={item.id}><span>{item.title}</span><small>{item.blockReason || t(item.status === 'review' ? 'In review' : 'Waiting for another step')}</small>
           <button type="button" className="icon-button" aria-label={t('Edit {0}', item.title)} title={t('Edit')} onClick={() => show({ window: 'step', id: item.id })}><PencilIcon /></button></li>)}</ul>
         <AddRow label={t('Add a step')} busy={state.busy} onAdd={title => state.run(() => client.addTicket({ title, description: '', acceptanceCriteria: '', milestoneId: stage.id }), 'Step added.')} /></section>
+      : after ? <GateQuestions key={stage.id} view={view} stage={stage} today={today} state={state} onClose={() => show({ window: 'add' })} onDecided={decided} />
       : <section className="start-card glass"><h2>{t('These steps are done. Is it there now: {0}?', stage.title)}</h2>
         {resultLines(view, stage.id).length > 0 && <ul className="result-list">{resultLines(view, stage.id).map((line, index) => <li key={index}>{line}</li>)}</ul>}
         <p className="review-note">{t('A stage is over when you have what it is named after, not when its steps run out.')}</p>

@@ -21,7 +21,9 @@ import { createPublicationRepository } from '../publication/repository.ts';
 import { createLinkedWorkRepository } from '../sync/repository.ts';
 import { createTicketToday, createTicketTodayRepository } from '../projects/today.ts';
 import { createTicketHabitRepository, createTicketHabits } from '../projects/habits.ts';
+import { ProjectInputError } from '../projects/validation.ts';
 import { createBookRepository, createBooks } from '../projects/book.ts';
+import { createPersonaRepository, createPersonas } from '../projects/personas.ts';
 import { createSplit, createSplitRepository } from '../projects/split.ts';
 import { createSomeday, createSomedayRepository } from '../tasks/someday.ts';
 import { createGoalRepository, createGoals } from '../tasks/goals.ts';
@@ -68,10 +70,12 @@ export async function openWorkspaceStore(path: string, clock: () => Date = () =>
         const ticketId = ticketToday.ticketOf(id);
         if (ticketId) projectRepository.setResult(ticketId, text, at); else taskNotes.set(id, text, at);
       });
-    const books = createBooks(createBookRepository(db), projectRepository, projectTransaction, randomUUID, habitRepository.choices);
+    const personas = createPersonas(createPersonaRepository(db), projectTransaction, randomUUID);
+    const books = createBooks(createBookRepository(db), projectRepository, projectTransaction, randomUUID, habitRepository.choices, personas);
     const projects = createProjectService(projectRepository, projectTransaction, randomUUID,
       (id, now) => ({ book: books.read(id), log: books.log(id), effort: books.effort(id, localDay(now)) }));
-    const someday = createSomeday(createSomedayRepository(db), tasks.add, randomUUID, clock);
+    const someday = createSomeday(createSomedayRepository(db), tasks.add, randomUUID, clock,
+      { labels: ticketToday.laterLabels, link: ticketToday.linkLater, ticketOf: ticketToday.laterOf, planned: (taskId, ticketId) => ticketToday.link(taskId, ticketId, clock()) });
     return {
       tasks,
       someday,
@@ -87,7 +91,17 @@ export async function openWorkspaceStore(path: string, clock: () => Date = () =>
         tasks.add({ title: ticket.title, plannedDate: localDay(clock()), frequency: 'none' }, task => ticketToday.link(task.id, ticketId, clock()));
         return ticket.projectId;
       },
+      // Puts the open steps of a stage into Later, where each one waits for a day.
+      putIntoLater: (stageId: string) => projectTransaction(() => {
+        const { projectId, steps } = ticketToday.waiting(stageId);
+        if (!steps.length) throw new ProjectInputError('Every step of this stage is done or in Personal already.');
+        // The list shows what came last on top, so the first step goes in last.
+        for (const step of [...steps].reverse()) someday.insertStep(step.title, step.id);
+        return projectId;
+      }),
       planned: ticketToday.planned,
+      later: ticketToday.later,
+      personas,
       ticketHabits,
       books,
       goals: createGoals(createGoalRepository(db), randomUUID, clock, localDay),

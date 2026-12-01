@@ -1,4 +1,5 @@
 import type { Book, Effort, LogEntry } from './book.ts';
+import type { Persona } from './personas.ts';
 
 export const TICKET_STATUSES = ['backlog', 'in_progress', 'review', 'done'] as const;
 export type TicketStatus = typeof TICKET_STATUSES[number];
@@ -69,6 +70,11 @@ export interface ProjectView {
   effort: Effort;
   // Ticket -> the day it is planned for in Personal, while that task is open.
   planned?: Record<string, string>;
+  // The steps that wait in Later without a day.
+  later?: string[];
+  // Who the owner works like, and the life they want, for the questions to show.
+  personas?: Persona[];
+  life?: string;
   // Ticket -> the habit that carries it, and the habits to choose from.
   habits?: Record<string, StepHabit>;
   habitChoices?: HabitChoice[];

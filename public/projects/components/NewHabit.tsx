@@ -27,7 +27,7 @@ export function NewHabit({ state, today, hours, title, onMade }: { state: Projec
       setDraft(null);
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not save. Please try again.'); } finally { setBusy(false); }
   }
-  return <section className="guard-item" aria-label={t('Make a new daily habit for it')}>
+  return <section className="item" aria-label={t('Make a new daily habit for it')}>
     <label className="question-field"><span>{t('Habit')}</span><input maxLength={300} value={draft.title} disabled={busy} placeholder={t('For example: read every evening')} onChange={event => set({ title: event.target.value })} /></label>
     <label className="question-field"><span>{t('Minutes a day')}</span><input type="number" min={1} max={1440} value={draft.minutes} disabled={busy} onChange={event => set({ minutes: event.target.value })} /></label>
     <label className="question-field"><span>{t('At what time (optional)')}</span><input type="time" value={draft.time} disabled={busy} onChange={event => set({ time: event.target.value })} /></label>

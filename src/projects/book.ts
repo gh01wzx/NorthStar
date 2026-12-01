@@ -1,10 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { cleanAnswers, endOf, isAnswers, isEntry, missingAnswers, readAnswers, REMOVABLE } from '../shared/book.ts';
-import type { Book, Effort, LogEntry } from '../shared/book.ts';
+import { cleanAnswers, cleanPath, endOf, isAnswers, isEntry, isPath, missingAnswers, readAnswers, REMOVABLE } from '../shared/book.ts';
+import type { Answers, Book, Effort, LogEntry, PlanStage } from '../shared/book.ts';
 import type { HabitChoice } from '../shared/projects.ts';
 import { localDay } from '../shared/calendar.ts';
 import { mondayOf } from '../shared/insights.ts';
 import { inFront } from '../shared/path.ts';
+import type { Personas } from './personas.ts';
 import type { ProjectRepository } from './repository.ts';
 import type { ProjectTransaction } from './service.ts';
 import { ProjectInputError, ProjectNotFoundError } from './validation.ts';
@@ -50,10 +51,35 @@ export function createBookRepository(db: DatabaseSync) {
   };
 }
 
-export function createBooks(repository: ReturnType<typeof createBookRepository>, projects: ProjectRepository, transaction: ProjectTransaction, nextId: () => string, habits: () => HabitChoice[]) {
+export function createBooks(repository: ReturnType<typeof createBookRepository>, projects: ProjectRepository, transaction: ProjectTransaction, nextId: () => string, habits: () => HabitChoice[], personas: Pick<Personas, 'ensure' | 'learn' | 'count'>) {
   function project(id: string) {
     if (!projects.findProject(id)) throw new ProjectNotFoundError('Project not found.');
     return id;
+  }
+  const step = (projectId: string, milestoneId: string, title: string, at: string): string => {
+    const id = nextId();
+    projects.insertTicket({ id, projectId, milestoneId, title: title.slice(0, 300), description: '', acceptanceCriteria: '', firstStep: '', minutes: null,
+      status: 'backlog', blockReason: '', executionMode: 'manual', createdAt: at, updatedAt: at, result: '', doneAt: null });
+    return id;
+  };
+  // Makes the stages and steps of a path. The path that comes back names them by their new ids.
+  const build = (projectId: string, path: PlanStage[], at: string): PlanStage[] => path.map(stage => {
+    const id = nextId();
+    projects.insertMilestone({ id, projectId, title: stage.title, description: '', finishedAt: null, createdAt: at });
+    return { id, title: stage.title, steps: stage.steps.map(({ title }) => ({ id: step(projectId, id, title, at), title })) };
+  });
+  // What was written becomes real: the path its stages and steps, the rules lines of their personas.
+  function begin(projectId: string, answers: Answers, at: string): Answers {
+    const source = projects.findProject(projectId)!.title, existing = projects.listMilestones(projectId).length > 0;
+    for (const name of answers.personas) personas.ensure(name, at);
+    const holds = answers.holds.map(hold => ({ ...hold, traitId: hold.persona ? personas.learn({ persona: hold.persona, text: hold.text, proof: '' }, source, at) : null }));
+    const path = existing ? [] : build(projectId, answers.path, at), before = answers.path.flatMap(stage => stage.steps), after = path.flatMap(stage => stage.steps);
+    const known = new Set([...after.map(item => item.id), ...projects.listTickets(projectId).map(ticket => ticket.id)]);
+    const lacks = answers.lacks.map(lack => {
+      const id = after[before.findIndex(item => item.id === lack.stepId)]?.id ?? lack.stepId;
+      return { ...lack, stepId: id && known.has(id) ? id : null };
+    });
+    return { ...answers, holds, path, lacks };
   }
   return {
     read: repository.find,
@@ -72,11 +98,20 @@ export function createBooks(repository: ReturnType<typeof createBookRepository>,
       const book = repository.find(project(projectId));
       if (book?.lockedAt) throw new ProjectInputError('This was locked when the project started. You can add to it.');
       if (!isAnswers(answers)) throw new ProjectInputError('Shorten your answers.');
-      const at = now.toISOString(), final = lock === true ? cleanAnswers(answers) : answers;
-      if (lock === true && missingAnswers(final).length) throw new ProjectInputError('Write what it will be, and one way it may fail.');
-      repository.save(projectId, { answers: final, startedAt: book?.startedAt ?? at, lockedAt: lock === true ? at : null });
+      const at = now.toISOString(), clean = cleanAnswers(answers);
+      if (lock === true && missingAnswers(clean, projects.listMilestones(projectId).length > 0).length) throw new ProjectInputError('Write what it will be, the way there, and one way it may fail.');
+      const final = lock === true ? begin(projectId, clean, at) : answers;
+      repository.save(projectId, { answers: readAnswers(final), startedAt: book?.startedAt ?? at, lockedAt: lock === true ? at : null });
       // What it looks like when it is done shows at its name.
       if (lock === true && !projects.findProject(projectId)!.description) projects.editProject(projectId, { ...projects.findProject(projectId)!, description: final.want });
+      return projectId;
+    }),
+    // A path for a project that has none.
+    route: (projectId: string, input: unknown): string => transaction(now => {
+      const path = input && typeof input === 'object' ? (input as Record<string, unknown>).path : undefined;
+      if (projects.listMilestones(project(projectId)).length) throw new ProjectInputError('This project has a path already. Change it in the whole path.');
+      if (!isPath(path) || !cleanPath(path).length) throw new ProjectInputError('Write at least one stage.');
+      build(projectId, cleanPath(path), now.toISOString());
       return projectId;
     }),
     // Which habits give their time to the project. These are links and no expectation, so they may change.
@@ -97,17 +132,19 @@ export function createBooks(repository: ReturnType<typeof createBookRepository>,
       if (ticketId && ticket?.projectId !== projectId || milestoneId && stage?.projectId !== projectId) throw new ProjectInputError('Choose something of this project.');
       const book = repository.find(projectId);
       if (entry.kind === 'addition' && !book?.lockedAt) throw new ProjectInputError('Nothing is locked yet, so you can still change the answer.');
-      const at = now.toISOString();
+      const at = now.toISOString(), source = projects.findProject(projectId)!.title;
+      // A rule found on the way is one more line of its persona, and what the review found too.
+      if (entry.kind === 'addition' && entry.data.rule?.trim() && entry.data.persona?.trim()) entry.data.traitId = personas.learn({ persona: entry.data.persona, text: entry.data.rule, proof: '' }, source, at);
+      if (entry.kind === 'review') for (const item of entry.data.learned ?? []) personas.learn(item, source, at);
+      if (entry.kind === 'gate') for (const guard of entry.data.guards) if (guard.traitId) personas.count(guard.traitId, guard.kept);
       repository.add(projectId, { ...entry, id: nextId(), ticketId: ticket?.id ?? null, milestoneId: stage?.id ?? null, at });
       if (entry.kind === 'gate' && stage && entry.data.decision !== 'stop') projects.finishMilestone(stage.id, at);
       // The failure was foreseen: putting it right becomes the step in front.
       if (entry.kind === 'signal' && entry.data.response.trim()) {
         const current = projects.listMilestones(projectId).find(item => !item.finishedAt);
         if (current) {
-          const id = nextId(), before = projects.listTickets(projectId);
-          projects.insertTicket({ id, projectId, milestoneId: current.id, title: entry.data.response.trim().slice(0, 300), description: '', acceptanceCriteria: '', firstStep: '', minutes: null,
-            status: 'backlog', blockReason: '', executionMode: 'manual', createdAt: at, updatedAt: at, result: '', doneAt: null });
-          projects.order(inFront(before, current.id, id));
+          const before = projects.listTickets(projectId);
+          projects.order(inFront(before, current.id, step(projectId, current.id, entry.data.response.trim(), at)));
         }
       }
       return projectId;

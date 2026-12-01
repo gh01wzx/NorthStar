@@ -31,6 +31,19 @@ export function createTicketTodayRepository(db: DatabaseSync) {
     ticketOf: (taskId: string) => db.prepare('SELECT ticket_id AS id FROM ticket_tasks WHERE task_id=?').get(taskId)?.id as string | undefined,
     results: () => Object.fromEntries(db.prepare("SELECT l.task_id AS id,t.result FROM ticket_tasks l JOIN project_tickets t ON t.id=l.ticket_id WHERE t.result<>''").all()
       .map(row => [String(row.id), String(row.result)])) as Record<string, string>,
+    // A step that waits in Later, as an idea without a date.
+    laterLabels: () => Object.fromEntries(db.prepare(`SELECT l.item_id AS itemId,t.id,m.project_id AS projectId,p.title AS project FROM ticket_someday l
+      JOIN project_tickets t ON t.id=l.ticket_id JOIN milestones m ON m.id=t.milestone_id JOIN projects p ON p.id=m.project_id`).all()
+      .map(row => [String(row.itemId), { id: String(row.id), projectId: String(row.projectId), project: String(row.project) }])) as Record<string, TaskTicket>,
+    later: () => db.prepare('SELECT ticket_id AS id FROM ticket_someday').all().map(row => String(row.id)),
+    linkLater(itemId: string, ticketId: string) { db.prepare('INSERT INTO ticket_someday(item_id,ticket_id) VALUES(?,?)').run(itemId, ticketId); },
+    laterOf: (itemId: string) => db.prepare('SELECT ticket_id AS id FROM ticket_someday WHERE item_id=?').get(itemId)?.id as string | undefined,
+    // A step that is done, deleted, cut or planned for a day no longer waits there.
+    tidyLater() {
+      db.prepare(`DELETE FROM someday_items WHERE id IN (SELECT l.item_id FROM ticket_someday l LEFT JOIN project_tickets t ON t.id=l.ticket_id
+        WHERE t.id IS NULL OR t.status='done' OR EXISTS(SELECT 1 FROM ticket_ai a WHERE a.ticket_id=t.id AND json_array_length(a.draft_json,'$.children')>0)
+        OR EXISTS(SELECT 1 FROM ticket_tasks k JOIN visible_tasks v ON v.id=k.task_id WHERE k.ticket_id=t.id AND v.status='pending'))`).run();
+    },
     // Ticket -> the day its open task is planned for.
     planned: () => Object.fromEntries(planned.all().map(row => [String(row.ticketId), String(row.day)])) as Record<string, string>,
   };
@@ -47,6 +60,19 @@ export function createTicketToday(repository: ReturnType<typeof createTicketToda
     planned: repository.planned,
     ticketOf: repository.ticketOf,
     results: repository.results,
+    later: repository.later,
+    laterLabels: repository.laterLabels,
+    linkLater: repository.linkLater,
+    laterOf: repository.laterOf,
+    // The open steps of a stage that are not in Personal yet, in their order.
+    waiting(stageId: string) {
+      const stage = projects.findMilestone(stageId);
+      if (!stage) throw new ProjectNotFoundError('Milestone not found.');
+      const later = new Set(repository.later());
+      const steps = projects.listTickets(stage.projectId).filter(ticket => ticket.milestoneId === stageId && ticket.status !== 'done' && ticket.status !== 'review'
+        && !projects.isBreakdown(ticket.id) && !later.has(ticket.id) && !repository.openTask(ticket.id));
+      return { projectId: stage.projectId, steps };
+    },
     // What a ticket needs before it can be put into Today. Returns its title and current status.
     check(ticketId: string) {
       const ticket = projects.findTicket(ticketId);
@@ -83,6 +109,7 @@ export function createTicketToday(repository: ReturnType<typeof createTicketToda
           repository.follow(taskId, 'completed');
         }
       }
+      repository.tidyLater();
     },
   };
 }

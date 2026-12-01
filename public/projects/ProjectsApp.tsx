@@ -6,31 +6,36 @@ import { ProjectDialog } from './components/ProjectDialog.tsx';
 import { ProjectNavigation } from './components/ProjectNavigation.tsx';
 import { ProjectHome } from './ProjectHome.tsx';
 import { ProjectPage } from './ProjectPage.tsx';
+import { SelfPages } from './SelfPages.tsx';
+import type { SelfPage } from './SelfPages.tsx';
 import { projectClient, useProject } from './useProject.ts';
 
 // `start` opens one project or step, as from a task in Personal.
 export function ProjectsApp({ start, ...props }: WorkspaceProps & { start?: Destination | undefined }) {
   const [destination, setDestination] = useState<Destination | null>(start ?? null);
+  const [page, setPage] = useState<SelfPage | null>(null);
   const [creating, setCreating] = useState(false);
-  const open = (projectId: string) => setDestination({ projectId });
+  const open = (projectId: string) => { setPage(null); setDestination({ projectId }); };
+  const home = () => { setPage(null); setDestination(null); };
   return <>
-    {destination ? <OneProject key={destination.projectId} {...props} destination={destination} onProject={open} onHome={() => setDestination(null)} onNewProject={() => setCreating(true)} />
-      : <ProjectHome {...props} onProject={open} onNewProject={() => setCreating(true)} />}
+    {page ? <SelfPages key={page} {...props} page={page} onHome={home} onPage={setPage} onProject={open} onNewProject={() => setCreating(true)} />
+      : destination ? <OneProject key={destination.projectId} {...props} destination={destination} onProject={open} onHome={home} onPage={setPage} onNewProject={() => setCreating(true)} />
+      : <ProjectHome {...props} onPage={setPage} onProject={open} onNewProject={() => setCreating(true)} />}
     {creating && <NewProject onClose={() => setCreating(false)} onMade={id => { setCreating(false); open(id); }} />}
   </>;
 }
 
-function OneProject({ destination, onWorkspaceChange, onProject, onHome, onNewProject }: WorkspaceProps & {
-  destination: Destination; onProject(id: string): void; onHome(): void; onNewProject(): void;
+function OneProject({ destination, onWorkspaceChange, onProject, onHome, onPage, onNewProject }: WorkspaceProps & {
+  destination: Destination; onProject(id: string): void; onHome(): void; onPage(page: SelfPage): void; onNewProject(): void;
 }) {
   const state = useProject(destination.projectId);
   const [locked, setLocked] = useState(false);
   const busy = state.busy || locked;
   return <WorkspaceShell workspace="projects" busy={busy} onWorkspaceChange={onWorkspaceChange} navigation={
-    <ProjectNavigation projects={state.view?.projects ?? []} selectedId={destination.projectId} busy={busy} onOverview={onHome} onProject={onProject} onNewProject={onNewProject} />
+    <ProjectNavigation projects={state.view?.projects ?? []} selectedId={destination.projectId} busy={busy} onOverview={onHome} onPage={onPage} onProject={onProject} onNewProject={onNewProject} />
   }>
     {state.view?.selectedProjectId === destination.projectId
-      ? <ProjectPage view={state.view} state={state} initialStep={destination.ticketId} onToday={() => onWorkspaceChange('personal')} onHome={onHome} onLock={setLocked} />
+      ? <ProjectPage view={state.view} state={state} initialStep={destination.ticketId} onToday={() => onWorkspaceChange('personal')} onHome={onHome} onPersonas={() => onPage('personas')} onLock={setLocked} />
       : <main className="project-main">{state.error ? <div className="error" role="alert">{t(state.error)}<button onClick={() => void state.refresh()}>{t("Retry")}</button></div>
         : <p className="feedback" role="status">{t("Loading projects.")}</p>}</main>}
   </WorkspaceShell>;

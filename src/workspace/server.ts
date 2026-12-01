@@ -67,7 +67,7 @@ export async function startWorkspaceServer(options: {
   void notes.tidy();
   const publications = createPublicationService(store.publications, store.projects, store.projectTransaction, options.github?.issues);
   const linkedWork = createLinkedWorkService(store.linkedWork, store.projectRepository, store.projectTransaction, options.github?.issues);
-  const beside = () => ({ planned: store.planned(), habits: store.ticketHabits.links(), habitChoices: store.ticketHabits.choices() });
+  const beside = () => ({ planned: store.planned(), later: store.later(), habits: store.ticketHabits.links(), habitChoices: store.ticketHabits.choices(), ...store.personas.view() });
   const projectView = (id?: string) => ({ ...store.projects.view(id), ...beside() });
   const projectActions = () => { const personal = beside(); return store.projects.actions().map(view => ({ ...view, ...personal })); };
   let ready = false;
@@ -206,12 +206,30 @@ export async function startWorkspaceServer(options: {
         return;
       }
       // The book of a project: answers before the start, and lines added since.
-      const book = /^\/api\/(?:projects\/([a-f0-9-]{36})\/(book|log|habit)|project-log\/([a-f0-9-]{36})\/remove)$/.exec(resource);
+      const book = /^\/api\/(?:projects\/([a-f0-9-]{36})\/(book|log|habit|path)|project-log\/([a-f0-9-]{36})\/remove)$/.exec(resource);
       if (request.method === 'POST' && book) {
         const input = await readJson(request, origin, 262144);
-        const { save, add, link, remove } = store.books;
-        const id = book[3] ? remove(book[3]) : book[2] === 'book' ? save(book[1]!, input) : book[2] === 'habit' ? link(book[1]!, input) : add(book[1]!, input);
+        const { save, add, link, route, remove } = store.books;
+        const id = book[3] ? remove(book[3]) : book[2] === 'book' ? save(book[1]!, input) : book[2] === 'habit' ? link(book[1]!, input) : book[2] === 'path' ? route(book[1]!, input) : add(book[1]!, input);
         sendJson(response, 200, { view: projectView(id) });
+        return;
+      }
+      // The steps of a stage wait in Later until each one gets a day.
+      const later = /^\/api\/milestones\/([a-f0-9-]{36})\/later$/.exec(resource);
+      if (request.method === 'POST' && later) {
+        await readJson(request, origin, 64);
+        sendJson(response, 200, { view: projectView(store.putIntoLater(later[1]!)) });
+        return;
+      }
+      // Who the owner works like, and the life they want. They belong to no single project.
+      const self = /^\/api\/self(?:\/(personas|life)|\/(persona|trait)\/([a-f0-9-]{36})\/(name|remove|traits|text|away))?$/.exec(resource);
+      if (self && request.method === (self[1] || self[2] ? 'POST' : 'GET')) {
+        const input = request.method === 'POST' ? await readJson(request, origin, 131072) : undefined, id = self[3] ?? '', { personas } = store;
+        const act = self[1] === 'life' ? () => personas.saveLife(input) : self[1] ? () => personas.addPersona(input) : !self[2] ? personas.view
+          : self[2] === 'persona' ? { name: () => personas.renamePersona(id, input), remove: () => personas.removePersona(id), traits: () => personas.addTrait(id, input) }[self[4]!]
+          : { text: () => personas.editTrait(id, input), away: () => personas.retireTrait(id, input) }[self[4]!];
+        if (!act) throw new HttpError(404, 'Not found');
+        sendJson(response, 200, act());
         return;
       }
       const projectFolder = /^\/api\/projects\/([a-f0-9-]{36})\/folder$/.exec(resource);

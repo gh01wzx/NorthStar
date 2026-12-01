@@ -48,7 +48,7 @@ function Basics({ project, view, state, onDeleted }: { project: Project; view: P
     {view.book?.lockedAt && <section className="settings-section">
       <HabitPick view={view} value={view.book.answers.habitIds} disabled={state.busy} onChange={ids => void state.run(() => client.linkHabits(project.id, ids), 'Saved.')} />
       <p className="group-note">{t("Its minutes since the start count as the effort of this project.")}</p>
-      <NewHabit state={state} today={localDay(new Date())} hours={view.book.answers.hours} title={view.book.answers.effort.find(guard => guard.rule)?.rule ?? ''}
+      <NewHabit state={state} today={localDay(new Date())} hours={view.book.answers.hours} title={view.book.answers.holds[0]?.text ?? ''}
         onMade={id => void state.run(() => client.linkHabits(project.id, [...view.book!.answers.habitIds, id]), 'Saved.')} />
     </section>}
     <section className="settings-section">

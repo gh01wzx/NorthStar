@@ -1,21 +1,24 @@
 import { t } from '../../workspace/locale.ts';
 import type { Project } from '../../../src/shared/projects.ts';
 
+type SelfPage = 'personas' | 'life';
+
 interface ProjectNavigationProps {
   projects: Project[];
   selectedId?: string | undefined;
-  overview?: boolean;
+  page?: 'overview' | SelfPage | undefined;
   busy: boolean;
   onOverview(): void;
+  onPage(page: SelfPage): void;
   onProject(id: string): void;
   onNewProject(): void;
 }
 
-export function ProjectNavigation({ projects, selectedId, overview, busy, onOverview, onProject, onNewProject }: ProjectNavigationProps) {
+export function ProjectNavigation({ projects, selectedId, page, busy, onOverview, onPage, onProject, onNewProject }: ProjectNavigationProps) {
   return <div className="project-navigation">
     <nav aria-label={t("Project views")}>
-      <button className={`nav-item ${overview ? 'active' : ''}`} aria-current={overview ? 'page' : undefined}
-        disabled={busy} onClick={onOverview}>{t("All projects")}</button>
+      {([['overview', 'All projects', onOverview], ['personas', 'Personas', () => onPage('personas')], ['life', 'Ideal life', () => onPage('life')]] as const).map(([key, label, open]) =>
+        <button key={key} className={`nav-item ${page === key ? 'active' : ''}`} aria-current={page === key ? 'page' : undefined} disabled={busy} onClick={open}>{t(label)}</button>)}
     </nav>
     <p className="project-nav-label">{t("YOUR PROJECTS")}</p>
     <nav aria-label={t("Project list")}>

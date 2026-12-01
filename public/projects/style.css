@@ -48,7 +48,7 @@
 .project-form { display: grid; gap: 8px; }
 .project-form label { color: var(--text-secondary); font-size: 13px; font-weight: 500; }
 .project-form input, .project-form textarea, .step-form input:not([type="checkbox"]), .step-form textarea, .step-form select, .github-connection input:not([type="checkbox"]),
-.settings-section input:not([type="checkbox"]):not([type="range"]), .settings-section textarea, .cut textarea, .questions textarea, .question-field > input, .way > .way-text, .way-why > input, .row input, .feeling-line > input, .step-details :is(input, textarea, select) {
+.settings-section input:not([type="checkbox"]):not([type="range"]), .settings-section textarea, .cut textarea, .questions textarea, .question-field > input, .sentence-line > input, .learned-line > input, .lack-step input, .persona-new > input, .life-page textarea, .row input, .feeling-line > input, .step-details :is(input, textarea, select) {
   width: 100%; min-width: 0; min-height: 38px; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
   background: var(--surface); color: var(--text); font-weight: 400;
 }
@@ -105,9 +105,50 @@ nav[aria-label="Project list"] .nav-item { overflow-wrap: anywhere; }
 .guards > .guard-form { padding: 10px 0 12px; border-top: 1px solid var(--separator); }
 .guard:has(.guard-form) { flex-wrap: wrap; }
 .guard:has(.guard-form) > p { flex-basis: calc(100% - 50px); }
-.guard-list { display: grid; gap: 10px; }
-.guard-item { position: relative; display: grid; gap: 10px; padding: 12px 14px 14px; border-radius: var(--radius); background: var(--surface-subtle); box-shadow: 0 0 0 1px var(--separator); }
-.guard-item > .icon-button { position: absolute; top: 6px; right: 6px; }
+.item-list { display: grid; gap: 10px; }
+.item { position: relative; display: grid; gap: 8px; padding: 12px 14px; border-radius: var(--radius); background: var(--surface-subtle); box-shadow: 0 0 0 1px var(--separator); }
+.item > p { margin: 0; color: var(--text); font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
+.item > .icon-button { position: absolute; top: 4px; right: 4px; }
+.item:has(> .icon-button) > .sentence-line:first-child { padding-right: 34px; }
+.item.against { gap: 6px; padding: 10px 12px; }
+/* Parts of one sentence: what is said on the left, what is written on the right. */
+.sentence-line { display: flex; align-items: center; gap: 10px; color: var(--text-secondary); font-size: 13.5px; font-weight: 600; }
+.sentence-line > span { flex: 0 0 8.5em; }
+.sentence-line > input { flex: 1 1 auto; }
+.persona-select, .lack-step select { width: auto; max-width: 60%; min-height: 38px; font-weight: 400; }
+.persona-new { display: inline-flex; align-items: center; }
+.persona-new > input { width: 11em; border-radius: 999px; }
+.trait-picks { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.trait-picks label { display: flex; gap: 10px; padding: 6px 4px; color: var(--text); font-weight: 400; cursor: pointer; }
+.trait-picks input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; }
+.trait-picks small { display: block; color: var(--muted); font-size: 12px; }
+.learn-toggle { display: flex; align-items: center; gap: 8px; width: fit-content; font-size: 13.5px; cursor: pointer; }
+.learn-toggle input { width: 18px; height: 18px; margin: 0; }
+.learned-line { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.lack-step { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 0 8px; }
+.lack-step label { display: flex; flex: 1 1 100%; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.lack-step label > span { flex: none; }
+/* The path, from the end down. */
+.path-editor { display: grid; gap: 10px; }
+.path-stage { display: grid; gap: 4px; padding-bottom: 6px; border-bottom: 1px solid var(--separator); }
+.path-stage > .row:first-child input { font-weight: 600; }
+.row-number.stage-number { width: auto; min-width: 4em; color: var(--text-secondary); font-weight: 600; }
+.path-step { padding-left: 4em; }
+.path-stage > .path-add { width: auto; margin-left: 4em; padding: 4px 8px; border: 0; color: var(--muted); font-size: 13px; }
+.row-block { display: grid; }
+/* Who a project works like. */
+.persona-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.persona-tag { padding: 3px 10px; border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); font-size: 12.5px; font-weight: 600; }
+.persona-card, .life-page { display: grid; gap: 10px; margin-bottom: 14px; padding: 16px 20px; }
+.persona-card h2 { font-size: 17px; }
+.persona-card h2 span { margin-left: 10px; color: var(--muted); font-size: 13px; font-weight: 500; }
+.trait-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.trait-list li { display: flex; align-items: center; gap: 4px; padding: 8px 0; border-bottom: 1px solid var(--separator); }
+.trait-list li > p, .trait-list li > form { flex: 1 1 auto; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.trait-list small { display: block; color: var(--muted); font-size: 12.5px; }
+.trait-list li[data-proven="true"] small { color: var(--green-text); }
+.page-note { margin: -6px 0 14px; color: var(--text-secondary); font-size: 14px; }
+.readout [data-over="true"] { color: var(--red-text, #b42318); }
 .step-details { display: grid; gap: 6px; }
 .step-details label { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); align-items: center; gap: 10px; color: var(--muted); font-size: 14px; }
 .step-details textarea { resize: vertical; line-height: 1.5; }
@@ -126,19 +167,6 @@ nav[aria-label="Project list"] .nav-item { overflow-wrap: anywhere; }
 .step-node[data-prepared="true"]::after { content: ""; position: absolute; bottom: -8px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--accent); }
 .step-node.add { border-style: dashed; background: transparent; }
 .result-list { display: grid; gap: 4px; margin: 0; padding: 10px 14px; list-style: none; border-radius: var(--radius-sm); background: var(--surface-muted); font-size: 13.5px; overflow-wrap: anywhere; }
-.way { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 12px; padding: 10px 12px; }
-.way[data-on="true"] { box-shadow: 0 0 0 1.5px var(--accent); }
-.way > input[type="checkbox"] { width: 20px; height: 20px; margin: 0; cursor: pointer; }
-.way > .way-text { font-weight: 500; }
-.way:has(> .icon-button) > .way-text { margin-right: 34px; width: calc(100% - 34px); }
-.way-why { grid-column: 2; display: grid; grid-template-columns: 5.5em minmax(0, 1fr); align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
-.scale { display: grid; gap: 2px; padding: 4px 0; }
-.scale input { width: calc(100% - 18px); margin: 0 9px; }
-.scale-stops { display: flex; justify-content: space-between; }
-.scale-stops button { width: 36px; margin: 0 -9px; padding: 8px 0 2px; position: relative; border: 0; background: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.scale-stops button::before { content: ''; position: absolute; top: 0; left: calc(50% - 1px); width: 2px; height: 6px; border-radius: 1px; background: var(--separator-strong); }
-.scale-stops button:hover, .scale-stops button[data-on="true"] { color: var(--accent-text); font-weight: 700; }
-.scale-stops button[data-on="true"]::before { background: var(--accent); }
 .guards.due .icon { background: var(--orange-soft); color: var(--orange-text); }
 .readout { justify-content: flex-start !important; gap: 4px 18px !important; flex-wrap: wrap; font-size: 13px !important; }
 .readout b { color: var(--text); font-weight: 650; }
@@ -174,7 +202,8 @@ nav[aria-label="Project list"] .nav-item { overflow-wrap: anywhere; }
 .project-goal { margin: 4px 0 0; color: var(--text-secondary); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
 .project-main.project-main .feedback-row.feedback-row { min-height: 36px; margin: 0; }
 .stage-bar { display: grid; gap: 8px; margin: 18px 2px 0; }
-.stage-bar p { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.stage-bar p { display: flex; align-items: baseline; gap: 12px; margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.stage-bar > p:first-child > :last-child:not(strong) { flex: none; margin-left: auto; }
 .stage-bar span { color: var(--muted); font-variant-numeric: tabular-nums; }
 .stage-dots { display: flex; gap: 5px; }
 .stage-dots i { flex: 1; height: 6px; border-radius: 999px; background: var(--fill-strong); transition: background-color .4s var(--ease); }
@@ -357,6 +386,9 @@ nav[aria-label="Project list"] .nav-item { overflow-wrap: anywhere; }
   .project-header { flex-direction: column; align-items: stretch; gap: 10px; }
   .question-body h2 { font-size: 19px; }
   .held { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .learned-line { grid-template-columns: minmax(0, 1fr) auto; }
+  .learned-line > .persona-input { grid-column: 1 / -1; }
+  .sentence-line > span { flex-basis: 5.5em; }
   .book-log li { grid-template-columns: minmax(0, 1fr) auto; }
   .book-log time { grid-column: 1 / -1; }
   .book-weeks li { grid-template-columns: 6em minmax(40px, 1fr) 4em; }

@@ -72,7 +72,7 @@ export function StepCard({ step, number, current, view, state, coding, typing, o
   step: ProjectTicket; number: number; current: boolean; view: ProjectView; state: ProjectController; coding: boolean; typing: boolean;
   onDone(): void; onFirst(): void; onCut(): void; onEdit(): void; onToday(): void; onNext: (() => void) | null;
 }) {
-  const habit = view.habits?.[step.id], done = step.status === 'done';
+  const habit = view.habits?.[step.id], done = step.status === 'done', solves = (view.book?.answers.lacks ?? []).filter(lack => lack.stepId === step.id).map(lack => lack.text);
   const published = !!step.coding?.issueNumber, code = coding && step.executionMode === 'codex' && !done;
   return <motion.article key={step.id} className="now-step glass" aria-label={current ? t("The step in front of you") : t('Step {0}', number)}
       initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.16 }}>
@@ -84,6 +84,7 @@ export function StepCard({ step, number, current, view, state, coding, typing, o
       <Details key={step.id} step={step} view={view} state={state} typing={typing} onNext={onNext} />
       {!!step.minutes && step.minutes > STEP_MINUTES && !done && <p className="review-note">{t("More than {0} minutes. A smaller piece is easier to begin.", STEP_MINUTES)}</p>}
       {step.blockReason && !done && <p className="review-note">{t('Waiting: {0}', step.blockReason)}</p>}
+      {solves.length > 0 && <p className="review-note">{t('It solves what is missing: {0}', solves.join(t(', ')))}</p>}
       {habit && <p className="step-habit"><button type="button" className="task-project" onClick={onToday} title={t("Open Today")}>{habit.title}</button>
         <span>{habitAmount(habit)}</span>
         {habit.target !== null && <i aria-hidden="true"><b style={{ width: Math.min(100, habit.amount / habit.target * 100) + '%' }} /></i>}</p>}

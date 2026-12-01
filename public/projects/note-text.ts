@@ -5,6 +5,7 @@ import type { GitHubRepository } from '../../src/shared/github.ts';
 import type { ProjectSettings } from '../../src/shared/project-settings.ts';
 import type { Milestone, ProjectTicket, ProjectView } from '../../src/shared/projects.ts';
 import { answerLines, BOOK_QUESTIONS, bookText, questionText } from './book-text.ts';
+import type { BookQuestion } from './book-text.ts';
 
 // The notes handed to an AI app, in the chosen language. They hold this project, and of Personal only the
 // minutes that went into it.
@@ -22,7 +23,8 @@ export interface Help { key: string; title: string; written: string; answers?: A
 export type HelpMode = 'look' | 'gaps';
 export function helpNote(view: ProjectView, settings: ProjectSettings | null, help: Help, mode: HelpMode, inFolder: boolean): string {
   const project = about(view), coding = !!project?.coding, answers = help.answers ?? view.book?.answers;
-  const known = answers ? BOOK_QUESTIONS.filter(key => key !== help.key).flatMap(key => answerLines(key, answers).map(line => `- ${t(questionText[key].title)} ${line}`)) : [];
+  const asked: BookQuestion[] = BOOK_QUESTIONS.filter(key => key !== help.key && key !== 'holds' && (key !== 'path' || !view.milestones.length));
+  const known = answers ? asked.flatMap(key => answerLines(key, answers).map(line => `- ${t(questionText[key].title)} ${line.trim()}`)) : [];
   const steps = help.stage ? view.tickets.filter(item => item.milestoneId === help.stage!.id && item.id !== help.step?.id) : [];
   const example = mode === 'look' ? [{ title: t('Most flats here are let within nine days'), note: t('City housing report 2025, page 12, https://example.org/report') }, { title: t('Landlords ask for three pay slips'), note: 'https://example.org/checklist' }]
     : [{ title: t('Nobody named who signs the contract'), note: t('It is needed before anything else') }, { title: t('The weekly hours do not fit the date'), note: '' }];
@@ -30,6 +32,7 @@ export function helpNote(view: ProjectView, settings: ProjectSettings | null, he
     t('One person thinks a project through with FocusFlow. They do the thinking. You only look things up and point at gaps.'), '',
     ...part(t('The project'), `**${project?.title ?? ''}**`, project?.description ? t('Goal: {0}', project.description) : ''),
     ...part(t('What they already decided'), ...known.slice(0, 30)),
+    ...part(t('Whose standard they work by'), ...(answers ? answerLines('holds', answers).map(line => '- ' + line) : [])),
     ...part(t('The path'), view.milestones.map((item, index) => `${index + 1}. ${item.title}` + (item.id === help.stage?.id ? ' ← ' + t('here') : '')).join('\n')),
     ...part(t('Steps that already exist'), list(steps.slice(-KNOWN))),
     ...context(settings),
@@ -42,6 +45,7 @@ export function helpNote(view: ProjectView, settings: ProjectSettings | null, he
       '- ' + t('Say when sources disagree, or when you found nothing. Do not propose a plan and do not judge.'),
     ] : [
       '- ' + t('Name at most three things that are missing, that contradict each other, or that they seem to take for granted.'),
+      ...(answers?.personas.length ? ['- ' + t('Judge by the standard of: {0}.', answers.personas.join(', '))] : []),
       '- ' + t('Each is one short line they can add or answer themselves. If nothing important is missing, say so and stop.'),
       '- ' + t('Never rewrite or complete their answer.'),
     ]),
@@ -62,7 +66,7 @@ export function analysisNote(view: ProjectView, today: string): string {
     t('This is the record of one project: what its owner expected, what they did, how much time it got, and what they made of it. Read all of it, then write:'), '',
     '1. ' + t('What was expected and what happened, side by side, with the dates.'),
     '2. ' + t('Direction or effort? If the planned time was not given, say that the direction has not been tested.'),
-    '3. ' + t('Which foreseen failure came, whether the rules against it were held, and what nobody foresaw.'),
+    '3. ' + t('Which guesses came true, which foreseen failure came, whether the lines against it were held, and what nobody foresaw.'),
     '4. ' + t('Whether the decisions were good with what was known then, apart from how it came out.'),
     '5. ' + t('At most three things to keep or change next time, each with the line of the record it comes from.'), '',
     '- ' + t('Keep to the record. Say where it is too thin to tell, and do not praise or comfort.'), data(), '- ' + t('Write in the language the person uses.'), ''].join('\n');

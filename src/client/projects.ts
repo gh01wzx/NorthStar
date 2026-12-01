@@ -1,4 +1,4 @@
-import type { Answers, Entry } from '../shared/book.ts';
+import type { Answers, Entry, PlanStage } from '../shared/book.ts';
 import { parseProjectView } from '../shared/project-codec.ts';
 import type { EntityDraft, ProjectDraft, ProjectView, TicketDraft, TicketDetailsDraft, TicketStatus } from '../shared/projects.ts';
 
@@ -42,6 +42,8 @@ export function createProjectClient(transport: typeof fetch = fetch) {
     useIdea: (id: string) => change('project-ideas', id, 'step'),
     // A draft of the book, or with `lock` the start of the project.
     saveBook: (id: string, answers: Answers, lock = false) => change('projects', id, 'book', { answers, lock }),
+    savePath: (id: string, path: PlanStage[]) => change('projects', id, 'path', { path }),
+    putIntoLater: (stageId: string) => change('milestones', stageId, 'later'),
     addEntry: (id: string, entry: Entry, at: { ticketId?: string; milestoneId?: string } = {}) => change('projects', id, 'log', { ...entry, ...at }),
     linkHabits: (id: string, habitIds: string[]) => change('projects', id, 'habit', { habitIds }),
     removeEntry: (id: string) => change('project-log', id, 'remove'),

@@ -403,7 +403,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
             })}
             {tab === 'upcoming' && view && someday.items.length > 0 && <FoldCard key="upcoming:someday" title={t("No date yet")} count={someday.items.length}
               folded={isFolded('upcoming:someday')} reduced={reduced} busy={saving} onToggle={() => toggleCard('upcoming:someday')}>
-              <SomedayList state={someday} today={today} disabled={saving} onProject={projectId => onWorkspaceChange('projects', { projectId })} />
+              <SomedayList state={someday} today={today} disabled={saving} onProject={(projectId, ticketId) => onWorkspaceChange('projects', { projectId, ...(ticketId ? { ticketId } : {}) })} />
             </FoldCard>}
             {view && tab !== 'history' && rows.length === 0 && (tab === 'due' || someday.items.length === 0) && (
               <div className="empty glass">

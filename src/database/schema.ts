@@ -1,5 +1,5 @@
 export const APPLICATION_ID = 0x46464c57;
-export const SCHEMA_VERSION = 38;
+export const SCHEMA_VERSION = 39;
 // Schema 1 is an explicit synthetic prior product schema, not a historic release.
 export const MIGRATIONS = [
   { version: 1, sql: `PRAGMA application_id=${APPLICATION_ID};
@@ -356,4 +356,14 @@ export const MIGRATIONS = [
   // Where the result of a step goes, and a note on any task. A task made from a step shares its result.
   { version: 38, sql: `ALTER TABLE project_tickets ADD COLUMN result TEXT NOT NULL DEFAULT '';
   CREATE TABLE task_notes (task_id TEXT PRIMARY KEY, text TEXT NOT NULL, updated_at TEXT NOT NULL);` },
+  // Who the owner works like, and what such a person does: lines that stay when a project ends. The life the
+  // owner wants, in their own words. A step that waits in Later without a date.
+  { version: 39, sql: `CREATE TABLE personas (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL);
+  CREATE TABLE persona_traits (
+    id TEXT PRIMARY KEY, persona_id TEXT NOT NULL REFERENCES personas(id) ON DELETE CASCADE, text TEXT NOT NULL,
+    proof TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '', kept INTEGER NOT NULL DEFAULT 0, lost INTEGER NOT NULL DEFAULT 0,
+    retired_at TEXT, created_at TEXT NOT NULL
+  );
+  CREATE TABLE ideal_life (id INTEGER PRIMARY KEY CHECK(id=1), text TEXT NOT NULL, saved_at TEXT NOT NULL);
+  CREATE TABLE ticket_someday (item_id TEXT PRIMARY KEY REFERENCES someday_items(id) ON DELETE CASCADE, ticket_id TEXT NOT NULL UNIQUE);` },
 ] as const;

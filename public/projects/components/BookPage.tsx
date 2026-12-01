@@ -6,16 +6,17 @@ import type { ProjectView } from '../../../src/shared/projects.ts';
 import { CloseIcon, PlusIcon } from '../../today/components/Icons.tsx';
 import { dayText } from '../../today/review-text.ts';
 import { AiAppChoice } from '../../workspace/AiAppChoice.tsx';
-import { answerLines, BOOK_QUESTIONS, bookText, dayOf, effortLine, entryLines, habitTitles, hoursText, isStory, questionText, stageTitle } from '../book-text.ts';
+import { answerLines, BOOK_QUESTIONS, bookText, dayOf, earlierLines, effortLine, entryLines, hoursText, isStory, questionOf, questionText, stageTitle } from '../book-text.ts';
 import type { BookQuestion } from '../book-text.ts';
 import { analysisNote } from '../note-text.ts';
 import { projectClient as client } from '../useProject.ts';
 import type { ProjectController } from '../useProject.ts';
 import { Facts, PasteBox } from './AiHelp.tsx';
+import { PersonaTags } from './PersonaTags.tsx';
 import { ProjectDialog } from './ProjectDialog.tsx';
 
 // The whole book on one page: the questions as they were locked, what happened, the effort, the review.
-export function BookPage({ view, today, state, onClose }: { view: ProjectView; today: string; state: ProjectController; onClose(): void }) {
+export function BookPage({ view, today, state, onPersonas, onClose }: { view: ProjectView; today: string; state: ProjectController; onPersonas(): void; onClose(): void }) {
   const project = view.projects.find(item => item.id === view.selectedProjectId)!, answers = view.book?.answers;
   const [adding, setAdding] = useState<BookQuestion | null>(null);
   const [text, setText] = useState('');
@@ -30,7 +31,7 @@ export function BookPage({ view, today, state, onClose }: { view: ProjectView; t
   const most = Math.max(1, ...view.effort.weeks.map(week => week.minutes));
   const stageEntries = view.log.filter(entry => entry.kind === 'fact' && entry.milestoneId);
   return <main className="project-main book">
-    <header className="page-header project-header"><div><h1>{project.title}</h1>{project.description && <p className="project-goal">{t('Goal: {0}', project.description)}</p>}</div>
+    <header className="page-header project-header"><div><h1>{project.title}</h1>{project.description && <p className="project-goal">{t('Goal: {0}', project.description)}</p>}<PersonaTags view={view} onPersonas={onPersonas} /></div>
       <div className="header-actions">
         <button type="button" className="secondary-button" disabled={state.busy} onClick={() => void copy()}>{t('Copy it all')}</button>
         <button type="button" className="secondary-button" disabled={state.busy} onClick={() => setAsking(true)}>{t('Let AI read it')}</button>
@@ -41,8 +42,10 @@ export function BookPage({ view, today, state, onClose }: { view: ProjectView; t
     {answers && <section className="book-part glass" aria-label={t('Before the start')}>
       <h2>{t('Before the start')}<span>{view.book?.lockedAt ? t('Locked on {0}.', dayOf(view.book.lockedAt)) : t('Not locked yet.')}</span></h2>
       {BOOK_QUESTIONS.map(key => {
-        const lines = answerLines(key, answers, habitTitles(view)), more = of('addition').filter(entry => entry.kind === 'addition' && entry.data.question === key);
-        const facts = of('fact').filter(entry => entry.kind === 'fact' && entry.data.question === key);
+        const lines = answerLines(key, answers, view), more = of('addition').filter(entry => entry.kind === 'addition' && questionOf(entry.data.question) === key);
+        const facts = of('fact').filter(entry => entry.kind === 'fact' && !entry.milestoneId && questionOf(entry.data.question) === key);
+        // A book of an earlier form shows only what it has.
+        if (answers.earlier && !lines.length && !more.length && !facts.length) return null;
         return <article key={key} className="book-answer">
           <h3>{t(questionText[key].title)}{view.book?.lockedAt && <button type="button" className="icon-button" disabled={state.busy} aria-label={t('Add to: {0}', t(questionText[key].title))} title={t('Add to it')} onClick={() => { setAdding(adding === key ? null : key); setText(''); }}><PlusIcon /></button>}</h3>
           {lines.length ? lines.map((line, index) => <p key={index}>{line}</p>) : <p className="review-note">{t('Left open.')}</p>}
@@ -57,6 +60,7 @@ export function BookPage({ view, today, state, onClose }: { view: ProjectView; t
           </form>}
         </article>;
       })}
+      {earlierLines(answers).length > 0 && <article className="book-answer"><h3>{t('Asked by an earlier form')}</h3>{earlierLines(answers).map((line, index) => <p key={index}>{line}</p>)}</article>}
     </section>}
     {view.tickets.some(step => step.result) && <section className="book-part glass" aria-label={t('Results')}><h2>{t('Results')}</h2>
       <ul className="book-log">{view.tickets.filter(step => step.result).map(step => <li key={step.id}><time>{step.title}</time><div><p>{step.result}</p></div></li>)}</ul></section>}

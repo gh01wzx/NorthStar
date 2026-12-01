@@ -15,8 +15,8 @@ interface Question {
 const LINES = 'input:not([type=checkbox], [type=radio], [type=range]), textarea';
 
 // One question on the screen at a time. Forward and back sit at the bottom right, always.
-export function Questions({ label, items, finish, busy, error, onFinish, onMove, onClose }: {
-  label: string; items: Question[]; finish: string; busy: boolean; error?: string;
+export function Questions({ label, items, finish, busy, error, closeLabel, onFinish, onMove, onClose }: {
+  label: string; items: Question[]; finish: string; busy: boolean; error?: string; closeLabel?: string;
   onFinish(): void; onMove?(): void; onClose?(): void;
 }) {
   const [at, setAt] = useState(0);
@@ -46,7 +46,7 @@ export function Questions({ label, items, finish, busy, error, onFinish, onMove,
       </motion.div>
       {error && <p role="alert" className="error">{t(error)}</p>}
       <div className="actions">
-        {onClose && <button type="button" className="secondary-button" disabled={busy} onClick={onClose}>{t('Not now')}</button>}
+        {onClose && (!closeLabel || !index) && <button type="button" className="secondary-button" disabled={busy} onClick={onClose}>{closeLabel ?? t('Not now')}</button>}
         {index > 0 && <button type="button" className="secondary-button" disabled={busy} onClick={() => go(index - 1)}>{t('Previous')}</button>}
         <button className="primary" disabled={busy || item.ready === false}>{last ? finish : t(item.blank && item.ready !== false ? 'Skip' : 'Next')}</button>
       </div>
@@ -64,7 +64,7 @@ function Body({ children }: { children: React.ReactNode }) {
 }
 
 // One of a few answers.
-export function Pick<Value extends string>({ label, value, options, disabled, onChange }: {
+export function Pick<Value extends string>({ label, value, options, disabled = false, onChange }: {
   label: string; value: Value | null; options: readonly (readonly [Value, string])[]; disabled?: boolean; onChange(value: Value): void;
 }) {
   return <div className="chip-row" role="group" aria-label={label}>{options.map(([key, text]) =>

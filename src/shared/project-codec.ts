@@ -3,6 +3,7 @@ import type { HabitChoice, Project, Milestone, ProjectIdea, ProjectTicket, Proje
 import { ENTRY_KINDS, isAnswers } from './book.ts';
 import type { Book, Effort, LogEntry } from './book.ts';
 import { reachesTicket } from './dependencies.ts';
+import { isPersonas } from './personas.ts';
 import { parseGitHubRepository } from './github.ts';
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -83,6 +84,8 @@ export function parseProjectView(value: unknown): ProjectView {
     || value.book !== null && !book(value.book) || !Array.isArray(value.log) || !value.log.every(entry) || !effort(value.effort)
     || value.habits !== undefined && (!record(value.habits) || !Object.values(value.habits).every(habit))
     || value.habitChoices !== undefined && (!Array.isArray(value.habitChoices) || !value.habitChoices.every(choice))
+    || value.later !== undefined && (!Array.isArray(value.later) || !value.later.every(id => typeof id === 'string'))
+    || value.personas !== undefined && !isPersonas(value.personas) || value.life !== undefined && typeof value.life !== 'string'
     || value.planned !== undefined && (!record(value.planned) || !Object.values(value.planned).every(day => typeof day === 'string'))) throw fail();
   const selected = value.selectedProjectId;
   const milestones = value.milestones;
@@ -100,5 +103,6 @@ export function parseProjectView(value: unknown): ProjectView {
     book: value.book, log: value.log, effort: value.effort,
     ...(value.habits === undefined ? {} : { habits: value.habits as NonNullable<ProjectView['habits']> }),
     ...(value.habitChoices === undefined ? {} : { habitChoices: value.habitChoices }),
+    ...(value.later === undefined ? {} : { later: value.later as string[] }), ...(value.personas === undefined ? {} : { personas: value.personas }), ...(value.life === undefined ? {} : { life: value.life as string }),
     ...(value.planned === undefined ? {} : { planned: value.planned as Record<string, string> }) };
 }

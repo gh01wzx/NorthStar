@@ -21,7 +21,7 @@ Only the title is required; a new habit also needs its two-minute version, which
 
 ### Later
 
-**Later** in the sidebar holds everything that is not for today: planned tasks under **With a date**, and ideas under **No date yet**. Type an idea and press Enter. When one fits, choose **Today** or **Pick a date**: it becomes a one-off task on that date. An idea too big for one task can **Make a project** of the same name. The weekly review shows how many ideas wait there.
+**Later** in the sidebar holds everything that is not for today: planned tasks under **With a date**, and ideas under **No date yet**. Type an idea and press Enter. When one fits, choose **Today** or **Pick a date**: it becomes a one-off task on that date. Steps of a project can wait here too, labelled with their project. An idea too big for one task can **Make a project** of the same name. The weekly review shows how many ideas wait there.
 
 ### Goals
 
@@ -119,23 +119,22 @@ FocusFlow itself sends nothing. The AI you open there sends what it reads to its
 
 ## Projects
 
-Personal is for **effort**, a project is for **direction**. Five questions find the direction before you begin; then you see one small step at a time, with the rules you set against failing in sight. Everything you write becomes the **book** of the project, which you read again at the end.
+Personal is for **effort**, a project is for **direction**. Eight questions find the direction before you begin; then you see one small step at a time, with what you hold on to in sight. Everything you write becomes the **book** of the project, which you read again at the end.
 
 ### Before the start
 
 **New project** asks for a name, then one question at a time. Skip what does not fit.
 
-1. On the day it is done, what can you point at? A video that is online, a result sheet, 500 meters without a stop. If you like, also what you want it for.
-2. Which ways lead there? Write at least two and tick the ones you take, one or several, each with a reason.
-3. What do you bet: by which day, what do you expect besides the thing itself, how sure are you (50% unless you move it), and what do you lose at most?
-4. You did it all, and still it failed. Why? For each reason: what you hold on to while you work, and, if you can, how to test before it is finished whether it fails for that reason.
-5. You did not get through. Why? What do you hold on to, how many hours a week does it get, and which habits in Personal count them? Tick the ones you have, several if you like, or make a daily habit right there.
+1. **What are you going to do?** A clear goal: one thing you can point at on the day it is done.
+2. **How will you get there?** Walk backwards. The end is at the top; below each **stage** write what must be there first, down to what you can begin today, and the small steps of a stage below it (1.1, 1.2). Enter goes on: from a stage to its steps, and from an empty step to the stage before. Only the first stage needs its steps now. Below the list you see the order you will do it in.
+3. **What do you expect to happen?** Because I do this, that happens, and so I see a number, such as 30% stay until the end. As many as you like.
+4. **If it fails, where may it die?** As many ways as you see.
+5. **Who would do this with ease?** Choose a **persona** or name a new one, several if you like, such as a professional writer. Then write what they do: against each way of failing, and anything else. Lines you collected earlier can be ticked. At most five are held on to, because more cannot be.
+6. **Does it help towards the life you want?** What you wrote in **Ideal life** is beside it. Yes: what it brings, and what that helps you with. No: you mind how much you give it, and the page tells you when a week got more hours than you meant to give.
+7. **If it fails, what do you lose?**
+8. **What do you have, and what is missing?** The day, the hours a week, and the habits in Personal that count them; a daily habit can be made right there. Then what you have, and what is still missing. Each missing thing is solved by a step: one that is there, or one you add right here.
 
-The last two think backwards: what would make it fail for sure, and what is the opposite? Write as many reasons as you see, up to five each. Only the first answer and one way it may fail are needed. What you write saves itself. **Lock it and start** closes the answers: you can add to them later in the book, but never change them, so that memory cannot rewrite what you expected.
-
-Then walk backwards from the end. It is in the top row, and you can shorten it. Below each row write what it needs, one thing you can point at, down to what you can begin today. Each row is a **stage**. Below the rows you see the order you will do them in, which is the other way round. A stage begins with the first few small steps.
-
-If question four named such a test, one more screen asks in which stage you can do it. When that stage comes, the test is waiting there as a step you can add.
+Only the goal, the path and one way it may fail are needed. What you write saves itself. **Lock it and start** makes the stages and steps, adds new lines to your personas, and closes the answers: you can add to them later in the book, but never change them, so that memory cannot rewrite what you expected. The path itself can change at any time.
 
 A project from an earlier version has no book yet. **Answer the questions** on its page adds one.
 
@@ -145,10 +144,11 @@ The page shows **Only this one now**. The steps of the stage are numbers above i
 
 The card has three lines, and they save themselves: what you **start with**, **done when**, and the **result**, which takes a text, a link or a number, before or after the step is done. Enter goes on to the next line and from the last one to the next step, so you can describe a whole stage without the mouse. A habit can carry the step. The pencil edits everything else.
 
-- **What you hold on to** stays at the top, with what happens otherwise. **I drifted** writes it into the book and asks for one small step that puts it right now, which comes in front. **Another way it may fail** adds what you find out on the way; it stays in the book beside the locked answers.
-- **Direction** and **effort** are one line: what you decided last or how sure you were, the hours of this week, and from the second week on the share of the planned time since the start.
+- **What you hold on to** stays at the top, with what happens otherwise. **I drifted** writes it into the book and asks for one small step that puts it right now, which comes in front. **Another way it may fail** adds what you find out on the way, and what your persona does against it becomes one more of their lines.
+- One line shows what you decided last, the days left, the hours of this week, and from the second week on the share of the planned time since the start.
 - **Done** brings the next step forward. If you like, write what came out of it, one line about how it was, and the minutes when no habit counts them. **Undo** takes the step back. **Do this first** on another step brings that one to the front.
 - **Still too big** cuts the step into smaller ones, which take its place. It is done with its last part.
+- **Put the stage into Personal** puts every open step of the stage into **Later**, without a date. Give each one a day there. A step that is done, cut, deleted or put into Today leaves Later by itself. The whole path has the same button for later stages.
 - **Put into Today** makes one task for today, labelled with its project; click the label to open the step. The note of the task and the result of the step are the same text. Finishing the task finishes the step, and undoing it takes that back. Cancelling or deleting the task only takes it off your day.
 - **Waiting for something?** in the step's window lets the next step come forward until you clear it.
 
@@ -156,24 +156,34 @@ Later stages stay out of sight. **The whole path** shows everything when you wan
 
 ### The crossing and the review
 
-A stage is over when you have what it is named after, not when its steps run out. After the last step it asks **Is it there now?** and shows your results: **Not yet, more steps**, or **Yes, it is there**. Then, or on the day of your bet, a **crossing** asks what exactly you have now (your results are filled in), what came out differently than you thought, and whether you held on to each rule. Then you decide, with one fact that speaks for it: go on, change direction, make it smaller, or stop. When less than 60% of the planned time was given, it says that the direction has hardly been tried.
+A stage is over when you have what it is named after, not when its steps run out. After the last step the **crossing** takes its place and asks three things:
 
-At the end **Look back** asks four things: whether it came out as you bet, better or worse, whether direction, effort or luck decided it, what you keep and change next time, and how it feels.
+1. Is it there, and what exactly do you have now? Your results are filled in. **Not yet, more steps** adds some.
+2. Did you do what your persona does? Did it, did not, or its time has not come. It is counted at that line of the persona.
+3. Go on, change direction, make it smaller, or stop, with one fact that speaks for it. When less than 60% of the planned time was given, it says that the direction has hardly been tried.
+
+It also comes on the day you chose. After the last stage, **Look back** asks six things: whether it is done; whether each thing you expected came true, with the number you saw; where it died or nearly died; what your personas learned; whether it really helped towards the life you want; and how it feels. What came true becomes a line of a persona with one click, marked as seen to work.
 
 **The book** shows all of it on one page: the locked answers with what you added, what was found, the results, every drift, line and crossing with its date, the hours of each week, and the review. **Copy it all** copies it as text.
 
+### Personas and the ideal life
+
+**Personas** in the sidebar holds who you work like and what they do. Projects end; these lines stay. They come from question five, from **Another way it may fail** on the way, and from the review. Each line says where it came from, how often you did it and how often not, and whether it is **only thought** or **seen to work**. You can reword a line or set it aside; projects that used it keep it as it was. The personas of a project show at its top on every page of it.
+
+**Ideal life** is a blank page in your own words, changed whenever you like.
+
 ### Effort from Personal
 
-Habits with minutes can give their time to a project: tick them in question five or in the project's settings. Their minutes count from the day the answers were locked. In a step's window, **Carried by a habit** links one step to a habit with minutes or counts, such as reading for the step "Read the first book", with a total if you like; its minutes count until the step is done. A record counts once, and you still decide when a step is done.
+Habits with minutes can give their time to a project: tick them in question eight or in the project's settings. Their minutes count from the day the answers were locked. In a step's window, **Carried by a habit** links one step to a habit with minutes or counts, such as reading for the step "Read the first book", with a total if you like; its minutes count until the step is done. A record counts once, and you still decide when a step is done.
 
 ### Let AI look things up
 
 You do the thinking. AI is one button at the top right of a question, **Look up, fill gaps**, and it shows only after you wrote something. FocusFlow calls no model and needs no API key: it writes a note, opens the app you already have, and reads the answer back as text.
 
-1. **Look up** asks for facts about what you wrote, each with a source. **Fill gaps** asks for at most three things that are missing or do not fit. Neither writes your answer.
+1. **Look up** asks for facts about what you wrote, each with a source. **Fill gaps** asks for at most three things that are missing or do not fit, judged by the standard of your persona. Neither writes your answer.
 2. Choose **Claude** or **ChatGPT**. A conversation leaves no folder or project behind; in a project about code a folder is also offered. Claude opens with the note filled in, or copied when it is long; for ChatGPT the note is copied. Choose the model and effort there and press send.
 3. Copy its answer, come back and choose **Read the clipboard**, or paste it. FocusFlow reads the clipboard only when you choose this. A wrong format is read as far as possible, and the rest is shown as text.
-4. Tick what you want to keep. A gap in the stages or steps becomes a row you can change; everything else is kept beside the question with its source.
+4. Tick what you want to keep. A gap in the steps or in the ways it may fail becomes a row you can change; everything else is kept beside the question with its source.
 
 **Let AI read it** in the book hands over the whole record for an analysis and keeps the answer as text. **What the note says** always shows the note first. A note holds this project; of Personal it holds only the names of the project's habits and their hours per week, and only in the note of the whole book. Other habits are never in it.
 

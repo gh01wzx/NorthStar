@@ -41,6 +41,8 @@ export function MapWindow({ view, state, coding, onStep, onClose }: {
           && <button type="button" className="icon-button" disabled={state.busy} aria-label={t("Do this first: {0}", step.title)} title={t("Do this first")} onClick={() => void state.run(() => client.doFirst(step.id))}><ArrowUpIcon /></button>}
       </li>)}</ul>}
       {ideas.length > 0 && <><p className="map-heading">{t("Ideas noted for it earlier")}</p><ul className="map-ideas">{ideas.map(ideaRow)}</ul></>}
+      {!stage.finishedAt && steps.some(step => step.status !== 'done' && step.status !== 'review' && !view.planned?.[step.id] && !view.later?.includes(step.id))
+        && <div className="actions"><button type="button" className="secondary-button" disabled={state.busy} onClick={() => void state.run(() => client.putIntoLater(stage.id), 'In Later. Give each one a day there.')}>{t('Put the stage into Personal')}</button></div>}
       {!stage.finishedAt && <AddRow label={t("Add a step")} busy={state.busy} onAdd={title => state.run(() => client.addTicket({ title, description: '', acceptanceCriteria: '', milestoneId: stage.id }), 'Step added.')} />}
       {deleting === stage.id ? <div className="confirm-actions" role="group" aria-label={t("Delete {0}?", stage.title)}><span>{t("Delete this stage with its steps?")}</span>
         <button type="button" className="secondary-button" onClick={() => setDeleting(null)}>{t("Keep")}</button>

@@ -1,6 +1,6 @@
 # FocusFlow
 
-FocusFlow is a local Windows and macOS app for personal tasks, habits and project work. Use it without an account. A project begins with a few questions that find its direction, then shows one small step at a time and keeps a book of it. To look something up, hand a note to the Claude or ChatGPT app you already have.
+FocusFlow is a local Windows and macOS app for personal tasks, habits and project work. Use it without an account. A project begins with eight questions that find its direction, then shows one small step at a time and keeps a book of it. What you learn becomes lines of a persona that your next project starts with. To look something up, hand a note to the Claude or ChatGPT app you already have.
 
 ## Download
 
@@ -33,7 +33,7 @@ Closing the window keeps FocusFlow running in the Windows notification area or t
 
 Everyday data stays outside the checkout, in `~/Library/Application Support/FocusFlow/desktop` on Mac and `%LOCALAPPDATA%\FocusFlow\desktop` on Windows. New profiles start empty. **Settings > Data** opens, moves, exports or imports your data file.
 
-Personal opens on **Today**. Add a one-off task, a repeating task or a habit, track points and redeem your own rewards. Keep planned tasks and undated ideas in **Later** and set up to three **Goals** each quarter. **Reviews** shows what you achieved by month and year. FocusFlow backs up your data once a day and can export it as JSON or CSV. In **Projects**, answer what there will be, what you bet and how it may fail, lock it, and do the one small step in front of you while the rules against failing stay in sight. Decide at every crossing, and look back at the end. A step can go into Today, and a habit can give its time to a project.
+Personal opens on **Today**. Add a one-off task, a repeating task or a habit, track points and redeem your own rewards. Keep planned tasks and undated ideas in **Later** and set up to three **Goals** each quarter. **Reviews** shows what you achieved by month and year. FocusFlow backs up your data once a day and can export it as JSON or CSV. In **Projects**, answer what you will do, how you get there, what you expect and where it may die, lock it, and do the one small step in front of you while what you hold on to stays in sight. Decide at every crossing, and look back at the end. A step can go into Today, a stage into Later, and a habit can give its time to a project.
 
 To try a change with separate data, run `./Start-FocusFlow.command --review my-review` on Mac or `.\Start-FocusFlow.cmd --review my-review` on Windows. A new review workspace starts empty. Opening the same name with the same database format retains its changes.
 
