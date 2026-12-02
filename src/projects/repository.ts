@@ -1,12 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { parseProject, parseMilestone, parseProjectTicket } from '../shared/project-codec.ts';
-import type { Project, Milestone, ProjectIdea, ProjectTicket, TicketStatus, EntityDraft, TicketDetailsDraft, TicketDependency, ExecutionMode } from '../shared/projects.ts';
+import type { Project, Milestone, ProjectIdea, ProjectTicket, TicketStatus, EntityDraft, TicketDetailsDraft, TicketDependency, ExecutionMode, TrailEntry } from '../shared/projects.ts';
 
 export function createProjectRepository(db: DatabaseSync) {
-  const projectColumns = 'SELECT id,title,description,coding,created_at AS createdAt FROM projects';
+  const projectColumns = 'SELECT id,title,description,coding,created_at AS createdAt,archived_at AS archivedAt FROM projects';
   const milestoneColumns = 'SELECT id,project_id AS projectId,title,description,finished_at AS finishedAt,created_at AS createdAt FROM milestones';
   const ticketColumns = `SELECT t.id,m.project_id AS projectId,t.milestone_id AS milestoneId,t.title,t.description,
-    t.acceptance_criteria AS acceptanceCriteria,t.first_step AS firstStep,t.minutes,t.result,t.done_at AS doneAt,t.status,t.block_reason AS blockReason,t.execution_mode AS executionMode,
+    t.acceptance_criteria AS acceptanceCriteria,t.first_step AS firstStep,t.minutes,t.result,t.started_at AS startedAt,t.done_at AS doneAt,t.status,t.block_reason AS blockReason,t.execution_mode AS executionMode,
     t.created_at AS createdAt,t.updated_at AS updatedAt FROM project_tickets t
     JOIN milestones m ON m.id=t.milestone_id`;
   const projects = db.prepare(projectColumns + ' ORDER BY created_at,rowid');
@@ -37,6 +37,8 @@ export function createProjectRepository(db: DatabaseSync) {
     'DELETE FROM project_tickets WHERE milestone_id IN (SELECT id FROM milestones WHERE project_id=?)',
     ...['milestones', 'plan_drafts', 'plan_approvals', 'publication_batches'].map(table => `DELETE FROM ${table} WHERE project_id=?`),
     'DELETE FROM projects WHERE id=?',
+    // What the deletion itself left in the trail goes too: nothing of the project remains.
+    'DELETE FROM project_trail WHERE project_id=?',
   ].map(sql => db.prepare(sql));
   const updateMilestone = db.prepare('UPDATE milestones SET title=?,description=? WHERE id=?');
   const updateTicket = db.prepare(`UPDATE project_tickets SET title=?1,description=?2,acceptance_criteria=?3,first_step=?4,minutes=?5,updated_at=?6
@@ -73,6 +75,9 @@ export function createProjectRepository(db: DatabaseSync) {
     while (Number(closeParts.run(at).changes) + Number(openParts.run(at).changes) > 0);
   }
   return {
+    archive(id: string, at: string | null) { db.prepare('UPDATE projects SET archived_at=? WHERE id=?').run(at, id); },
+    trail: (id: string): TrailEntry[] => db.prepare('SELECT subject,subject_id AS subjectId,change,before_json AS before,after_json AS after,at FROM project_trail WHERE project_id=? ORDER BY id').all(id)
+      .map(row => ({ ...row, before: row.before === null ? null : JSON.parse(String(row.before)), after: row.after === null ? null : JSON.parse(String(row.after)) })) as unknown as TrailEntry[],
     deleteProject(id: string) {
       deleteTicketLinks.run(id, id);
       for (const statement of deleteTicketData) statement.run(id);

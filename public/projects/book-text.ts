@@ -5,7 +5,7 @@ import { effortAgainstPlan, guardsOf, verdictsOf } from '../../src/shared/book.t
 import type { Answers, Cause, Decision, Guard, Guess, Helped, LogEntry, Met } from '../../src/shared/book.ts';
 import { localDay } from '../../src/shared/calendar.ts';
 import { stepsOf } from '../../src/shared/path.ts';
-import type { ProjectView } from '../../src/shared/projects.ts';
+import type { ProjectView, TrailEntry } from '../../src/shared/projects.ts';
 
 // The book of a project in words: its questions, and the whole of it as one text.
 
@@ -80,6 +80,7 @@ export function entryLines(view: ProjectView, entry: LogEntry): string[] {
     case 'addition': return [entry.data.rule ? ruleText({ persona: entry.data.persona ?? '', text: entry.data.rule, cause: entry.data.text }) : entry.data.text];
     case 'gate': {
       const { happened, surprise, guards, decision, why } = entry.data;
+      if (entry.data.idle) return [t(decision === 'stop' ? 'Asked after a quiet while: stopped' : 'Asked after a quiet while: still going'), why && t('Why: {0}', why)].filter(Boolean);
       return [stageTitle(view, entry) ? t('After the stage {0}: {1}', stageTitle(view, entry), t(decisionText[decision])) : t('On the day: {0}', t(decisionText[decision])), why && t('Why: {0}', why), happened && t('What there was: {0}', happened), surprise ? t('Different than thought: {0}', surprise) : '',
         ...guards.map(guard => t(keptText[guard.kept]) + t(': ') + guard.text)].filter(line => !!line);
     }
@@ -94,6 +95,42 @@ export function entryLines(view: ProjectView, entry: LogEntry): string[] {
     default: return [entry.data.text];
   }
 }
+// What changed in the path after the start, in words. Moving a step within its stage, its result and its
+// details are left out: they are work, not a change of the plan.
+export function trailLines(view: ProjectView, trail: TrailEntry[]): { at: string; text: string }[] {
+  // What the lock itself made, the path and the goal, is the plan and no change of it.
+  const since = view.book?.lockedAt ? new Date(Date.parse(view.book.lockedAt) + 5000).toISOString() : '', stage = (id: unknown) => view.milestones.find(item => item.id === id)?.title;
+  return trail.filter(entry => entry.at >= since).flatMap(({ subject, change, before, after, at }) => {
+    const was = (key: string) => before?.[key], now = (key: string) => after?.[key], title = String(now('title') ?? was('title') ?? '');
+    const lines: string[] = [];
+    if (subject === 'project' && change === 'edit') {
+      if (was('archived') !== now('archived')) lines.push(now('archived') ? t('The project was archived') : t('The project came back from the archive'));
+      if (was('title') !== now('title')) lines.push(t('The project was renamed: {0} → {1}', String(was('title')), String(now('title'))));
+      if (was('goal') !== now('goal')) lines.push(t('The goal became: {0}', String(now('goal'))));
+    }
+    if (subject === 'stage') {
+      if (change === 'add') lines.push(t('A stage was added: {0}', title));
+      if (change === 'remove') lines.push(t('A stage was deleted: {0}', title));
+      if (change === 'edit') {
+        if (was('title') !== now('title')) lines.push(t('A stage was renamed: {0} → {1}', String(was('title')), String(now('title'))));
+        if (was('position') !== now('position')) lines.push(t('A stage moved: {0}', title));
+        if (!was('finished') && now('finished')) lines.push(t('A stage was passed: {0}', title));
+        if (was('finished') && !now('finished')) lines.push(t('A stage was opened again: {0}', title));
+      }
+    }
+    if (subject === 'step') {
+      if (change === 'add') lines.push(t('A step was added: {0}', title));
+      if (change === 'remove') lines.push(t('A step was deleted: {0}', title));
+      if (change === 'edit') {
+        if (was('title') !== now('title')) lines.push(t('A step was renamed: {0} → {1}', String(was('title')), String(now('title'))));
+        if (was('stage') !== now('stage')) lines.push(t('A step moved to another stage: {0} → {1}', title, stage(now('stage')) ?? ''));
+        if (was('status') === 'done' && now('status') !== 'done') lines.push(t('A step was opened again: {0}', title));
+      }
+    }
+    if (subject === 'line') lines.push(t('A line was taken out of the book: {0}', String((before?.data as { text?: unknown } | undefined)?.text ?? before?.kind ?? '')));
+    return lines.map(text => ({ at, text }));
+  });
+}
 export function effortLine(view: ProjectView, today: string): string {
   const plan = effortAgainstPlan(view.book, view.effort, today);
   return plan ? t('{0} given of {1} planned so far ({2}).', hoursText(view.effort.total), hoursText(plan.planned), percent(plan.share)) : t('{0} given so far.', hoursText(view.effort.total));
@@ -101,7 +138,7 @@ export function effortLine(view: ProjectView, today: string): string {
 
 // The whole book as Markdown: to keep, to copy, or for an AI app to read. Of Personal it holds only the
 // minutes that went into this project.
-export function bookText(view: ProjectView, today: string): string {
+export function bookText(view: ProjectView, today: string, trail: TrailEntry[] = []): string {
   const project = view.projects.find(item => item.id === view.selectedProjectId), answers = view.book?.answers;
   const lines = ['# ' + (project?.title ?? ''), ''];
   const part = (title: string, items: string[]) => { if (items.length) lines.push('## ' + title, '', ...items, ''); };
@@ -122,6 +159,7 @@ export function bookText(view: ProjectView, today: string): string {
     ...stepsOf(view, stage.id).map(step => `   - ${step.title}` + (step.doneAt ? ' ✓ ' + dayOf(step.doneAt) : '') + (step.result ? t(': ') + step.result.replace(/\s*\n\s*/g, ' / ') : '')),
     ...view.log.filter(entry => entry.kind === 'fact' && entry.milestoneId === stage.id).map(entry => `   - ${t('Found')}${t(': ')}${entryLines(view, entry).join(' — ')}`)]));
   part(t('What happened'), view.log.filter(isStory).map(dated));
+  part(t('How the path changed'), trailLines(view, trail).map(line => `- ${dayOf(line.at)}${t(': ')}${line.text}`));
   part(t('Effort'), [effortLine(view, today), ...view.effort.weeks.map(week => `- ${t('Week of {0}', dateText(week.week))}${t(': ')}${hoursText(week.minutes)}`)]);
   for (const entry of view.log) if (entry.kind === 'review') part(t('Looking back') + ' · ' + dayOf(entry.at), entryLines(view, entry).map(line => '- ' + line));
   return lines.join('\n').trim() + '\n';

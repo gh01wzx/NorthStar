@@ -7,7 +7,7 @@ import { inFront } from '../shared/path.ts';
 export type ProjectTransaction = <T>(operation: (now: Date) => T) => T;
 
 // What belongs to the book of a project, kept apart from its stages and steps.
-export type BookView = Pick<ProjectView, 'book' | 'log' | 'effort'>;
+export type BookView = Pick<ProjectView, 'book' | 'log' | 'effort' | 'activeOn'>;
 const noBook: BookView = { book: null, log: [], effort: { total: 0, week: 0, weeks: [] } };
 export function createProjectService(repository: ProjectRepository, transaction: ProjectTransaction, nextId: () => string,
   books: (projectId: string, now: Date) => BookView = () => noBook) {
@@ -78,13 +78,25 @@ export function createProjectService(repository: ProjectRepository, transaction:
       if (!stage) throw new ProjectInputError('Add a stage first.');
       const at = now.toISOString(), title = idea.text.replace(/\s+/g, ' ');
       repository.insertTicket({ id: nextId(), projectId: idea.projectId, milestoneId: stage.id, title: title.slice(0, 300), description: title.length > 300 ? idea.text : '',
-        acceptanceCriteria: '', firstStep: '', minutes: null, result: '', doneAt: null, status: 'backlog', blockReason: '', executionMode: 'manual', createdAt: at, updatedAt: at });
+        acceptanceCriteria: '', firstStep: '', minutes: null, result: '', startedAt: null, doneAt: null, status: 'backlog', blockReason: '', executionMode: 'manual', createdAt: at, updatedAt: at });
       repository.deleteIdea(id);
       return idea.projectId;
     }),
+    // Out of the lists, with its record kept, or back again.
+    archiveProject: (id: string, input: unknown): string => transaction(now => {
+      if (!repository.findProject(id)) throw new ProjectNotFoundError('Project not found.');
+      repository.archive(id, input && typeof input === 'object' && 'archived' in input && input.archived === true ? now.toISOString() : null);
+      return id;
+    }),
+    trail: (id: string) => transaction(() => {
+      if (!repository.findProject(id)) throw new ProjectNotFoundError('Project not found.');
+      return repository.trail(id);
+    }),
+    // Only what was archived first, so that a record is never lost by one click.
     deleteProject: (id: string, input: unknown): void => transaction(() => {
       const project = repository.findProject(id);
       if (!project) throw new ProjectNotFoundError('Project not found.');
+      if (!project.archivedAt) throw new ProjectInputError('Archive the project first. Its record stays until you delete it.');
       if (!input || typeof input !== 'object' || !('confirm' in input) || input.confirm !== true) throw new ProjectInputError('Confirm before deleting the project.');
       repository.deleteProject(id);
     }),
@@ -173,7 +185,7 @@ export function createProjectService(repository: ProjectRepository, transaction:
     }),
     view: (id?: string): ProjectView => transaction(now => {
       const projects = repository.listProjects();
-      const selected = id === undefined ? projects[0] : repository.findProject(id);
+      const selected = id === undefined ? projects.find(project => !project.archivedAt) : repository.findProject(id);
       if (id !== undefined && !selected) throw new ProjectNotFoundError('Project not found.');
       return {
         projects, selectedProjectId: selected?.id ?? null,
@@ -181,7 +193,7 @@ export function createProjectService(repository: ProjectRepository, transaction:
       };
     }),
     addProject: (input: unknown): Project => transaction(now => {
-      const value = { id: nextId(), coding: false, ...projectInput(input), createdAt: now.toISOString() };
+      const value = { id: nextId(), coding: false, ...projectInput(input), createdAt: now.toISOString(), archivedAt: null };
       repository.insertProject(value);
       return value;
     }),
@@ -197,7 +209,7 @@ export function createProjectService(repository: ProjectRepository, transaction:
       const milestone = repository.findMilestone(draft.milestoneId);
       if (!milestone) throw new ProjectNotFoundError('Milestone not found.');
       const value: ProjectTicket = { id: nextId(), projectId: milestone.projectId,
-        ...draft, firstStep: draft.firstStep ?? '', minutes: draft.minutes ?? null, result: '', doneAt: null, status: 'backlog', blockReason: '', executionMode: draft.executionMode ?? 'manual',
+        ...draft, firstStep: draft.firstStep ?? '', minutes: draft.minutes ?? null, result: '', startedAt: null, doneAt: null, status: 'backlog', blockReason: '', executionMode: draft.executionMode ?? 'manual',
         createdAt: now.toISOString(), updatedAt: now.toISOString() };
       repository.insertTicket(value);
       return repository.findTicket(value.id)!;

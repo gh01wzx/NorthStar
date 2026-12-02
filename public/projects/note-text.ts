@@ -3,7 +3,7 @@ import { SPLIT_LIMIT } from '../../src/shared/notes.ts';
 import type { Answers } from '../../src/shared/book.ts';
 import type { GitHubRepository } from '../../src/shared/github.ts';
 import type { ProjectSettings } from '../../src/shared/project-settings.ts';
-import type { Milestone, ProjectTicket, ProjectView } from '../../src/shared/projects.ts';
+import type { Milestone, ProjectTicket, ProjectView, TrailEntry } from '../../src/shared/projects.ts';
 import { answerLines, BOOK_QUESTIONS, bookText, questionText } from './book-text.ts';
 import type { BookQuestion } from './book-text.ts';
 
@@ -60,8 +60,8 @@ export function helpNote(view: ProjectView, settings: ProjectSettings | null, he
 }
 
 // The whole book, for an AI app to read after the owner did the thinking.
-export function analysisNote(view: ProjectView, today: string): string {
-  return [bookText(view, today),
+export function analysisNote(view: ProjectView, today: string, trail: TrailEntry[] = []): string {
+  return [bookText(view, today, trail),
     '## ' + t('What to do with this'), '',
     t('This is the record of one project: what its owner expected, what they did, how much time it got, and what they made of it. Read all of it, then write:'), '',
     '1. ' + t('What was expected and what happened, side by side, with the dates.'),

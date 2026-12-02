@@ -163,7 +163,7 @@ test('lines of a persona grow from project to project', async t => {
   assert.deepEqual(view().personas!.map(persona => [persona.name, persona.traits.map(trait => [trait.text, trait.proof])]), [
     ['Writer', [['One story each', 'They retold it'], ['A first line that asks', '34%']]], ['Editor', [['Cuts a third', '']]]], 'A line that is known gets what was seen of it.');
   // They are the owner's: they stay when the project goes.
-  store.projects.deleteProject(project.id, { confirm: true });
+  store.projects.archiveProject(project.id, { archived: true }); store.projects.deleteProject(project.id, { confirm: true });
   const left = store.personas.view().personas;
   assert.deepEqual(left.map(persona => persona.traits.map(trait => [trait.source, trait.kept])), [[['A talk', 2], ['A talk', 0]], [['A talk', 0]]]);
   // Named, reworded and set aside by hand; a persona goes only while it is empty.
@@ -201,7 +201,7 @@ test('a drift towards a foreseen failure is kept, and putting it right becomes t
   store.books.remove(line.id);
   assert.equal(view().log.some(entry => entry.kind === 'feeling'), false);
   // Everything goes with the project.
-  store.projects.deleteProject(project.id, { confirm: true });
+  store.projects.archiveProject(project.id, { archived: true }); store.projects.deleteProject(project.id, { confirm: true });
   assert.equal(store.projects.view().projects.some(item => item.id === project.id), false);
 });
 

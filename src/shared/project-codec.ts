@@ -1,5 +1,5 @@
-import { isTicketStatus } from './projects.ts';
-import type { HabitChoice, Project, Milestone, ProjectIdea, ProjectTicket, ProjectView, StepHabit } from './projects.ts';
+import { isTicketStatus, TRAIL_SUBJECTS } from './projects.ts';
+import type { HabitChoice, Project, Milestone, ProjectIdea, ProjectTicket, ProjectView, StepHabit, TrailEntry } from './projects.ts';
 import { ENTRY_KINDS, isAnswers } from './book.ts';
 import type { Book, Effort, LogEntry } from './book.ts';
 import { reachesTicket } from './dependencies.ts';
@@ -14,7 +14,7 @@ function timestamp(value: unknown): value is string {
 }
 function project(value: unknown): value is Project {
   return record(value) && typeof value.id === 'string' && typeof value.title === 'string'
-    && typeof value.description === 'string' && typeof value.coding === 'boolean' && timestamp(value.createdAt);
+    && typeof value.description === 'string' && typeof value.coding === 'boolean' && timestamp(value.createdAt) && (value.archivedAt === null || timestamp(value.archivedAt));
 }
 function milestone(value: unknown): value is Milestone {
   return record(value) && typeof value.id === 'string' && typeof value.title === 'string' && typeof value.description === 'string'
@@ -35,7 +35,7 @@ function ticket(value: unknown): value is ProjectTicket {
     && typeof value.milestoneId === 'string'
     && typeof value.title === 'string' && typeof value.description === 'string'
     && typeof value.acceptanceCriteria === 'string' && typeof value.firstStep === 'string' && typeof value.result === 'string' && (value.minutes === null || typeof value.minutes === 'number')
-    && (value.doneAt === null || timestamp(value.doneAt)) && isTicketStatus(value.status)
+    && (value.startedAt === null || timestamp(value.startedAt)) && (value.doneAt === null || timestamp(value.doneAt)) && isTicketStatus(value.status)
     && typeof value.blockReason === 'string' && value.blockReason.length <= 1000
     && (value.executionMode === 'manual' && value.coding === undefined || value.executionMode === 'codex' && coding(value.coding))
     && timestamp(value.createdAt) && timestamp(value.updatedAt);
@@ -71,6 +71,12 @@ export function parseProjectTicket(value: unknown): ProjectTicket {
   if (!ticket(value)) throw new Error('Invalid stored project ticket.');
   return value;
 }
+export function parseTrail(value: unknown): TrailEntry[] {
+  const kept = (side: unknown) => side === null || record(side);
+  if (!Array.isArray(value) || !value.every(item => record(item) && TRAIL_SUBJECTS.includes(item.subject as TrailEntry['subject']) && typeof item.subjectId === 'string'
+    && ['add', 'edit', 'remove'].includes(item.change as string) && kept(item.before) && kept(item.after) && typeof item.at === 'string')) throw new Error('Could not read the changes of this project.');
+  return value as TrailEntry[];
+}
 export function parseProjectView(value: unknown): ProjectView {
   const fail = () => new Error('Could not read your projects. Restart FocusFlow and try again.');
   if (!record(value) || !Array.isArray(value.projects) || !value.projects.every(project)
@@ -84,6 +90,7 @@ export function parseProjectView(value: unknown): ProjectView {
     || value.book !== null && !book(value.book) || !Array.isArray(value.log) || !value.log.every(entry) || !effort(value.effort)
     || value.habits !== undefined && (!record(value.habits) || !Object.values(value.habits).every(habit))
     || value.habitChoices !== undefined && (!Array.isArray(value.habitChoices) || !value.habitChoices.every(choice))
+    || value.activeOn !== undefined && (typeof value.activeOn !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value.activeOn))
     || value.later !== undefined && (!Array.isArray(value.later) || !value.later.every(id => typeof id === 'string'))
     || value.personas !== undefined && !isPersonas(value.personas) || value.life !== undefined && typeof value.life !== 'string'
     || value.planned !== undefined && (!record(value.planned) || !Object.values(value.planned).every(day => typeof day === 'string'))) throw fail();
@@ -103,6 +110,7 @@ export function parseProjectView(value: unknown): ProjectView {
     book: value.book, log: value.log, effort: value.effort,
     ...(value.habits === undefined ? {} : { habits: value.habits as NonNullable<ProjectView['habits']> }),
     ...(value.habitChoices === undefined ? {} : { habitChoices: value.habitChoices }),
+    ...(value.activeOn === undefined ? {} : { activeOn: value.activeOn as string }),
     ...(value.later === undefined ? {} : { later: value.later as string[] }), ...(value.personas === undefined ? {} : { personas: value.personas }), ...(value.life === undefined ? {} : { life: value.life as string }),
     ...(value.planned === undefined ? {} : { planned: value.planned as Record<string, string> }) };
 }

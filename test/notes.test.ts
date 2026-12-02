@@ -46,8 +46,10 @@ test('links carry only a prompt and a folder', () => {
   assert.equal(appLink('claude', 'Read & do', 'C:\\My notes'), 'claude://code/new?q=Read%20%26%20do&folder=C%3A%5CMy%20notes');
   assert.equal(appLink('chatgpt', '\u8bfb', '/a b'), 'codex://threads/new?prompt=%E8%AF%BB&path=%2Fa%20b');
   // Notes stay outside every profile, so the data is not one folder up.
-  const root = join('root', 'local'), notes = notesDirectory(root, join(root, 'FocusFlow', 'desktop'), false);
-  assert.ok(notes.startsWith(join(root, 'FocusFlow-notes')) && notes !== notesDirectory(root, join(root, 'FocusFlow', 'other'), false));
+  const root = join('root', 'local'), notes = notesDirectory(join(root, 'FocusFlow'), join(root, 'FocusFlow', 'desktop'), false, 'win32');
+  assert.ok(notes.startsWith(join(root, 'FocusFlow-notes')) && notes !== notesDirectory(join(root, 'FocusFlow'), join(root, 'FocusFlow', 'other'), false, 'win32'));
+  // On a Mac they stay inside the folder of the app.
+  assert.ok(notesDirectory(join(root, 'Mine'), join(root, 'Mine', 'desktop'), false, 'darwin').startsWith(join(root, 'Mine', 'ai-notes')));
 });
 
 async function fixture(t: TestContext) {
@@ -115,7 +117,7 @@ test('only a ticket that can be worked on goes into Today, and deleting its proj
   store.tasks.resolve(store.tasks.view().due.find(item => item.title === 'Code')!.id, 'completed');
   assert.equal(find(code.id).status, 'done', 'A coding ticket that is not on GitHub is done by hand.');
   store.projects.setBlocker(first.id, { reason: '' }); store.putIntoToday(first.id);
-  store.projects.deleteProject(project.id, { confirm: true });
+  store.projects.archiveProject(project.id, { archived: true }); store.projects.deleteProject(project.id, { confirm: true });
   const view = store.tasks.view();
   assert.deepEqual([view.due.map(task => task.title), view.tickets], [['First'], {}]);
   // An idea for later becomes a project.

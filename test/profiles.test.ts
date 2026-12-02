@@ -5,7 +5,8 @@ import { copyFile, mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { selectProfile } from '../src/runtime/profile.ts';
+import { APP_ID, localDataDirectory, prepareRoot, productName, productRoot, selectProfile } from '../src/runtime/profile.ts';
+import { writeFileSync } from 'node:fs';
 import { openWorkspaceStore } from '../src/workspace/store.ts';
 import { startWorkspaceServer } from '../src/workspace/server.ts';
 import { MIGRATIONS, SCHEMA_VERSION } from '../src/database/schema.ts';
@@ -45,6 +46,30 @@ test('default source, named review and installed data stay separate and reopen d
   assert.notEqual(profile(root, false, [], SCHEMA_VERSION + 1).directory, development.directory);
   assert.notEqual(profile(root, true, ['--review', 'pr-72'], SCHEMA_VERSION + 1).directory, review.directory);
   assert.equal(profile(root, true, ['--review']).workspaceLabel, 'Review local');
+});
+
+test('on a Mac everything lives in Documents/tools data under the name of the app, also after a new name', async t => {
+  const home = await fixture(t), tools = join(home, 'Documents', 'tools data');
+  assert.equal(productName(), 'FocusFlow', 'The name comes from package.json.');
+  assert.equal(productRoot(join(home, 'local'), home, 'win32', 'Other'), join(localDataDirectory(join(home, 'local')), 'FocusFlow'), 'Windows keeps its folder, whatever the name.');
+  const first = productRoot(undefined, home, 'darwin', 'FocusFlow');
+  assert.equal(first, join(tools, 'FocusFlow'));
+  // What an earlier version kept in Application Support is copied once; the old folder stays.
+  const earlier = join(home, 'Library', 'Application Support', 'FocusFlow', 'desktop', 'data');
+  await mkdir(earlier, { recursive: true }); writeFileSync(join(earlier, 'tracker.db'), 'kept');
+  prepareRoot(first, home, 'darwin');
+  assert.equal(await readFile(join(first, 'desktop', 'data', 'tracker.db'), 'utf8'), 'kept');
+  assert.equal((await readFile(join(first, '.app-id'), 'utf8')).trim(), APP_ID);
+  writeFileSync(join(earlier, 'tracker.db'), 'changed later'); prepareRoot(first, home, 'darwin');
+  assert.equal(await readFile(join(first, 'desktop', 'data', 'tracker.db'), 'utf8'), 'kept', 'It is copied only once.');
+  assert.equal(await readFile(join(earlier, 'tracker.db'), 'utf8'), 'changed later');
+  // With another name the folder of the old one is found by its mark, and a folder of the new name wins.
+  await mkdir(join(tools, 'Something else'));
+  assert.equal(productRoot(undefined, home, 'darwin', 'New name'), first);
+  await mkdir(join(tools, 'New name'));
+  assert.equal(productRoot(undefined, home, 'darwin', 'New name'), join(tools, 'New name'));
+  const profile = selectProfile({ packaged: true, args: [], localDataDirectory: join(home, 'unused'), root: first, checkoutDirectory: home, schemaVersion: SCHEMA_VERSION });
+  assert.equal(profile.directory, join(first, 'desktop'));
 });
 
 test('review names cannot select arbitrary paths or silently use an inherited test override', async t => {

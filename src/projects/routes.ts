@@ -4,11 +4,11 @@ import type { ProjectService } from './service.ts';
 const changes = {
   milestones: { details: 'editMilestone', move: 'moveMilestone', finish: 'finishMilestone', remove: 'removeMilestone' },
   'project-tickets': { details: 'editTicket', first: 'doFirst', remove: 'removeTicket', blocker: 'setBlocker', result: 'setResult', prerequisites: 'setPrerequisites', status: 'setStatus' },
-  projects: { details: 'editProject', ideas: 'addIdea' },
+  projects: { details: 'editProject', ideas: 'addIdea', archive: 'archiveProject' },
   'project-ideas': { remove: 'removeIdea', step: 'useIdea' },
 } as const;
 type Change = 'editMilestone' | 'moveMilestone' | 'finishMilestone' | 'removeMilestone' | 'editTicket' | 'doFirst' | 'removeTicket' | 'setBlocker' | 'setResult'
-  | 'setPrerequisites' | 'setStatus' | 'editProject' | 'addIdea' | 'removeIdea' | 'useIdea';
+  | 'setPrerequisites' | 'setStatus' | 'editProject' | 'addIdea' | 'removeIdea' | 'useIdea' | 'archiveProject';
 type ProjectRoute = { kind: 'actions' } | { kind: 'view'; projectId?: string } | { kind: 'addProject' | 'addMilestone' | 'addTicket' }
   | { kind: 'deleteProject'; id: string } | { kind: 'change'; change: Change; id: string };
 

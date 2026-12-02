@@ -16,7 +16,7 @@ interface Settings { aiFolder: string; aiHideTitles: boolean; aiWritten: string 
 // folder was chosen. It never sends them anywhere or starts an AI, and reads back only the written
 // analysis, as plain text.
 export function createAiFolder(insights: Insights, settings: { read(): unknown; save(change: Partial<Settings>): void }, chooseFolder?: () => Promise<string | null>,
-  reveal?: (path: string) => void, clock: () => Date = () => new Date()) {
+  reveal?: (path: string) => void, clock: () => Date = () => new Date(), projects: (hide: boolean) => Record<string, [Record<string, unknown>[], string[]]> = () => ({})) {
   let queue: Promise<unknown> = Promise.resolve();
   const serial = <T>(work: () => Promise<T>): Promise<T> => {
     const result = queue.then(work, work);
@@ -67,6 +67,7 @@ export function createAiFolder(insights: Insights, settings: { read(): unknown; 
       'pauses.csv': [pauses, ['fromDay', 'toDay']],
       'notes.csv': [hide ? [] : Object.entries(book.data.notes).sort().map(([week, note]) => ({ week, note })), ['week', 'note']],
       'goals.csv': [hide ? [] : goals, ['title', 'quarter', 'status']],
+      ...projects(hide),
     };
     await put(join(folder, MARK), 'FocusFlow writes this folder. Only the ai folder is yours and your AI tool\'s.\n');
     const csv = Object.entries(tables).map(([file, [rows, columns]]) => [file, toCsv(rows, columns)] as const);

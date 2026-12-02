@@ -31,7 +31,7 @@ After cloning, you can also double-click `Start-FocusFlow.command` in Finder. Th
 
 Closing the window keeps FocusFlow running in the Windows notification area or the Mac menu bar. Click the tray icon, or open the launcher again, to bring the window back. To end FocusFlow, choose **Quit FocusFlow** from the tray icon's menu, or press Cmd+Q on a Mac. The launcher window closes once the app opens. Review workspaces opened with `--review` keep their launcher window open.
 
-Everyday data stays outside the checkout, in `~/Library/Application Support/FocusFlow/desktop` on Mac and `%LOCALAPPDATA%\FocusFlow\desktop` on Windows. New profiles start empty. **Settings > Data** opens, moves, exports or imports your data file.
+Everyday data stays outside the checkout, in `~/Documents/tools data/FocusFlow/desktop` on Mac and `%LOCALAPPDATA%\FocusFlow\desktop` on Windows. On a Mac the folder is named after the app, and backups and notes for AI apps are in it too. New profiles start empty. **Settings > Data** opens, moves, exports or imports your data file.
 
 Personal opens on **Today**. Add a one-off task, a repeating task or a habit, track points and redeem your own rewards. Keep planned tasks and undated ideas in **Later** and set up to three **Goals** each quarter. **Reviews** shows what you achieved by month and year. FocusFlow backs up your data once a day and can export it as JSON or CSV. In **Projects**, answer what you will do, how you get there, what you expect and where it may die, lock it, and do the one small step in front of you while what you hold on to stays in sight. Decide at every crossing, and look back at the end. A step can go into Today, a stage into Later, and a habit can give its time to a project.
 

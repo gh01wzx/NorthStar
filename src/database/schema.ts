@@ -1,5 +1,5 @@
 export const APPLICATION_ID = 0x46464c57;
-export const SCHEMA_VERSION = 39;
+export const SCHEMA_VERSION = 40;
 // Schema 1 is an explicit synthetic prior product schema, not a historic release.
 export const MIGRATIONS = [
   { version: 1, sql: `PRAGMA application_id=${APPLICATION_ID};
@@ -366,4 +366,32 @@ export const MIGRATIONS = [
   );
   CREATE TABLE ideal_life (id INTEGER PRIMARY KEY CHECK(id=1), text TEXT NOT NULL, saved_at TEXT NOT NULL);
   CREATE TABLE ticket_someday (item_id TEXT PRIMARY KEY REFERENCES someday_items(id) ON DELETE CASCADE, ticket_id TEXT NOT NULL UNIQUE);` },
+  // Nothing of a project changes without a trace: every change to it, its stages and steps, and every line taken
+  // out of its book is kept, with the time. A step keeps when it was begun. A project is archived instead of deleted.
+  { version: 40, sql: `ALTER TABLE projects ADD COLUMN archived_at TEXT;
+  ALTER TABLE project_tickets ADD COLUMN started_at TEXT;
+  UPDATE project_tickets SET started_at=updated_at WHERE status IN ('in_progress','review');
+  CREATE TABLE project_trail (
+    id INTEGER PRIMARY KEY, project_id TEXT NOT NULL, subject TEXT NOT NULL CHECK(subject IN ('project','stage','step','line')),
+    subject_id TEXT NOT NULL, change TEXT NOT NULL CHECK(change IN ('add','edit','remove')), before_json TEXT, after_json TEXT, at TEXT NOT NULL
+  );
+  CREATE INDEX project_trail_project ON project_trail(project_id,id);
+  CREATE TRIGGER project_trail_project_edit AFTER UPDATE ON projects WHEN OLD.title IS NOT NEW.title OR OLD.description IS NOT NEW.description OR OLD.coding IS NOT NEW.coding OR OLD.archived_at IS NOT NEW.archived_at BEGIN
+    INSERT INTO project_trail(project_id,subject,subject_id,change,before_json,after_json,at) VALUES(NEW.id,'project',NEW.id,'edit',json_object('title',OLD.title,'goal',OLD.description,'coding',OLD.coding,'archived',OLD.archived_at),json_object('title',NEW.title,'goal',NEW.description,'coding',NEW.coding,'archived',NEW.archived_at),strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER project_trail_stage_add AFTER INSERT ON milestones BEGIN
+    INSERT INTO project_trail(project_id,subject,subject_id,change,after_json,at) VALUES(NEW.project_id,'stage',NEW.id,'add',json_object('title',NEW.title,'description',NEW.description,'position',NEW.position,'finished',NEW.finished_at),strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER project_trail_stage_edit AFTER UPDATE ON milestones WHEN OLD.title IS NOT NEW.title OR OLD.description IS NOT NEW.description OR OLD.position IS NOT NEW.position OR OLD.finished_at IS NOT NEW.finished_at BEGIN
+    INSERT INTO project_trail(project_id,subject,subject_id,change,before_json,after_json,at) VALUES(NEW.project_id,'stage',NEW.id,'edit',json_object('title',OLD.title,'description',OLD.description,'position',OLD.position,'finished',OLD.finished_at),json_object('title',NEW.title,'description',NEW.description,'position',NEW.position,'finished',NEW.finished_at),strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER project_trail_stage_remove AFTER DELETE ON milestones BEGIN
+    INSERT INTO project_trail(project_id,subject,subject_id,change,before_json,at) VALUES(OLD.project_id,'stage',OLD.id,'remove',json_object('title',OLD.title,'description',OLD.description,'position',OLD.position,'finished',OLD.finished_at),strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER project_trail_step_add AFTER INSERT ON project_tickets BEGIN
+    INSERT INTO project_trail(project_id,subject,subject_id,change,after_json,at) SELECT (SELECT project_id FROM milestones WHERE id=NEW.milestone_id),'step',NEW.id,'add',json_object('title',NEW.title,'stage',NEW.milestone_id,'position',NEW.position,'status',NEW.status,'firstStep',NEW.first_step,'doneWhen',NEW.acceptance_criteria,'minutes',NEW.minutes,'waiting',NEW.block_reason,'notes',NEW.description,'result',NEW.result,'done',NEW.done_at),strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE (SELECT project_id FROM milestones WHERE id=NEW.milestone_id) IS NOT NULL; END;
+  CREATE TRIGGER project_trail_step_edit AFTER UPDATE ON project_tickets WHEN OLD.title IS NOT NEW.title OR OLD.milestone_id IS NOT NEW.milestone_id OR OLD.position IS NOT NEW.position OR OLD.status IS NOT NEW.status OR OLD.first_step IS NOT NEW.first_step OR OLD.acceptance_criteria IS NOT NEW.acceptance_criteria OR OLD.minutes IS NOT NEW.minutes OR OLD.block_reason IS NOT NEW.block_reason OR OLD.description IS NOT NEW.description OR OLD.result IS NOT NEW.result OR OLD.done_at IS NOT NEW.done_at BEGIN
+    INSERT INTO project_trail(project_id,subject,subject_id,change,before_json,after_json,at) SELECT (SELECT project_id FROM milestones WHERE id=NEW.milestone_id),'step',NEW.id,'edit',json_object('title',OLD.title,'stage',OLD.milestone_id,'position',OLD.position,'status',OLD.status,'firstStep',OLD.first_step,'doneWhen',OLD.acceptance_criteria,'minutes',OLD.minutes,'waiting',OLD.block_reason,'notes',OLD.description,'result',OLD.result,'done',OLD.done_at),json_object('title',NEW.title,'stage',NEW.milestone_id,'position',NEW.position,'status',NEW.status,'firstStep',NEW.first_step,'doneWhen',NEW.acceptance_criteria,'minutes',NEW.minutes,'waiting',NEW.block_reason,'notes',NEW.description,'result',NEW.result,'done',NEW.done_at),strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE (SELECT project_id FROM milestones WHERE id=NEW.milestone_id) IS NOT NULL; END;
+  CREATE TRIGGER project_trail_step_remove AFTER DELETE ON project_tickets BEGIN
+    INSERT INTO project_trail(project_id,subject,subject_id,change,before_json,at) SELECT (SELECT project_id FROM milestones WHERE id=OLD.milestone_id),'step',OLD.id,'remove',json_object('title',OLD.title,'stage',OLD.milestone_id,'position',OLD.position,'status',OLD.status,'firstStep',OLD.first_step,'doneWhen',OLD.acceptance_criteria,'minutes',OLD.minutes,'waiting',OLD.block_reason,'notes',OLD.description,'result',OLD.result,'done',OLD.done_at),strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE (SELECT project_id FROM milestones WHERE id=OLD.milestone_id) IS NOT NULL; END;
+  CREATE TRIGGER project_trail_line_remove AFTER DELETE ON project_log BEGIN
+    INSERT INTO project_trail(project_id,subject,subject_id,change,before_json,at) VALUES(OLD.project_id,'line',OLD.id,'remove',json_object('kind',OLD.kind,'data',json(OLD.data_json),'at',OLD.created_at),strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER project_tickets_started AFTER UPDATE OF status ON project_tickets WHEN NEW.started_at IS NULL AND NEW.status IN ('in_progress','review') BEGIN
+    UPDATE project_tickets SET started_at=NEW.updated_at WHERE id=NEW.id; END;` },
 ] as const;

@@ -20,6 +20,8 @@ export interface Project {
   // Only a project about software shows code and GitHub.
   coding: boolean;
   createdAt: string;
+  // Out of the lists, with everything kept. Only an archived project can be deleted.
+  archivedAt: string | null;
 }
 // A stage of the path. The first one that is not finished is worked on; the others stay out of sight.
 export interface Milestone {
@@ -47,6 +49,8 @@ export interface ProjectTicket {
   minutes: number | null;
   // What came out of it: text, a link, a number.
   result: string;
+  // When work on it began: when it went into Today or was started. Unknown for a step that was done at once.
+  startedAt: string | null;
   doneAt: string | null;
   status: TicketStatus;
   blockReason: string;
@@ -68,6 +72,8 @@ export interface ProjectView {
   book: Book | null;
   log: LogEntry[];
   effort: Effort;
+  // The last local day anything happened in the project: a change, a line, or minutes of its habits.
+  activeOn?: string;
   // Ticket -> the day it is planned for in Personal, while that task is open.
   planned?: Record<string, string>;
   // The steps that wait in Later without a day.
@@ -79,6 +85,9 @@ export interface ProjectView {
   habits?: Record<string, StepHabit>;
   habitChoices?: HabitChoice[];
 }
+// One change of a project, its stages or steps, or a line taken out of its book, as it was kept.
+export const TRAIL_SUBJECTS = ['project', 'stage', 'step', 'line'] as const;
+export interface TrailEntry { subject: typeof TRAIL_SUBJECTS[number]; subjectId: string; change: 'add' | 'edit' | 'remove'; before: Record<string, unknown> | null; after: Record<string, unknown> | null; at: string }
 export interface TicketDependency { ticketId: string; prerequisiteId: string }
 export interface EntityDraft {
   title: string;

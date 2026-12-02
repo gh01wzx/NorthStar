@@ -2,7 +2,7 @@ import { t } from '../workspace/locale.ts';
 import { useContext, useEffect, useState } from 'react';
 import { MotionConfig } from 'motion/react';
 import { createGitHubClient } from '../../src/client/github.ts';
-import { dueOf, effortAgainstPlan, endOf } from '../../src/shared/book.ts';
+import { dueOf, effortAgainstPlan, endOf, QUIET_DAYS } from '../../src/shared/book.ts';
 import { localDay } from '../../src/shared/calendar.ts';
 import { defaultInterface } from '../../src/shared/interface.ts';
 import type { Decision } from '../../src/shared/book.ts';
@@ -26,6 +26,7 @@ import { StepCard, StepStrip } from './components/StepCard.tsx';
 import { StepWindow } from './components/StepWindow.tsx';
 import { decisionText, hoursText, resultLines } from './book-text.ts';
 import { PersonaTags } from './components/PersonaTags.tsx';
+import { Quiet } from './components/Quiet.tsx';
 import { projectClient as client } from './useProject.ts';
 import type { ProjectController } from './useProject.ts';
 
@@ -83,11 +84,14 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onPerso
   const ideas = view.ideas.filter(idea => stage && idea.milestoneId === stage.id);
   const gate = view.log.filter(entry => entry.kind === 'gate').at(-1);
   const plan = effortAgainstPlan(view.book, view.effort, today), hours = locked ? view.book!.answers.hours : null;
+  const days = (from: string, to: string) => Math.round((Date.parse(to + 'T12:00:00Z') - Date.parse(from + 'T12:00:00Z')) / 86_400_000);
   const until = locked ? view.book!.answers.until : null, left = until ? Math.round((Date.parse(until + 'T12:00:00Z') - Date.parse(today + 'T12:00:00Z')) / 86_400_000) : null;
   // Something that does not help towards the life one wants should not take more than was meant for it.
   const over = !!hours && view.book?.answers.life === 'no' && view.effort.week > hours * 60;
   const free = steps.filter(item => item.status !== 'done' && item.status !== 'review' && !view.planned?.[item.id] && !view.later?.includes(item.id));
   const questions = asking === 'book' || !locked && !view.milestones.length;
+  // Nothing happened for a while: one question, whether it still goes on.
+  const quietFor = view.activeOn ? days(view.activeOn, today) : 0, quiet = locked && end === 'open' && !project.archivedAt && !asking && !questions && view.milestones.length > 0 && quietFor >= QUIET_DAYS ? quietFor : null;
 
   if (reading) return <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}><BookPage view={view} today={today} state={state} onPersonas={onPersonas} onClose={() => read(false)} /></MotionConfig>;
   return <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}><main className="project-main">
@@ -100,6 +104,10 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onPerso
       </div>
     </header>
     {state.error && !open && !asking && !questions && <div className="error" role="alert">{t(state.error)}<button disabled={state.busy} onClick={() => void state.refresh()}>{t('Retry')}</button></div>}
+    {project.archivedAt && <section className="guards due glass" aria-label={t('Archived')}><div className="guard"><CalendarIcon />
+      <p><strong>{t('This project is archived.')}</strong><span>{t('Its record stays. Bring it back to work on it.')}</span></p>
+      <button type="button" className="secondary-button" disabled={state.busy} onClick={() => void state.run(() => client.archiveProject(project.id, false), 'It is back.')}>{t('Bring it back')}</button></div></section>}
+    {quiet !== null && <Quiet days={quiet} view={view} state={state} onStopped={() => decided('stop')} />}
     {!questions && !crossing && end === 'open' && !!view.milestones.length && <Guards view={view} state={state} working={!asking && steps.length > 0} onAsk={() => ask('book')} onStep={() => setPicked(null)} />}
     {!questions && !asking && end === 'open' && dueOf(view.book, view.log, today) && <section className="guards due glass" aria-label={t('The day to decide')}><div className="guard"><CalendarIcon />
       <p><strong>{t('The day you chose is here: {0}', dayText(view.book!.answers.until!))}</strong><span>{view.book!.answers.want}</span></p>

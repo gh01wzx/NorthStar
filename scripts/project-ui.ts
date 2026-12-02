@@ -421,6 +421,26 @@ async function exerciseSelfUI(page: Page, project: string): Promise<void> {
   await card.waitFor();
   await openProject(page, project);
   assert.equal((await readProject(page, project)).life, 'A morning without a clock');
+  // Archived instead of deleted: out of the lists, its record kept, and back with one click.
+  const settings = await openWindow(page, 'Settings', 'Project settings');
+  assert.equal(await settings.getByRole('button', { name: 'Delete project', exact: true }).count(), 0, 'Only an archived project can be deleted.');
+  await settings.getByRole('button', { name: 'Archive the project', exact: true }).click();
+  await settings.getByRole('status').filter({ hasText: 'Archived.' }).waitFor();
+  await settings.getByRole('button', { name: 'Delete project', exact: true }).waitFor();
+  await closeWindow(page, 'Project settings');
+  await page.getByRole('region', { name: 'Archived', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'All projects', exact: true }).click();
+  assert.equal(await page.getByRole('button', { name: 'Open ' + project, exact: true }).count(), 0);
+  await page.getByRole('button', { name: 'Archived (1)', exact: true }).click();
+  await page.getByRole('button', { name: 'Open ' + project, exact: true }).click();
+  await page.getByRole('region', { name: 'Archived', exact: true }).getByRole('button', { name: 'Bring it back', exact: true }).click();
+  await page.getByRole('region', { name: 'Archived', exact: true }).waitFor({ state: 'hidden' });
+  assert.equal((await readProject(page, project)).projects[0]!.archivedAt, null);
+  // The book shows how the path changed since the start.
+  await page.locator('.project-header').getByRole('button', { name: 'The book', exact: true }).click();
+  const changes = page.getByRole('region', { name: 'How the path changed', exact: true });
+  await changes.getByText('The project was archived', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Back to the work', exact: true }).click();
 }
 
 /** The rules against failing stay in sight. After a drift, putting it right is the step in front. */

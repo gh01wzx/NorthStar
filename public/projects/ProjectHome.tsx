@@ -40,11 +40,13 @@ export function ProjectHome({ onWorkspaceChange, onPage, onProject, onNewProject
     return () => { mounted.current = false; window.removeEventListener('focus', visible); };
   }, []);
   const rows = (views ?? []).map(view => ({ view, project: view.projects[0]!, place: placeOf(view), end: endOf(view) }));
-  const done = rows.filter(row => row.end === 'closed'), open = rows.filter(row => row.end !== 'closed');
+  const archived = rows.filter(row => row.project.archivedAt), kept = rows.filter(row => !row.project.archivedAt);
+  const done = kept.filter(row => row.end === 'closed'), open = kept.filter(row => row.end !== 'closed');
+  const [shelf, setShelf] = useState(false);
   const line = ({ view, place, end }: typeof rows[number]) => end === 'review' ? t('Time to look back.') : place.now ? place.now.title : !place.stage ? t(view.book?.lockedAt ? 'Which way leads there?' : 'Think it through first.') : !place.steps.length ? t('Which small steps do you begin with?')
     : place.waiting.length ? t('Everything left here is waiting.') : t('Is it there now: {0}?', place.stage.title);
   return <WorkspaceShell workspace="projects" busy={false} onWorkspaceChange={onWorkspaceChange}
-    navigation={<ProjectNavigation projects={rows.map(row => row.project)} page="overview" busy={false} onOverview={() => {}} onPage={onPage} onProject={onProject} onNewProject={onNewProject} />}>
+    navigation={<ProjectNavigation projects={kept.map(row => row.project)} page="overview" busy={false} onOverview={() => {}} onPage={onPage} onProject={onProject} onNewProject={onNewProject} />}>
     <main className="project-main">
       <header className="page-header"><h1>{t("All projects")}</h1>
         <div className="header-actions"><button type="button" className="primary" onClick={onNewProject}>{t("New project")}</button></div></header>
@@ -59,6 +61,8 @@ export function ProjectHome({ onWorkspaceChange, onPage, onProject, onNewProject
       </button></li>)}</ul>
       {done.length > 0 && <><h2 className="home-done"><button type="button" className="more-toggle" aria-expanded={finished} onClick={() => setFinished(!finished)}><span>{t("Finished projects ({0})", done.length)}</span><ChevronIcon /></button></h2>
         {finished && <ul className="home-list">{done.map(row => <li key={row.project.id}><button type="button" className="home-card glass" aria-label={t("Open {0}", row.project.title)} onClick={() => onProject(row.project.id)}><span className="home-name">{row.project.title}</span></button></li>)}</ul>}</>}
+      {archived.length > 0 && <><h2 className="home-done"><button type="button" className="more-toggle" aria-expanded={shelf} onClick={() => setShelf(!shelf)}><span>{t("Archived ({0})", archived.length)}</span><ChevronIcon /></button></h2>
+        {shelf && <ul className="home-list">{archived.map(row => <li key={row.project.id}><button type="button" className="home-card glass" aria-label={t("Open {0}", row.project.title)} onClick={() => onProject(row.project.id)}><span className="home-name">{row.project.title}</span></button></li>)}</ul>}</>}
     </main>
   </WorkspaceShell>;
 }

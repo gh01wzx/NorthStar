@@ -60,7 +60,7 @@ export async function startWorkspaceServer(options: {
   const aiFolder = createAiFolder(store.insights, { read: store.careSettings, save: change => {
     const saved = store.careSettings();
     store.saveCareSettings({ ...(saved && typeof saved === 'object' ? saved : {}), ...change });
-  } }, options.desktop?.chooseFolder, options.desktop?.reveal, options.clock);
+  } }, options.desktop?.chooseFolder, options.desktop?.reveal, options.clock, store.projectTables);
   const trace = (stage: ShutdownStage) => { options.onShutdown?.(stage); };
   const taskApi = { ...store.tasks, snapshot: store.snapshot };
   const notes = createNotes(options.notesDirectory ?? join(profileDirectory, 'notes'), store.split, options.desktop, options.clock);
@@ -205,6 +205,9 @@ export async function startWorkspaceServer(options: {
         sendJson(response, 200, request.method === 'POST' ? store.projectSettings.save(id, input) : store.projectSettings.read(id));
         return;
       }
+      // Every change of a project, for its book.
+      const trail = /^\/api\/projects\/([a-f0-9-]{36})\/trail$/.exec(resource);
+      if (request.method === 'GET' && trail) { sendJson(response, 200, store.projects.trail(trail[1]!)); return; }
       // The book of a project: answers before the start, and lines added since.
       const book = /^\/api\/(?:projects\/([a-f0-9-]{36})\/(book|log|habit|path)|project-log\/([a-f0-9-]{36})\/remove)$/.exec(resource);
       if (request.method === 'POST' && book) {

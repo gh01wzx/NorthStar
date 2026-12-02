@@ -93,6 +93,8 @@ Settings has three sections: **General**, **Start and reminders** and **Data**. 
 
 ### Data, backups and export
 
+On a Mac everything is in `Documents/tools data/FocusFlow`: the data, its backups and notes for AI apps, whether FocusFlow runs installed or from Terminal. The folder carries the name of the app; if the app gets another name, the old folder is still found and used. Keep iCloud from syncing Documents on that Mac (**Desktop & Documents Folders** off), because iCloud can move files off the disk.
+
 Your tasks, habits and settings are one file, `tracker.db`. **Settings > Data** shows it:
 
 - **Open the folder** shows the file in File Explorer or Finder.
@@ -107,9 +109,9 @@ To restore a backup by hand, follow the recovery steps in the development guide.
 
 **Ask AI** in **Reviews > Analysis** is the only AI button in Personal. It updates the files below, opens Claude or ChatGPT in that folder with one line filled in, and you choose the model there and press send. What the app writes about the month shows in Analysis when you come back.
 
-**Settings > Data > Files for AI analysis** is off until you choose a folder; **Ask AI** asks for one the first time. FocusFlow then keeps a `FocusFlow-AI` folder inside it with your records as tables (`data`), the last twelve monthly reports (`reports`), and fixed instructions (`ASK.md`, `SCHEMA.md`). It is updated once a day while FocusFlow is open, or with **Update now**.
+**Settings > Data > Files for AI analysis** is off until you choose a folder; **Ask AI** asks for one the first time. FocusFlow then keeps a `FocusFlow-AI` folder inside it with your records as tables (`data`, projects and personas included, archived projects too), the last twelve monthly reports (`reports`), and fixed instructions (`ASK.md`, `SCHEMA.md`). It is updated once a day while FocusFlow is open, or with **Update now**.
 
-- **Claude Code or Codex:** open the folder. Both read their own pointer file there; ask for this month's analysis.
+- **Claude Code or Codex:** open the folder. Both read their own pointer file there; ask for this month's analysis, or for an analysis of your projects.
 - **Another local app that opens folders:** open the folder and ask it to follow `ASK.md`.
 - **An app that takes a file only:** give it `ONE-FILE.md`, which holds everything in one file.
 
@@ -164,7 +166,9 @@ A stage is over when you have what it is named after, not when its steps run out
 
 It also comes on the day you chose. After the last stage, **Look back** asks six things: whether it is done; whether each thing you expected came true, with the number you saw; where it died or nearly died; what your personas learned; whether it really helped towards the life you want; and how it feels. What came true becomes a line of a persona with one click, marked as seen to work.
 
-**The book** shows all of it on one page: the locked answers with what you added, what was found, the results, every drift, line and crossing with its date, the hours of each week, and the review. **Copy it all** copies it as text.
+**The book** shows all of it on one page: the locked answers with what you added, what was found, the results, every drift, line and crossing with its date, **how the path changed** after the start, the hours of each week, and the review. Every change of a project, its stages and steps, and every line taken out of the book is kept with its time, without asking: renamed, moved, deleted or opened again. A step also keeps when it went into Today or was begun.
+
+When nothing happened in a project for 14 days, it asks once: **Still going**, or **Stop it** with one line why, which leads to the review. Either answer goes into the book. **Copy it all** copies it as text.
 
 ### Personas and the ideal life
 
@@ -195,7 +199,7 @@ You do the thinking. AI is one button at the top right of a question, **Look up,
 - **Send to GitHub** appears when the project is linked to a repository. It shows the full text of one step first and creates the Issue only after you tick the box. [GitHub setup and permissions](GITHUB_CONNECTION.md)
 - A step on GitHub moves to **Review** when an open pull request says it closes the Issue, and is **Done** when that pull request merges. FocusFlow looks when you open **All projects**. Merge on GitHub yourself.
 
-API keys saved by versions up to 1.1 can be deleted in **Settings > Data**. **Delete project** in the project's settings asks you to type "delete" and removes its book, stages, steps and ideas; Issues and pull requests on GitHub stay.
+API keys saved by versions up to 1.1 can be deleted in **Settings > Data**. **Archive the project** in its settings takes it out of the lists and keeps its whole record; **All projects** lists it under **Archived**, and **Bring it back** returns it. Only an archived project can be deleted: **Delete project** asks you to type "delete" and removes its whole record. The lines of your personas stay, and so do Issues and pull requests on GitHub.
 
 ## Review workspaces and recovery
 

@@ -139,6 +139,8 @@ export type Kept = 'kept' | 'lost';
 // A line for a persona: something seen to work, or learned on the way.
 export interface Learned { persona: string; text: string; proof: string }
 export interface Gate { happened: string; guards: { text: string; kept: Kept; traitId?: string | null }[]; decision: Decision; why: string;
+  // Asked because nothing had happened for a while, not at the end of a stage.
+  idle?: boolean;
   // Asked by an earlier form.
   surprise?: string }
 // The last three of each were asked by an earlier form.
@@ -180,7 +182,7 @@ export function isEntry(value: unknown): value is Entry {
     case 'signal': return full('text') && isText(item.response);
     case 'fact': return full('text', 500) && isText(item.note) && (item.question === null || full('question', 40));
     case 'gate': return isText(item.happened) && may('surprise', isText) && isList(item.guards, guard => isText(guard.text, 500) && oneOf(guard.kept, ['kept', 'lost']) && (guard.traitId === undefined || guard.traitId === null || isId(guard.traitId)), 40)
-      && oneOf(item.decision, DECISIONS) && isText(item.why);
+      && oneOf(item.decision, DECISIONS) && isText(item.why) && may('idle', idle => typeof idle === 'boolean');
     case 'review': return (item.met === null || oneOf(item.met, MET)) && may('cause', cause => cause === null || oneOf(cause, CAUSES)) && may('helped', helped => helped === null || oneOf(helped, HELPED))
       && may('deaths', isTexts) && may('verdicts', list => isList(list, isVerdict)) && may('learned', list => isList(list, isLearned, 20)) && isText(item.happened, 4000) && may('next', next => isText(next, 4000)) && isText(item.feeling, 4000);
     case 'analysis': return full('text', 60_000);
@@ -215,5 +217,7 @@ export function effortAgainstPlan(book: Book | null, effort: Effort, today: stri
   const planned = Math.round(hours * 60 * Math.max(days, 7) / 7);
   return { planned, share: effort.total / planned };
 }
+// After this many days without anything happening, the project asks whether it still goes on.
+export const QUIET_DAYS = 14;
 // Below this share the plan was not tried enough to say anything about its direction.
 export const TRIED = 0.6;

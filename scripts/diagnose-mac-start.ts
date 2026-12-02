@@ -4,7 +4,7 @@ import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import { SCHEMA_VERSION } from '../src/database/schema.ts';
 import { launchPreview, processStamp, stopPreviewProcess } from './preview-process.ts';
-import { localDataDirectory, selectProfile } from '../src/runtime/profile.ts';
+import { localDataDirectory, productRoot, selectProfile } from '../src/runtime/profile.ts';
 
 // One real source launch with an empty review profile on the disposable hosted Mac.
 if (process.platform !== 'darwin' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted') {
@@ -13,7 +13,7 @@ if (process.platform !== 'darwin' || process.env.RUNNER_ENVIRONMENT !== 'github-
 const name = 'mac-start-' + randomUUID();
 const cwd = process.cwd();
 const profile = selectProfile({ packaged: false, args: ['--review', name], checkoutDirectory: cwd,
-  localDataDirectory: localDataDirectory(), schemaVersion: SCHEMA_VERSION });
+  localDataDirectory: localDataDirectory(), root: productRoot(), schemaVersion: SCHEMA_VERSION });
 const { child, stamp } = launchPreview(cwd, 'focusflow', name);
 const lines = createInterface({ input: child.stdout });
 child.stderr.pipe(process.stderr);

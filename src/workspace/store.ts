@@ -24,6 +24,7 @@ import { createTicketTodayRepository } from '../projects/today-repository.ts';
 import { createTicketHabitRepository } from '../projects/habits-repository.ts';
 import { createTicketHabits } from '../projects/habits-service.ts';
 import { ProjectInputError } from '../projects/validation.ts';
+import { projectTables } from '../projects/tables.ts';
 import { createBookRepository } from '../projects/book-repository.ts';
 import { createBooks } from '../projects/book-service.ts';
 import { createPersonaRepository } from '../projects/personas-repository.ts';
@@ -81,7 +82,7 @@ export async function openWorkspaceStore(path: string, clock: () => Date = () =>
     const personas = createPersonas(createPersonaRepository(db), projectTransaction, randomUUID);
     const books = createBooks(createBookRepository(db), projectRepository, projectTransaction, randomUUID, habitRepository.choices, personas);
     const projects = createProjectService(projectRepository, projectTransaction, randomUUID,
-      (id, now) => ({ book: books.read(id), log: books.log(id), effort: books.effort(id, localDay(now)) }));
+      (id, now) => { const effort = books.effort(id, localDay(now)); return { book: books.read(id), log: books.log(id), effort, activeOn: books.activeOn(id, effort) }; });
     const someday = createSomeday(createSomedayRepository(db), tasks.add, randomUUID, clock,
       { labels: ticketToday.laterLabels, link: ticketToday.linkLater, ticketOf: ticketToday.laterOf, planned: (taskId, ticketId) => ticketToday.link(taskId, ticketId, clock()) });
     return {
@@ -90,7 +91,7 @@ export async function openWorkspaceStore(path: string, clock: () => Date = () =>
       // An idea that is too big for one task becomes a project.
       makeProject: (ideaId: string) => projectTransaction(now => someday.toProject(ideaId, title => {
         const id = randomUUID();
-        projectRepository.insertProject({ id, title, description: '', coding: false, createdAt: now.toISOString() });
+        projectRepository.insertProject({ id, title, description: '', coding: false, createdAt: now.toISOString(), archivedAt: null });
         return id;
       })),
       // Puts a ticket into Today as a one-off task, by hand.
@@ -108,6 +109,11 @@ export async function openWorkspaceStore(path: string, clock: () => Date = () =>
         return projectId;
       }),
       planned: ticketToday.planned,
+      // Every project, archived ones too, as tables for the AI folder.
+      projectTables: (hide: boolean) => {
+        const views = projects.actions();
+        return projectTables(views, Object.fromEntries(views.map(view => [view.selectedProjectId!, projects.trail(view.selectedProjectId!)])), personas.view().personas, hide);
+      },
       later: ticketToday.later,
       personas,
       ticketHabits,

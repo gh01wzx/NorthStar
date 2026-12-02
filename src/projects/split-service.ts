@@ -42,7 +42,7 @@ export function createSplit(repository: ReturnType<typeof createSplitRepository>
         const before = projects.listTickets(projectId).filter(ticket => ticket.milestoneId === milestoneId).map(ticket => ticket.id);
         const added = titles.map(value => {
           const id = nextId(), { title } = entityInput({ title: value });
-          projects.insertTicket({ id, projectId, milestoneId, title, description: '', acceptanceCriteria: '', firstStep: '', minutes: null, result: '', doneAt: null,
+          projects.insertTicket({ id, projectId, milestoneId, title, description: '', acceptanceCriteria: '', firstStep: '', minutes: null, result: '', startedAt: null, doneAt: null,
             executionMode: parent?.executionMode ?? 'manual', status: 'backlog', blockReason: '', createdAt: at, updatedAt: at });
           return id;
         });

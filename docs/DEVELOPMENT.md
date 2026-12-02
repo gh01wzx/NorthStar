@@ -43,7 +43,7 @@ The packages are not code-signed. Installed apps open the same everyday profile 
 
 ## Data paths
 
-The root is `%LOCALAPPDATA%\FocusFlow` on Windows and `~/Library/Application Support/FocusFlow` on Mac.
+The root is `%LOCALAPPDATA%\FocusFlow` on Windows. On a Mac it is `~/Documents/tools data/<app name>`, for the installed app and the source launcher alike, with the name taken from `productName` in `package.json`. The folder has an `.app-id` file. After the app gets another name, the folder of the earlier name is found by that file and used where it is; a folder of the new name, if there is one, wins. On the first start of this layout, an earlier `~/Library/Application Support/FocusFlow` is copied there once and left as it was. iCloud can sync and offload Documents: keep **Desktop & Documents Folders** off in iCloud Drive for this Mac, or the database may be moved off the disk.
 
 | Launch | Directory under the platform root |
 | --- | --- |
@@ -55,7 +55,7 @@ Each directory stores `data/tracker.db` and its own connection settings. The dat
 
 `FOCUSFLOW_TEST_PROFILE` overrides the desktop test directory. The browser development service accepts `FOCUSFLOW_DATA_DIR`. Use disposable directories for these overrides. The desktop rejects combinations of test, personal and review modes that would make the selected directory ambiguous.
 
-Notes for an AI app are outside the profiles, in `FocusFlow-notes/PROFILE_ID/NOTE_ID` beside the platform root; a test profile keeps them inside itself. Versions up to 1.1 also kept `coding-workspaces`, AI keys and a Codex sign-in in the profile. Nothing uses them now; **Settings > Data** deletes the keys and the sign-in, and the rest stays until the owner removes it.
+Notes for an AI app are outside the profiles, in `FocusFlow-notes/PROFILE_ID/NOTE_ID` beside the root on Windows and in `ai-notes/PROFILE_ID/NOTE_ID` inside it on a Mac; a test profile keeps them inside itself. Versions up to 1.1 also kept `coding-workspaces`, AI keys and a Codex sign-in in the profile. Nothing uses them now; **Settings > Data** deletes the keys and the sign-in, and the rest stays until the owner removes it.
 
 ## Backup and recovery
 

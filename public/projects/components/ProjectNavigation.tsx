@@ -22,7 +22,7 @@ export function ProjectNavigation({ projects, selectedId, page, busy, onOverview
     </nav>
     <p className="project-nav-label">{t("YOUR PROJECTS")}</p>
     <nav aria-label={t("Project list")}>
-      {projects.map(project => <button key={project.id}
+      {projects.filter(project => !project.archivedAt || project.id === selectedId).map(project => <button key={project.id}
         className={`nav-item ${selectedId === project.id ? 'active' : ''}`}
         aria-current={selectedId === project.id ? 'page' : undefined} disabled={busy}
         onClick={() => onProject(project.id)}>{project.title}</button>)}

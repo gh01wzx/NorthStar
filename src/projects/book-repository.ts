@@ -35,6 +35,11 @@ export function createBookRepository(db: DatabaseSync) {
         .run(entry.id, projectId, entry.kind, entry.ticketId, entry.milestoneId, JSON.stringify(entry.data), entry.at);
     },
     remove(id: string) { db.prepare('DELETE FROM project_log WHERE id=?').run(id); },
+    // The latest time anything of the project was written.
+    touched: (projectId: string) => String(db.prepare(`SELECT MAX(at) AS at FROM (SELECT created_at AS at FROM projects WHERE id=?1 UNION ALL SELECT locked_at FROM project_books WHERE project_id=?1
+      UNION ALL SELECT created_at FROM project_log WHERE project_id=?1 UNION ALL SELECT COALESCE(finished_at,created_at) FROM milestones WHERE project_id=?1
+      UNION ALL SELECT t.updated_at FROM project_tickets t JOIN milestones m ON m.id=t.milestone_id WHERE m.project_id=?1)`).get(projectId)?.at ?? ''),
+    lastMinutes: (projectId: string) => logged.all(projectId, null).map(row => String(row.day)).reduce((last, day) => day > last ? day : last, ''),
     minutes(projectId: string, until: string | null): { day: string; minutes: number }[] {
       const carried = logged.all(projectId, until) as { day: string; minutes: number }[];
       const noted = log.all(projectId).filter(row => row.kind === 'feeling').map(row => ({ at: String(row.at), minutes: (JSON.parse(String(row.data)) as { minutes: number | null }).minutes }))

@@ -1,6 +1,5 @@
 {
   "appId": "dev.focusflow.desktop",
-  "productName": "FocusFlow",
   "directories": { "output": "release", "buildResources": "build" },
   "files": ["dist/src/**/*", "dist/public/**/*", "package.json"],
   "artifactName": "FocusFlow-${version}-${arch}.${ext}",

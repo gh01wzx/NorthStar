@@ -1,7 +1,7 @@
 import { jsonOptions, requestJson } from './request.ts';
 import type { Answers, Entry, PlanStage } from '../shared/book.ts';
-import { parseProjectView } from '../shared/project-codec.ts';
-import type { EntityDraft, ProjectDraft, ProjectView, TicketDraft, TicketDetailsDraft, TicketStatus } from '../shared/projects.ts';
+import { parseProjectView, parseTrail } from '../shared/project-codec.ts';
+import type { EntityDraft, ProjectDraft, ProjectView, TicketDraft, TicketDetailsDraft, TicketStatus, TrailEntry } from '../shared/projects.ts';
 
 export function createProjectClient(transport: typeof fetch = fetch) {
   async function request(path: string, value?: unknown): Promise<ProjectView> {
@@ -11,9 +11,11 @@ export function createProjectClient(transport: typeof fetch = fetch) {
   }
   const change = (kind: string, id: string, action: string, value: unknown = {}) => request(`/api/${kind}/${encodeURIComponent(id)}/${action}`, value);
   return {
+    trail: async (id: string): Promise<TrailEntry[]> => parseTrail(await requestJson(transport, `/api/projects/${encodeURIComponent(id)}/trail`, jsonOptions(undefined), 'Could not read the changes of this project.', 'Could not read the changes of this project.')),
     read: (id?: string) => request('/api/projects' + (id ? `?projectId=${encodeURIComponent(id)}` : '')),
     addProject: (draft: ProjectDraft) => request('/api/projects', draft),
     editProject: (id: string, draft: ProjectDraft) => change('projects', id, 'details', draft),
+    archiveProject: (id: string, archived: boolean) => change('projects', id, 'archive', { archived }),
     deleteProject: (id: string) => change('projects', id, 'delete', { confirm: true }),
     addMilestone: (projectId: string, draft: EntityDraft) => request('/api/milestones', { ...draft, projectId }),
     editMilestone: (id: string, draft: EntityDraft) => change('milestones', id, 'details', draft),

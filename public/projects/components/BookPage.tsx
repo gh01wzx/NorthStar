@@ -1,12 +1,12 @@
 import { t } from '../../workspace/locale.ts';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { copyText, openChat, readClipboard } from '../../../src/client/notes.ts';
 import type { LogEntry } from '../../../src/shared/book.ts';
-import type { ProjectView } from '../../../src/shared/projects.ts';
+import type { ProjectView, TrailEntry } from '../../../src/shared/projects.ts';
 import { CloseIcon, PlusIcon } from '../../today/components/Icons.tsx';
 import { dayText } from '../../today/review-text.ts';
 import { AiAppChoice } from '../../workspace/AiAppChoice.tsx';
-import { answerLines, BOOK_QUESTIONS, bookText, dayOf, earlierLines, effortLine, entryLines, hoursText, isStory, questionOf, questionText, stageTitle } from '../book-text.ts';
+import { answerLines, BOOK_QUESTIONS, bookText, dayOf, earlierLines, trailLines, effortLine, entryLines, hoursText, isStory, questionOf, questionText, stageTitle } from '../book-text.ts';
 import type { BookQuestion } from '../book-text.ts';
 import { analysisNote } from '../note-text.ts';
 import { projectClient as client } from '../useProject.ts';
@@ -22,10 +22,14 @@ export function BookPage({ view, today, state, onPersonas, onClose }: { view: Pr
   const [text, setText] = useState('');
   const [copied, setCopied] = useState('');
   const [asking, setAsking] = useState(false);
+  // How the path changed. The book reads without it while it loads.
+  const [trail, setTrail] = useState<TrailEntry[]>([]);
+  useEffect(() => { let active = true; void client.trail(project.id).then(value => { if (active) setTrail(value); }, () => {}); return () => { active = false; }; }, [project.id, view]);
+  const changes = trailLines(view, trail);
   const of = (kind: LogEntry['kind']) => view.log.filter(entry => entry.kind === kind);
   const removable = (entry: LogEntry) => <button type="button" className="icon-button" disabled={state.busy} aria-label={t('Delete {0}', entryLines(view, entry)[0] ?? '')} title={t('Delete')} onClick={() => void state.run(() => client.removeEntry(entry.id))}><CloseIcon /></button>;
   async function copy() {
-    const whole = bookText(view, today);
+    const whole = bookText(view, today, trail);
     setCopied(await copyText(whole).catch(() => false) || await navigator.clipboard.writeText(whole).then(() => true, () => false) ? 'Copied.' : 'Could not copy it.');
   }
   const most = Math.max(1, ...view.effort.weeks.map(week => week.minutes));
@@ -70,6 +74,8 @@ export function BookPage({ view, today, state, onPersonas, onClose }: { view: Pr
       {view.log.some(isStory) ? <ul className="book-log">{view.log.filter(isStory).map(entry => <li key={entry.id} data-kind={entry.kind}><time dateTime={entry.at}>{dayOf(entry.at)}</time>
         <div>{entryLines(view, entry).map((line, index) => <p key={index}>{line}</p>)}</div>{entry.kind === 'feeling' && removable(entry)}</li>)}</ul>
         : <p className="review-note">{t('Nothing yet. A line after a step, a sign that showed and every crossing end up here.')}</p>}</section>
+    {changes.length > 0 && <section className="book-part glass" aria-label={t('How the path changed')}><h2>{t('How the path changed')}</h2>
+      <ul className="book-log">{changes.map((line, index) => <li key={index}><time dateTime={line.at}>{dayOf(line.at)}</time><div><p>{line.text}</p></div></li>)}</ul></section>}
     <section className="book-part glass" aria-label={t('Effort')}><h2>{t('Effort')}</h2>
       <p>{effortLine(view, today)}</p>
       {view.effort.weeks.length > 0 && <ul className="book-weeks">{view.effort.weeks.map(week => <li key={week.week}><span>{t('Week of {0}', dayText(week.week))}</span><i aria-hidden="true"><b style={{ width: week.minutes / most * 100 + '%' }} /></i><span>{hoursText(week.minutes)}</span></li>)}</ul>}</section>
@@ -77,15 +83,15 @@ export function BookPage({ view, today, state, onPersonas, onClose }: { view: Pr
       {entryLines(view, entry).map((line, index) => <p key={index}>{line}</p>)}</section>)}
     {of('analysis').map(entry => <section key={entry.id} className="book-part glass" aria-label={t('What AI made of it')}><h2>{t('What AI made of it')}<span>{dayOf(entry.at)}</span>{removable(entry)}</h2>
       <pre className="analysis">{entryLines(view, entry).join('')}</pre></section>)}
-    {asking && <AnalysisWindow view={view} today={today} state={state} onClose={() => setAsking(false)} />}
+    {asking && <AnalysisWindow view={view} today={today} trail={trail} state={state} onClose={() => setAsking(false)} />}
   </main>;
 }
 
 // Hands the whole book to an AI app and keeps what it wrote, as text.
-function AnalysisWindow({ view, today, state, onClose }: { view: ProjectView; today: string; state: ProjectController; onClose(): void }) {
+function AnalysisWindow({ view, today, trail, state, onClose }: { view: ProjectView; today: string; trail: TrailEntry[]; state: ProjectController; onClose(): void }) {
   const [pasted, setPasted] = useState('');
   const [error, setError] = useState('');
-  const note = analysisNote(view, today);
+  const note = analysisNote(view, today, trail);
   const keep = (answer: string) => answer.trim() ? void state.run(() => client.addEntry(view.selectedProjectId!, { kind: 'analysis', data: { text: answer.trim().slice(0, 60_000) } }), 'Kept.').then(saved => { if (saved) onClose(); })
     : setError('The clipboard is empty. Copy the answer first.');
   return <ProjectDialog title={t('Let AI read it')} locked={state.busy} onClose={onClose}><div className="cut">

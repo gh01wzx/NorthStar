@@ -55,6 +55,7 @@ Projects is project management for people; AI helps, and code is one kind of pro
 - A step says what to do, the first move, when it is done and what came out of it; more than 30 minutes asks to be cut. The steps of the current stage are numbers one can switch between, so that a whole stage can be prepared at once (owner feedback, 2026-12-01). Progress counts the current stage only.
 - Finishing brings the next step forward at once. An idea can be noted for a later stage and shows up when it comes.
 - Status, waiting and order are in the step's window and the whole path, not on the page. Settings open in a window. Code and GitHub show only in a project about code.
+- **Enough is kept to analyze projects later, without asking more** (owner decision, 2026-12-03): every change of a project, its stages and steps, and every line taken out, with its time; when a step was begun; projects are archived, and only an archived one can be deleted; after 14 quiet days a project asks once whether it goes on, and stopping leads to the review; the AI folder has every project as tables.
 - Projects and Personal connect by hand: a step can be put into Today, a stage into Later where each step gets a day, an idea for later can become a project, and a habit can give its time to a project or carry a step. A step and the task made from it share their status and their note; a habit lends its logged amount. Nothing else moves between them.
 
 ## AI and GitHub

@@ -1,6 +1,45 @@
 import { createHash } from 'node:crypto';
-import { join, resolve } from 'node:path';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
+
+// What stays the same when the app gets another name. It marks the app's folder on a Mac.
+export const APP_ID = 'dev.focusflow.desktop';
+const MARK = '.app-id';
+// The name of the app, as package.json says. A new name needs no change in the code.
+export function productName(): string {
+  for (const up of ['../../package.json', '../../../package.json']) {
+    try {
+      const value: unknown = JSON.parse(readFileSync(new URL(up, import.meta.url), 'utf8'));
+      const name = value && typeof value === 'object' ? (value as Record<string, unknown>).productName : undefined;
+      if (typeof name === 'string' && /^[^/\\:*?"<>|]{1,60}$/.test(name.trim())) return name.trim();
+    } catch { /* Not at this depth. */ }
+  }
+  return 'FocusFlow';
+}
+// The folder that holds everything of the app: every profile with its data and backups, and the notes for AI
+// apps. On a Mac it is Documents/tools data/<the name of the app>. After the app got a new name, the folder of
+// the earlier name is found by its mark and used where it is, so nothing is lost or moved.
+export function productRoot(fallback?: string, home = homedir(), platform: NodeJS.Platform = process.platform, name = productName()): string {
+  if (platform !== 'darwin') return join(localDataDirectory(fallback), 'FocusFlow');
+  const tools = join(home, 'Documents', 'tools data'), named = join(tools, name);
+  if (existsSync(named)) return named;
+  let found: string | undefined;
+  try {
+    found = readdirSync(tools, { withFileTypes: true }).filter(entry => entry.isDirectory())
+      .map(entry => join(tools, entry.name)).find(folder => readFileSync(join(folder, MARK), 'utf8').trim() === APP_ID);
+  } catch { /* No folder yet, or one without a mark. */ }
+  return found ?? named;
+}
+// Makes the Mac folder on the first start and marks it. What an earlier version kept in Application Support is
+// copied there once; the old folder stays as it was.
+export function prepareRoot(root: string, home = homedir(), platform: NodeJS.Platform = process.platform): void {
+  if (platform !== 'darwin') return;
+  const earlier = join(home, 'Library', 'Application Support', 'FocusFlow');
+  if (!existsSync(root) && existsSync(earlier)) cpSync(earlier, root, { recursive: true, errorOnExist: true, force: false });
+  mkdirSync(root, { recursive: true });
+  if (!existsSync(join(root, MARK))) writeFileSync(join(root, MARK), APP_ID + '\n');
+}
 
 export interface LaunchProfile {
   directory: string;
@@ -18,11 +57,13 @@ export function selectProfile(options: {
   packaged: boolean;
   args: readonly string[];
   localDataDirectory: string;
+  // The folder of the app. Without it, a FocusFlow folder in localDataDirectory.
+  root?: string;
   checkoutDirectory: string;
   schemaVersion: number;
   testProfile?: string | undefined;
 }): LaunchProfile {
-  const root = join(options.localDataDirectory, 'FocusFlow');
+  const root = options.root ?? join(options.localDataDirectory, 'FocusFlow');
   const reviewIndex = options.args.indexOf('--review');
   const personal = options.args.includes('--personal');
   if (personal && (reviewIndex !== -1 || options.testProfile)) {
@@ -58,9 +99,10 @@ export function profilePorts(directory: string): number[] {
   return [0, 1, 2, 3, 4].map(step => first + step);
 }
 
-// Notes for AI apps stay outside every profile, so an app that opens one is not a step away from the data.
-export function notesDirectory(dataRoot: string, profileDirectory: string, disposable: boolean): string {
+// Notes for AI apps stay outside every profile, so an app that opens one is not a step away from the data. On a
+// Mac they stay inside the folder of the app, beside the profiles; elsewhere beside that folder.
+export function notesDirectory(root: string, profileDirectory: string, disposable: boolean, platform: NodeJS.Platform = process.platform): string {
   if (disposable) return join(profileDirectory, 'notes');
-  const name = createHash('sha256').update(process.platform === 'win32' ? profileDirectory.toLowerCase() : profileDirectory).digest('hex').slice(0, 8);
-  return join(dataRoot, 'FocusFlow-notes', name);
+  const name = createHash('sha256').update(platform === 'win32' ? profileDirectory.toLowerCase() : profileDirectory).digest('hex').slice(0, 8);
+  return platform === 'darwin' ? join(root, 'ai-notes', name) : join(dirname(root), 'FocusFlow-notes', name);
 }

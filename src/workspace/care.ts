@@ -103,10 +103,12 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
     setTimeout(() => location.restart(), 400).unref?.();
     return { restarting: true as const };
   }
+  // Written only when it changes: opening the data and backing it up must leave the data file as it was.
   function backupError(message: string) {
     folderError = message;
-    const saved = store.careSettings();
-    store.saveCareSettings({ ...(saved && typeof saved === 'object' ? saved : {}), backupError: message });
+    const saved = store.careSettings(), record = saved && typeof saved === 'object' ? saved as Record<string, unknown> : {};
+    if ((typeof record.backupError === 'string' ? record.backupError : '') === message) return;
+    store.saveCareSettings({ ...record, backupError: message });
   }
   function failedBackup() {
     try { backupError(BACKUP_ERROR); }

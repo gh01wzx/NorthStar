@@ -1,6 +1,7 @@
 import { cleanAnswers, cleanPath, endOf, isAnswers, isEntry, isPath, missingAnswers, readAnswers, REMOVABLE } from '../shared/book.ts';
 import type { Answers, Effort, PlanStage } from '../shared/book.ts';
 import type { HabitChoice } from '../shared/projects.ts';
+import { localDay } from '../shared/calendar.ts';
 import { mondayOf } from '../shared/insights.ts';
 import { inFront } from '../shared/path.ts';
 import type { Personas } from './personas-service.ts';
@@ -17,7 +18,7 @@ export function createBooks(repository: ReturnType<typeof createBookRepository>,
   const step = (projectId: string, milestoneId: string, title: string, at: string): string => {
     const id = nextId();
     projects.insertTicket({ id, projectId, milestoneId, title: title.slice(0, 300), description: '', acceptanceCriteria: '', firstStep: '', minutes: null,
-      status: 'backlog', blockReason: '', executionMode: 'manual', createdAt: at, updatedAt: at, result: '', doneAt: null });
+      status: 'backlog', blockReason: '', executionMode: 'manual', createdAt: at, updatedAt: at, result: '', startedAt: null, doneAt: null });
     return id;
   };
   // Makes the stages and steps of a path. The path that comes back names them by their new ids.
@@ -42,6 +43,11 @@ export function createBooks(repository: ReturnType<typeof createBookRepository>,
   return {
     read: repository.find,
     log: repository.log,
+    // The last local day anything happened, minutes of its habits included. A quiet project is asked about.
+    activeOn(projectId: string, effort: Effort): string {
+      const touched = repository.touched(projectId), days = [touched ? localDay(new Date(touched)) : '', ...effort.weeks.length ? [repository.lastMinutes(projectId)] : []];
+      return days.reduce((last, day) => day > last ? day : last, '');
+    },
     effort(projectId: string, today: string): Effort {
       const weeks: Record<string, number> = {}, log = repository.log(projectId);
       const closed = endOf({ milestones: projects.listMilestones(projectId), log, book: repository.find(projectId) }) === 'closed';

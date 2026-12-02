@@ -5,7 +5,7 @@ import { startWorkspaceServer } from '../workspace/server.ts';
 import type { LocalServer } from '../http/local-server.ts';
 import { MigrationError, NewerDatabaseError } from '../database/migrate.ts';
 import { SCHEMA_VERSION } from '../database/schema.ts';
-import { localDataDirectory, notesDirectory, profilePorts, selectProfile } from '../runtime/profile.ts';
+import { localDataDirectory, notesDirectory, prepareRoot, productName, productRoot, profilePorts, selectProfile } from '../runtime/profile.ts';
 import { dataLocationReady, readDataLocation, saveDataLocation } from '../runtime/location.ts';
 import { applyPendingImport } from '../database/data-file.ts';
 import type { CredentialCrypto } from '../github/vault.ts';
@@ -20,7 +20,7 @@ let window: BrowserWindow | null = null;
 let service: LocalServer | undefined;
 let tray: ReturnType<typeof keepInTray> | undefined;
 
-app.setName('FocusFlow');
+app.setName(productName());
 if (process.platform === 'win32') app.setAppUserModelId('dev.focusflow.desktop');
 if (process.argv.includes('--runtime-diagnostic')) {
   void app.whenReady().then(() => { console.log(RUNTIME_MARKER); app.exit(0); }, () => app.exit(1));
@@ -31,9 +31,10 @@ if (process.argv.includes('--runtime-diagnostic')) {
 async function startDesktop(): Promise<void> {
   let preparingProfile = true;
   try {
-    const dataRoot = localDataDirectory(app.getPath('appData'));
+    const dataRoot = localDataDirectory(app.getPath('appData')), root = productRoot(app.getPath('appData'));
+    prepareRoot(root);
     const profile = selectProfile({ packaged: app.isPackaged, args: process.argv,
-      localDataDirectory: dataRoot,
+      localDataDirectory: dataRoot, root,
       checkoutDirectory: app.getAppPath(), schemaVersion: SCHEMA_VERSION,
       testProfile: process.env.FOCUSFLOW_TEST_PROFILE });
     const profileDirectory = profile.directory;
@@ -108,7 +109,7 @@ async function startDesktop(): Promise<void> {
         return [...files, join(profileDirectory, 'codex-profile')].filter(path => existsSync(path));
       };
       service = await startWorkspaceServer({ dataDirectory, profileDirectory, ports: profilePorts(profileDirectory), workspaceLabel: profile.workspaceLabel,
-        github, notesDirectory: notesDirectory(dataRoot, profileDirectory, !!process.env.FOCUSFLOW_TEST_PROFILE), onShutdown: traceShutdown, onInterfaceReady: confirmReady, appVersion: app.getVersion(),
+        github, notesDirectory: notesDirectory(root, profileDirectory, !!process.env.FOCUSFLOW_TEST_PROFILE), onShutdown: traceShutdown, onInterfaceReady: confirmReady, appVersion: app.getVersion(),
         desktop: {
           chooseFolder: () => pickFolder('FocusFlow backups'),
           async saveFile(name: string) {

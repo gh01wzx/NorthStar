@@ -189,6 +189,14 @@ test('an import keeps changes the source still holds in its -wal file', async t 
   await settle();
 });
 
+test('a backup that goes well leaves the data file as it was', async t => {
+  const f = await fixture(t);
+  const before = await readFile(join(f.data, 'tracker.db'));
+  await f.care.backupNow();
+  assert.deepEqual(await readFile(join(f.data, 'tracker.db')), before);
+  assert.equal(f.store.careSettings(), null);
+});
+
 test('backups can wait until the app quits', async t => {
   const f = await fixture(t);
   assert.equal((await f.care.status()).backupMode, 'daily');
