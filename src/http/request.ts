@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { gzipSync } from 'node:zlib';
 
 export class HttpError extends Error {
   readonly status: number;
@@ -11,8 +12,22 @@ export class HttpError extends Error {
 
 export function sendJson(response: ServerResponse, status: number, body: unknown): void {
   if (response.destroyed || response.writableEnded) return;
+  const json = JSON.stringify(body);
+  // The overview repeats shared context for every project to keep the existing response contract.
+  // Browsers can receive those same bytes compressed, without changing the decoded JSON.
+  if (response.req.url?.startsWith('/api/project-actions')) {
+    response.setHeader('Vary', 'Accept-Encoding');
+    const accepted = (response.req.headers['accept-encoding'] ?? '').split(',').map(part => part.toLowerCase().split(';').map(value => value.trim()));
+    const gzip = accepted.find(([name]) => name === 'gzip') ?? accepted.find(([name]) => name === '*');
+    const quality = gzip?.slice(1).find(part => part.trim().startsWith('q='));
+    if (gzip && (quality === undefined || Number(quality.trim().slice(2)) > 0) && json && Buffer.byteLength(json) > 1024) {
+      response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Encoding': 'gzip' });
+      response.end(gzipSync(json, { level: 1 }));
+      return;
+    }
+  }
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
-  response.end(JSON.stringify(body));
+  response.end(json);
 }
 
 export function secureRequest(request: IncomingMessage, response: ServerResponse, origin: string): void {

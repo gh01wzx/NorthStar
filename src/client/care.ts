@@ -1,14 +1,9 @@
+import { jsonOptions, requestJson } from './request.ts';
 import { parseCareStatus, parseDataImport, parseDataMove } from '../shared/care.ts';
 import type { BackupMode, DataImport, DataMove, DataMoveMode } from '../shared/care.ts';
 
 async function request(path: string, body?: unknown): Promise<unknown> {
-  const response = await fetch('/api/care' + path, body === undefined ? { cache: 'no-store' }
-    : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const payload: unknown = await response.json().catch(() => null);
-  if (!response.ok) {
-    const error = payload && typeof payload === 'object' && 'error' in payload ? payload.error : undefined;
-    throw new Error(typeof error === 'string' ? error : 'Could not reach the local service.');
-  }
+  const payload = await requestJson(fetch, '/api/care' + path, jsonOptions(body, { cache: 'no-store' }), 'Could not reach the local service.', null);
   return payload;
 }
 

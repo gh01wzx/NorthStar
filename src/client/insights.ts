@@ -1,14 +1,12 @@
+import { jsonOptions, requestJson } from './request.ts';
 import { parseAiFolder } from '../shared/ai-folder.ts';
 import type { AiTexts } from '../shared/ai-folder.ts';
 import type { DayReview, MonthReview, WeekReview } from '../shared/insights.ts';
 import type { Analysis, Scope, Stats } from '../shared/periods.ts';
 
 async function request(path: string, body?: unknown): Promise<Record<string, unknown>> {
-  const response = await fetch('/api/' + path, body === undefined ? { cache: 'no-store' }
-    : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const payload: unknown = await response.json().catch(() => null);
+  const payload = await requestJson(fetch, '/api/' + path, jsonOptions(body, { cache: 'no-store' }), 'Could not reach the local service.', null);
   const record = payload && typeof payload === 'object' ? payload as Record<string, unknown> : null;
-  if (!response.ok) throw new Error(typeof record?.error === 'string' ? record.error : 'Could not reach the local service.');
   if (!record) throw new Error('Could not read this review.');
   return record;
 }

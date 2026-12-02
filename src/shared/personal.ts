@@ -16,7 +16,9 @@ export interface ScoringRule extends HabitPlan {
   mode: 'minutes' | 'complete';
   // Accumulated quantity uses the legacy minutes field for either unit.
   unit?: 'minutes' | 'count';
+  // Hundredths of a point per logged unit, or per completion.
   rate: number;
+  // Logged units needed for the goal; counts and minutes use the same field.
   target: number;
   // A habit's check-in and maintain amounts on the way to its target. Null uses the defaults.
   start?: number | null;
@@ -59,9 +61,12 @@ export interface ActivityEntry {
   title: string;
   day: string;
   loggedAt: string;
+  // Legacy name: the logged quantity in `unit`, including signed corrections.
   minutes: number;
   unit?: 'minutes' | 'count';
+  // Hundredths of a point per unit, saved with the entry.
   rate: number;
+  // Signed point value in hundredths, not the logged quantity.
   amount: number;
   reference: string | null;
   // When a timed session began and ended. Other records only know when they were saved.

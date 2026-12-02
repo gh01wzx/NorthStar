@@ -1,14 +1,12 @@
+import { jsonOptions, requestJson } from './request.ts';
 import { parseNoteState } from '../shared/notes.ts';
 import type { AiApp, NoteKind, NoteState } from '../shared/notes.ts';
 import { parseProjectView } from '../shared/project-codec.ts';
 import type { ProjectView } from '../shared/projects.ts';
 
 async function request(path: string, body?: unknown): Promise<Record<string, unknown>> {
-  const response = await fetch('/api/' + path, body === undefined ? { cache: 'no-store' }
-    : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const payload: unknown = await response.json().catch(() => null);
+  const payload = await requestJson(fetch, '/api/' + path, jsonOptions(body, { cache: 'no-store' }), 'Could not reach the local service.', null);
   const record = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {};
-  if (!response.ok) throw new Error(typeof record.error === 'string' ? record.error : 'Could not reach the local service.');
   return record;
 }
 export const readNote = async (kind: NoteKind, id: string): Promise<NoteState> => parseNoteState(await request(`notes/${kind}/${id}`));

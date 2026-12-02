@@ -1,14 +1,10 @@
+import { jsonOptions, requestJson } from './request.ts';
 import { parseSelf } from '../shared/personas.ts';
 import type { Self } from '../shared/personas.ts';
 
 export function createSelfClient(transport: typeof fetch = fetch) {
   async function request(path = '', value?: unknown): Promise<Self> {
-    const response = await transport('/api/self' + path, value === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
-    const payload: unknown = await response.json().catch(() => null);
-    if (!response.ok) {
-      const error = payload && typeof payload === 'object' && 'error' in payload ? payload.error : undefined;
-      throw new Error(typeof error === 'string' ? error : 'Could not save. Please try again.');
-    }
+    const payload = await requestJson(transport, '/api/self' + path, jsonOptions(value, { cache: 'no-store' }), 'Could not save. Please try again.', null);
     return parseSelf(payload);
   }
   return {

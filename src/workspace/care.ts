@@ -12,6 +12,7 @@ import type { BackupMode, CareStatus, DataImport, DataMove } from '../shared/car
 const KEPT_BACKUPS = 30;
 const PREFIX = 'daily-';
 const FOLDER_ERROR = 'The backup folder could not be reached. The backup is still saved with your data.';
+const BACKUP_ERROR = 'The backup could not be saved. Check the data folder and try again.';
 
 // What only the desktop app can do. The browser development service has none of them.
 export interface DesktopHooks {
@@ -53,7 +54,8 @@ function inspect(path: string): void {
 
 export function createDataCare(store: CareStore, paths: { data: string; exports: string }, desktop: DesktopHooks = {}, clock: () => Date = () => new Date()) {
   const exportsDirectory = paths.exports;
-  let folderError = '';
+  const previous = store.careSettings();
+  let folderError = previous && typeof previous === 'object' && 'backupError' in previous && typeof previous.backupError === 'string' ? previous.backupError : '';
   // The folder or file last chosen. Moving and importing accept only these.
   let pendingMove: DataMove | null = null;
   let pendingImport: DataImport | null = null;
@@ -101,18 +103,30 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
     setTimeout(() => location.restart(), 400).unref?.();
     return { restarting: true as const };
   }
+  function backupError(message: string) {
+    folderError = message;
+    const saved = store.careSettings();
+    store.saveCareSettings({ ...(saved && typeof saved === 'object' ? saved : {}), backupError: message });
+  }
+  function failedBackup() {
+    try { backupError(BACKUP_ERROR); }
+    catch { console.error(BACKUP_ERROR); }
+  }
   async function backup(): Promise<void> {
-    const snapshot = await store.snapshot(PREFIX + localDay(clock()));
-    await pruneSnapshots(store.backupDirectory, PREFIX, KEPT_BACKUPS);
+    let snapshot: Snapshot;
+    try {
+      snapshot = await store.snapshot(PREFIX + localDay(clock()));
+      await pruneSnapshots(store.backupDirectory, PREFIX, KEPT_BACKUPS);
+    } catch (error) { failedBackup(); throw error; }
     const folder = settings().backupFolder;
-    folderError = '';
+    backupError('');
     if (!folder) return;
     try {
       await mkdir(folder, { recursive: true });
       await copyFile(snapshot.path, join(folder, snapshot.name));
       await copyFile(snapshot.manifestPath, join(folder, snapshot.name + '.json'));
       await pruneSnapshots(folder, PREFIX, KEPT_BACKUPS);
-    } catch { folderError = FOLDER_ERROR; }
+    } catch { backupError(FOLDER_ERROR); }
   }
   // Daily mode makes the first backup of each local day. It runs shortly after opening and then
   // hourly, so an app left in the tray across midnight still makes one.
@@ -134,7 +148,7 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
     status,
     reminders: () => settings().reminders,
     schedule() {
-      const run = () => { void serial(daily).catch(() => {}); };
+      const run = () => { void serial(daily).catch(failedBackup); };
       const first = setTimeout(run, 5000), hourly = setInterval(run, 3_600_000);
       first.unref?.(); hourly.unref?.();
       timers.push(first, hourly);
@@ -152,7 +166,7 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
     },
     clearFolder() {
       save({ backupFolder: '' });
-      folderError = '';
+      if (folderError === FOLDER_ERROR) backupError('');
       return status();
     },
     setPreferences(input: unknown) {
@@ -266,7 +280,7 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
     // In quit mode the data is backed up as the app closes, before the database closes.
     async close() {
       for (const timer of timers) clearTimeout(timer);
-      if (settings().backupMode === 'quit') await serial(backup).catch(() => {});
+      if (settings().backupMode === 'quit') await serial(backup).catch(failedBackup);
       await queue;
     },
   };

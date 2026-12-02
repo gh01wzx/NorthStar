@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createProjectClient } from '../../src/client/projects.ts';
 import type { ProjectView } from '../../src/shared/projects.ts';
+import { createDraftQueue } from './draft-queue.ts';
 
 export const projectClient = createProjectClient();
 
@@ -11,6 +12,18 @@ export function useProject(id: string) {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const busyRef = useRef(false), generation = useRef(0), mounted = useRef(true), shown = useRef('');
+  const drafts = useRef<ReturnType<typeof createDraftQueue<ProjectView>> | null>(null);
+  drafts.current ??= createDraftQueue(async operation => {
+    const token = ++generation.current;
+    try {
+      const next = await operation();
+      if (mounted.current && token === generation.current) { apply(next); setError(''); }
+      return true;
+    } catch (failure) {
+      if (mounted.current) setError(failure instanceof Error ? failure.message : 'Could not save. Please try again.');
+      return false;
+    }
+  }, () => !busyRef.current);
   // An unchanged background refresh keeps the current object, so nothing is drawn again.
   function apply(next: ProjectView) {
     const serialized = JSON.stringify(next);
@@ -20,6 +33,8 @@ export function useProject(id: string) {
   }
   async function refresh() {
     if (busyRef.current) return;
+    await flush();
+    if (busyRef.current || drafts.current!.hasPending()) return;
     const token = ++generation.current;
     try {
       const next = await projectClient.read(id);
@@ -55,21 +70,17 @@ export function useProject(id: string) {
     } catch (failure) {
       if (mounted.current) setError(failure instanceof Error ? failure.message : 'Could not save. Please try again.');
       return false;
-    } finally { busyRef.current = false; if (mounted.current) setBusy(false); }
+    } finally { busyRef.current = false; if (mounted.current) setBusy(false); void flush(); }
   }
-  // Saves a draft in the background, one after the other, without stopping the owner's hands.
-  const queue = useRef<Promise<void>>(Promise.resolve());
+  // Failed drafts stay at the front. Retry, the next edit or a background refresh tries them again
+  // before reading older server data or running an action that depends on the draft.
+  function flush(): Promise<void> {
+    return drafts.current!.flush();
+  }
   function keep(operation: () => Promise<ProjectView>): Promise<void> {
-    queue.current = queue.current.then(async () => {
-      const token = ++generation.current;
-      try {
-        const next = await operation();
-        if (mounted.current && token === generation.current) { apply(next); setError(''); }
-      } catch (failure) { if (mounted.current) setError(failure instanceof Error ? failure.message : 'Could not save. Please try again.'); }
-    });
-    return queue.current;
+    return drafts.current!.keep(operation);
   }
-  return { view, busy, error, message, refresh, keep, run: async (operation: () => Promise<ProjectView>, success = '') => { await queue.current; return run(operation, success); },
+  return { view, busy, error, message, refresh, keep, run: async (operation: () => Promise<ProjectView>, success = '') => { await flush(); return drafts.current!.hasPending() ? false : run(operation, success); },
     clearError: () => setError(''), clear: () => { setError(''); setMessage(''); } };
 }
 export type ProjectController = ReturnType<typeof useProject>;

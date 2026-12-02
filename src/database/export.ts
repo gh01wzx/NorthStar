@@ -24,7 +24,10 @@ export function exportPointRows(db: DatabaseSync): Record<string, unknown>[] {
 // Comma-separated values with a byte order mark, so spreadsheet apps read Chinese text correctly.
 export function toCsv(rows: Record<string, unknown>[], columns: string[]): string {
   const cell = (value: unknown) => {
-    const text = value === null || value === undefined ? '' : String(value);
+    let text = value === null || value === undefined ? '' : String(value);
+    // Text beginning with a formula marker must stay text when opened by a spreadsheet.
+    // Numeric cells, including negative point corrections, keep their numeric value.
+    if (typeof value === 'string' && (/^[\t\r\n]/.test(text) || /^\s*[=+@-]/.test(text))) text = "'" + text;
     return /[",\r\n]/.test(text) ? '"' + text.replaceAll('"', '""') + '"' : text;
   };
   return '﻿' + [columns.join(','), ...rows.map(row => columns.map(column => cell(row[column])).join(','))].join('\r\n') + '\r\n';

@@ -57,4 +57,6 @@ A step is sent as one Issue after the owner saw its text, with saved operation r
 
 ## Making changes
 
+Task and project business rules live separately from their `*-repository.ts` SQL modules. The earlier combined module paths remain as exports for existing callers. The boundary check covers new domain files by default and limits those compatibility entries to exports.
+
 Keep product data out of source and fixtures out of startup. Retain supported migrations and recovery. Run static boundaries and type checking before review. Use the [development guide](DEVELOPMENT.md) for launch and recovery commands and the PR for exact verification evidence.

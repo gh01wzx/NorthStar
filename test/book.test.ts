@@ -42,6 +42,36 @@ async function fixture(t: TestContext) {
   return { root, store, project, view, habit, add: (entry: unknown, at: object = {}) => store.books.add(project.id, { ...entry as object, ...at }), at: (next: Date) => { now = next; } };
 }
 
+test('changing a habit unit preserves historical effort and never mixes counts into a step amount', async t => {
+  const { store, project, habit, view, at } = await fixture(t);
+  const timed = habit('Timed'), counted = habit('Counted', 'count');
+  store.books.save(project.id, { answers: answers({ path, habitIds: [timed.id] }), lock: true });
+  const first = view().tickets[0]!;
+  const second = store.projects.addTicket({ milestoneId: first.milestoneId, title: 'Second', description: '', acceptanceCriteria: '', executionMode: 'manual' });
+  store.ticketHabits.set(first.id, { habitId: timed.id, target: 30 });
+  store.ticketHabits.set(second.id, { habitId: counted.id, target: 7 });
+  timed.log(30); counted.log(7);
+  const entry = store.personal.view().entries.find(item => item.title === 'Timed' && item.minutes > 0)!;
+  assert.equal(view().effort.total, 30);
+  at(new Date(2026, 10, 3, 9)); store.tasks.view();
+  for (const [id, unit] of [[timed.id, 'count'], [counted.id, 'minutes']] as const) {
+    const rule = store.personal.view().rules.find(item => item.subject === id)!;
+    store.personal.mutate('rule', { ...rule, unit, category: 'habit' });
+  }
+  assert.equal(view().effort.total, 30, 'The original 30 minutes stay minutes; yesterday\'s 7 counts do not become minutes.');
+  for (const [id, unit, minutes] of [[timed.id, 'count', 11], [counted.id, 'minutes', 19]] as const) {
+    const task = store.tasks.view().due.find(item => item.recurrenceId === id)!;
+    store.personal.mutate('log', { id: randomUUID(), subject: task.id, day: '2026-11-03', unit, minutes });
+  }
+  assert.equal(view().effort.total, 49);
+  const links = store.ticketHabits.links();
+  assert.deepEqual([links[first.id]!.amount, links[second.id]!.amount], [11, 19]);
+  store.personal.mutate('edit', { id: randomUUID(), subject: entry.id, minutes: 15 });
+  assert.equal(view().effort.total, 34);
+  store.personal.mutate('reverse', { id: randomUUID(), subject: entry.id });
+  assert.equal(view().effort.total, 19);
+});
+
 test('the answers are a draft until they are locked, and never change afterwards', async t => {
   const { store, project, view, add, at } = await fixture(t);
   assert.deepEqual([view().book, view().log, view().effort], [null, [], { total: 0, week: 0, weeks: [] }]);

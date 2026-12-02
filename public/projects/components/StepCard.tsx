@@ -35,21 +35,28 @@ function Details({ step, view, state, typing, onNext }: { step: ProjectTicket; v
   // Changed elsewhere, in the window of the step or in Today: the lines follow.
   useEffect(() => {
     const now = { first: step.firstStep, done: step.acceptanceCriteria, result: step.result };
-    if (now.first !== saved.current.first) setFirst(now.first);
-    if (now.done !== saved.current.done) setDone(now.done);
-    if (now.result !== saved.current.result) setResult(now.result);
+    const before = saved.current;
+    if (now.first !== before.first) setFirst(value => value.trim() === before.first ? now.first : value);
+    if (now.done !== before.done) setDone(value => value.trim() === before.done ? now.done : value);
+    if (now.result !== before.result) setResult(value => value.trim() === before.result ? now.result : value);
     saved.current = now;
   }, [step.firstStep, step.acceptanceCriteria, step.result]);
   const fixed = !!step.coding?.issueNumber || step.status === 'done', habit = view.habits?.[step.id];
   function saveText() {
     if (first.trim() === saved.current.first && done.trim() === saved.current.done) return;
-    saved.current = { ...saved.current, first: first.trim(), done: done.trim() };
-    void state.keep(() => client.editTicket(step.id, { title: step.title, description: step.description, acceptanceCriteria: done.trim(), firstStep: first.trim(), minutes: step.minutes }));
+    void state.keep(async () => {
+      const next = await client.editTicket(step.id, { title: step.title, description: step.description, acceptanceCriteria: done.trim(), firstStep: first.trim(), minutes: step.minutes });
+      saved.current = { ...saved.current, first: first.trim(), done: done.trim() };
+      return next;
+    });
   }
   function saveResult() {
     if (result.trim() === saved.current.result) return;
-    saved.current = { ...saved.current, result: result.trim() };
-    void state.keep(() => client.setResult(step.id, result.trim()));
+    void state.keep(async () => {
+      const next = await client.setResult(step.id, result.trim());
+      saved.current = { ...saved.current, result: result.trim() };
+      return next;
+    });
   }
   const choices = view.habitChoices ?? [];
   return <form ref={form} className="step-details" aria-label={t('About this step')} onSubmit={event => { event.preventDefault(); saveText(); saveResult(); onNext?.(); }} onKeyDown={event => {

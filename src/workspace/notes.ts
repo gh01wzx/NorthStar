@@ -3,7 +3,7 @@ import { isAbsolute, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { ANSWER_LIMIT, appLink, chatLink, isAiApp, LINK_LIMIT, readAnswer } from '../shared/notes.ts';
 import type { NoteKind, NoteState } from '../shared/notes.ts';
-import type { Split } from '../projects/split.ts';
+import type { Split } from '../projects/split-service.ts';
 import { ProjectInputError } from '../projects/validation.ts';
 
 const NOTE = 'NOTE.md', ANSWERS = ['answer.json', 'answer.md'];

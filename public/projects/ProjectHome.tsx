@@ -18,14 +18,19 @@ export function ProjectHome({ onWorkspaceChange, onPage, onProject, onNewProject
   const [error, setError] = useState('');
   const [finished, setFinished] = useState(false);
   const mounted = useRef(true);
+  const loading = useRef(false);
   async function refresh() {
+    if (loading.current) return;
+    loading.current = true;
     try {
       const next = await client.read();
       if (mounted.current) { setViews(next); setError(''); }
       // Asks GitHub about the pull requests of steps there. Without a connection nothing changes.
+      if (!next.some(view => view.tickets.some(ticket => ticket.status !== 'done' && ticket.coding?.issueNumber))) return;
       const checked = await client.check().catch(() => null);
       if (mounted.current && checked) setViews(checked);
     } catch { if (mounted.current) setError('Could not load projects.'); }
+    finally { loading.current = false; }
   }
   useEffect(() => {
     mounted.current = true;
@@ -34,9 +39,9 @@ export function ProjectHome({ onWorkspaceChange, onPage, onProject, onNewProject
     window.addEventListener('focus', visible);
     return () => { mounted.current = false; window.removeEventListener('focus', visible); };
   }, []);
-  const rows = (views ?? []).map(view => ({ view, project: view.projects[0]!, place: placeOf(view) }));
-  const done = rows.filter(row => endOf(row.view) === 'closed'), open = rows.filter(row => !done.includes(row));
-  const line = ({ view, place }: typeof rows[number]) => endOf(view) === 'review' ? t('Time to look back.') : place.now ? place.now.title : !place.stage ? t(view.book?.lockedAt ? 'Which way leads there?' : 'Think it through first.') : !place.steps.length ? t('Which small steps do you begin with?')
+  const rows = (views ?? []).map(view => ({ view, project: view.projects[0]!, place: placeOf(view), end: endOf(view) }));
+  const done = rows.filter(row => row.end === 'closed'), open = rows.filter(row => row.end !== 'closed');
+  const line = ({ view, place, end }: typeof rows[number]) => end === 'review' ? t('Time to look back.') : place.now ? place.now.title : !place.stage ? t(view.book?.lockedAt ? 'Which way leads there?' : 'Think it through first.') : !place.steps.length ? t('Which small steps do you begin with?')
     : place.waiting.length ? t('Everything left here is waiting.') : t('Is it there now: {0}?', place.stage.title);
   return <WorkspaceShell workspace="projects" busy={false} onWorkspaceChange={onWorkspaceChange}
     navigation={<ProjectNavigation projects={rows.map(row => row.project)} page="overview" busy={false} onOverview={() => {}} onPage={onPage} onProject={onProject} onNewProject={onNewProject} />}>
