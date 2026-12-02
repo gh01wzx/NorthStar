@@ -1,50 +1,55 @@
-# GitHub project connection
+# Connecting GitHub
 
-Setup reads metadata and saves a local project link. A separate explicit decision sends one ticket as an Issue. FocusFlow pushes no code, opens no pull request and merges nothing; your AI app and you do that with your own Git access. New live authorization and writes remain unverified.
+A project about code can link a GitHub repository. FocusFlow then does two things, each only when you choose it:
 
-## Authorization decision
+- It sends one step as an Issue, after you have read its full text.
+- It watches for a pull request that closes that Issue, and marks the step Done when the pull request merges.
 
-| Route | Local desktop fit | Access and limitations | Decision |
-| --- | --- | --- | --- |
-| GitHub App device flow | Client ID only; no embedded secret or callback server | Fine-grained permissions and selected installations; user reviews the App at GitHub | Implemented for review |
-| OAuth App device flow | Also avoids a client secret | Broad repository scopes for private work; less precise than a GitHub App | Not selected |
-| Fine-grained personal access token | Optional manual setup | User selects repositories/permissions, copies, rotates and revokes the secret | Implemented alternative; explicit encrypted-storage consent |
+FocusFlow never pushes code, opens a pull request or merges. You and your AI app do that with your own Git access.
 
-Repository metadata read access is sufficient for connection. Sending a ticket needs Issues read/write; following its pull request needs Pull requests read. The owner grants access at GitHub explicitly; the app never broadens scopes.
+## Ways to sign in
 
-## Try with your own App
+| Way | What you do | Choice |
+| --- | --- | --- |
+| GitHub App with device flow | Register your own App, then approve it with a code at GitHub. No secret is stored in FocusFlow. | Recommended |
+| Fine-grained personal access token | Create a token for one repository and paste it. You renew and revoke it yourself. | Alternative |
+| OAuth App | Needs broad repository access. | Not supported |
 
-1. Use the source desktop build and a separate review profile: `.\Start-FocusFlow.cmd --review github-connection` on Windows or `./Start-FocusFlow.command --review github-connection` on Mac.
-2. At GitHub App settings, register an App you control, enable Device Flow, and select read-only Repository metadata. Do not add repository content or Issue write permissions for this step. Install it on selected repositories you intend to inspect.
-3. In Projects, open a project, choose **Settings**, turn on **This project is about code**, open **Code and GitHub**, choose **Connection settings**, paste the App client ID and choose **Authorize GitHub**.
-4. Open the official device page and enter the displayed code. Inspect the App name, permissions and repository selection before approving. Return to FocusFlow.
-5. Check the account and repositories. The first 100 accessible repositories are offered; another accessible repository can be entered as owner/name.
-6. Inspect the repository. Confirm its full name and Public/Private label, select the confirmation card, then choose Connect repository.
-7. Restart the same profile and check its link. Disconnect this profile; project tasks must remain.
+Permissions needed:
 
-Registering an App and live account authorization are owner actions, not automated test steps. No live authorization was performed during implementation.
+- Connect: Repository **Metadata** (read).
+- Send a step: **Issues** (read and write).
+- Follow its pull request: **Pull requests** (read).
 
-Alternatively, open Connection settings, follow the official fine-grained token link, choose only the intended repository and permissions, paste the token into the password field and confirm encrypted local storage. Submit clears the input; the token is not returned in status responses and is never part of a note. A refused new token does not invalidate a different existing saved connection. Keep token creation/revocation under your own account control.
+FocusFlow never asks for more than you granted.
 
-## Storage and failures
+## Set it up
 
-The desktop uses Electron's asynchronous safeStorage API with Windows DPAPI or the macOS Keychain. On a Mac, allow Keychain access when prompted to save or reopen a connection. Only encrypted bytes are written to `github/connection.bin` within the selected profile, outside `data/tracker.db`. No token is returned to the renderer. Unavailable OS protection refuses connection rather than writing plaintext. If saved credentials cannot be opened while OS protection is available, local disconnect remains available to reset only the GitHub connection. Protection is against other operating system users; it does not protect against another process already running as the same user.
+Try it first in a separate workspace: `./Start-FocusFlow.command --review github` (Mac) or `.\Start-FocusFlow.cmd --review github` (Windows).
 
-Device codes are memory-only. The encrypted vault retains supported device-flow refresh tokens and rotates them with the access token. An older connection may require one authorization to acquire a refresh token. Revoked access and failed renewal require explicit authorization. Local disconnect clears credentials and keeps project links for reconnection. GitHub App settings handle remote revocation separately.
+1. In GitHub's App settings, register an App you own. Turn on **Device Flow** and give it the permissions above. Install it on the repositories you want.
+2. In FocusFlow, open a project, choose **Settings**, turn on **This project is about code**, open **Code and GitHub** and choose **Connection settings**.
+3. Paste the App's client ID and choose **Authorize GitHub**. Open the GitHub page, enter the code shown, check the App and its permissions, and approve.
+4. Back in FocusFlow, pick the repository (or type `owner/name`), check its name and whether it is public or private, tick the confirmation and choose **Connect repository**.
 
-The section in the project's settings window separates the account, repository selection and connection settings. Setup shows when disconnected and behind a button after connection. All actions use the shared button styles; repository confirmation uses an explicit toggle card.
+For a token instead: in **Connection settings**, follow the link to create a fine-grained token for that one repository, paste it and confirm.
 
-The browser-only app keeps projects available but cannot connect GitHub. No automatic sign-in, App registration, account scope change or external test write runs on launch. Network failures, rejected permissions and rate limits provide readable messages. The user may cancel locally; an already issued device code remains governed by GitHub's expiry.
+**Disconnect** removes the saved sign-in and keeps the project's link, so you can connect again.
 
-## Verification boundaries
+## How the sign-in is stored
 
-Unit/integration tests use simulated GitHub responses, disposable storage and real local HTTP. Windows installed smoke tests exercise actual safeStorage encryption/decryption and simulated repository confirmation/publication UI. These checks cannot prove a live App installation, current provider policy or real account access. An implementation may merge under the owner's explicit batch authorization; live authorization/write acceptance remains recorded separately until demonstrated at an exact build.
+The sign-in is encrypted with Electron's safeStorage: the Mac Keychain or Windows DPAPI. Only the encrypted bytes are saved, in `github/connection.bin` in the profile, apart from your task data. The interface never receives the token. Without system encryption, FocusFlow refuses to connect rather than save plain text. On a Mac, allow Keychain access when asked.
 
-Official references:
+This protects against other users of the computer, not against other programs running as you.
+
+A GitHub App sign-in renews itself. If access is revoked or renewal fails, sign in again. The browser-only version cannot connect to GitHub.
+
+## What the tests cover
+
+Tests use a simulated GitHub and throwaway folders. They cannot prove a real App installation or real account access; check those yourself on the build you use.
+
+## GitHub documentation
 
 - [GitHub App user tokens and device flow](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app)
-- [OAuth device flow and polling rules](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#device-flow)
-- [OAuth App scopes](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps)
-- [Repository metadata API](https://docs.github.com/en/rest/repos/repos)
-- [Issue list, create and update API and required permissions](https://docs.github.com/en/rest/issues/issues)
+- [Issues API and permissions](https://docs.github.com/en/rest/issues/issues)
 - [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage)

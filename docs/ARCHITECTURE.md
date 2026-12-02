@@ -1,64 +1,80 @@
 # Architecture
 
-FocusFlow runs a React renderer, a loopback HTTP service and SQLite on the same computer. Electron selects the data profile before opening the service. The browser development entry uses the same service. The renderer receives state and submits checked requests through typed clients. Besides React, the renderer may use only the Motion animation library; the Inter interface font is copied from its package at build time and served by the local service.
+FocusFlow is three parts on one computer: a React interface, a local HTTP service on the loopback address, and SQLite. Electron picks the data profile, starts the service and opens the window. `npm run start:web` runs the same service for a browser. The interface talks to the service only through typed clients. Besides React, the interface uses only the Motion animation library. The Inter font is copied from its package at build time and served locally.
 
 ## Code map
 
-| Area | Entry points |
+| Area | Where |
 | --- | --- |
-| Desktop and startup readiness | [Desktop entry](../src/desktop/main.ts), [tray](../src/desktop/tray.ts), [profile selection](../src/runtime/profile.ts), [startup checks](../src/runtime/startup.ts) |
-| UI | [Workspace shell](../public/workspace/WorkspaceShell.tsx), [Personal](../public/today/TodayApp.tsx), [Projects](../public/projects/ProjectsApp.tsx) |
-| Requests and composition | [Client modules](../src/client), [HTTP checks](../src/http/request.ts), [workspace service](../src/workspace/server.ts), [store composition](../src/workspace/store.ts) |
-| Personal tasks, recurrence and points | [Tasks](../src/tasks), [calendar rules](../src/shared/calendar.ts), [habit rules](../src/shared/habits.ts) |
-| Ideas for later, goals and long-term history | [ideas](../src/tasks/someday.ts), [goals](../src/tasks/goals.ts), [history marks](../src/shared/history.ts) |
-| Reviews and statistics | [Review rules](../src/shared/insights.ts), [periods](../src/shared/periods.ts), [statistics](../src/shared/stats.ts), [review data](../src/tasks/insights.ts), [wording](../public/today/review-text.ts) |
-| Files for AI tools | [Folder](../src/workspace/ai-folder.ts), [instructions and reports](../public/workspace/ai-texts.ts) |
-| Backups, export, start at login and reminders | [Data care](../src/workspace/care.ts), [export](../src/database/export.ts), [reminder checks](../public/workspace/useReminders.ts) |
-| Projects, the step in front, and links to Personal | [Projects](../src/projects), [the path](../src/shared/path.ts), [steps in Today](../src/projects/today.ts), [habits that carry a step](../src/projects/habits.ts), [the book](../src/projects/book.ts) and [its rules](../src/shared/book.ts) |
-| Notes for an AI app | [Links and answers](../src/shared/notes.ts), [note folders](../src/workspace/notes.ts), [rows and cutting](../src/projects/split.ts), [wording](../public/projects/note-text.ts) |
-| GitHub and linked work | [GitHub](../src/github), [publication](../src/publication), [comparison](../src/sync) |
-| Database and recovery | [Database](../src/database), [recovery instructions](DEVELOPMENT.md#backup-and-recovery) |
+| Desktop, tray, profiles, start at login | [desktop](../src/desktop/main.ts), [tray](../src/desktop/tray.ts), [profiles](../src/runtime/profile.ts), [startup checks](../src/runtime/startup.ts), [Mac login agent](../src/runtime/login-agent.ts) |
+| Interface | [shell](../public/workspace/WorkspaceShell.tsx), [Personal](../public/today/TodayApp.tsx), [Projects](../public/projects/ProjectsApp.tsx) |
+| Requests and service | [clients](../src/client), [request checks](../src/http/request.ts), [service](../src/workspace/server.ts), [store](../src/workspace/store.ts) |
+| Tasks, repeats, habits, points | [tasks](../src/tasks), [calendar](../src/shared/calendar.ts), [habits](../src/shared/habits.ts) |
+| Later, goals, history | [ideas](../src/tasks/someday.ts), [goals](../src/tasks/goals.ts), [history](../src/shared/history.ts) |
+| Reviews and statistics | [review rules](../src/shared/insights.ts), [periods](../src/shared/periods.ts), [statistics](../src/shared/stats.ts), [review data](../src/tasks/insights.ts), [wording](../public/today/review-text.ts) |
+| AI folder | [folder](../src/workspace/ai-folder.ts), [instructions](../public/workspace/ai-texts.ts) |
+| Backups, export, reminders | [data care](../src/workspace/care.ts), [export](../src/database/export.ts), [reminders](../public/workspace/useReminders.ts) |
+| Projects | [projects](../src/projects), [path](../src/shared/path.ts), [steps in Today](../src/projects/today.ts), [habits for steps](../src/projects/habits.ts), [book](../src/projects/book.ts), [book rules](../src/shared/book.ts) |
+| Notes for AI apps | [links and answers](../src/shared/notes.ts), [note folders](../src/workspace/notes.ts), [cutting steps](../src/projects/split.ts), [wording](../public/projects/note-text.ts) |
+| GitHub | [GitHub](../src/github), [publication](../src/publication), [linked work](../src/sync) |
+| Database | [database](../src/database), [recovery](DEVELOPMENT.md#backup-and-recovery) |
 
-## State and boundaries
+## Layers
 
-UI components own drafts and visual state. A few Personal conveniences live only in the browser: the running timer, whether today was closed, the reviewed week and month, the last view of Reviews, folded cards and the AI app chosen last ([local state](../public/today/local-state.ts)); saved tasks, logs and focus are the record. Controllers load, save and reconcile through local clients. The HTTP service checks request origin, input and scope before calling domain services. Services own business rules and use typed repositories for SQL. Workspace composition passes one transaction into operations that must commit together.
+- **Components** own drafts and what is on screen. A few view settings live only in the browser ([local state](../public/today/local-state.ts)): the running timer, folded cards, the last review period, the chosen AI app. Saved records are the truth.
+- **Controllers** load and save through the clients.
+- **The HTTP service** checks origin, input and scope, then calls services.
+- **Services** hold the rules. **Repositories** (`*-repository.ts`) hold the SQL. Work that must commit together shares one transaction.
 
-The desktop confirms app readiness only after the renderer has loaded usable task data. Personal also waits up to two seconds for points, so the first screen does not shift after the window opens. Closing the window hides it to the tray or menu bar; Quit from the tray menu shuts the app down. Automated previews skip the tray and close normally. A blank window or stalled startup has a bounded failure path. Shutdown stops transport and owned services and drains accepted handlers before closing SQLite. The local service makes verified snapshots once a day or at quit, and serializes backups, exports and imports. An import is staged beside the data file and applied at the next start, before the database opens. For reminders it decides which habits are due; the renderer writes the text in the chosen language and the desktop shows it from the tray. A start at login passes `--background`, which keeps the window hidden after readiness. Windows uses its login item; a Mac uses a launch agent ([login agent](../src/runtime/login-agent.ts)), because a Mac login item cannot pass arguments to a source run. Everyday and review launches use separate directories. The everyday profile may keep its data folder elsewhere: moving makes a verified copy, keeps replaced data as a backup file and restarts the app on the new folder. Fresh databases start without example tasks.
+`npm run check:boundaries` enforces these layers. Older combined modules (such as `src/projects/book.ts`) only re-export their repository and service.
 
-Each Personal scoring rule also stores its habit plan: cue, time, place, two-minute version, pairing and identity, plus optional check-in and maintain amounts on the way to the target. A goal bonus is an earned entry with no minutes and no rate. Personal recurrence follows the local calendar. Month-based schedules (repeating tasks only) keep the day of month they start on, falling on the last day of shorter months. The store catches up missed periods before servicing task requests. Logging and points are transactional. Accumulated logs carry a minutes or count unit and their original rate. The legacy minutes quantity field stores either unit; an appended migration preserves existing minute logs. Repeated tasks and habits share this logging behavior, with separate category progress. History uses dated entries and original scoring rates, including when a duration log is corrected. Personal data never enters a project's note.
+## Desktop
 
-Every saved plan also appends a dated plan version, so history and reviews judge a day by the plan it had. Versions older than this table are recovered once, read-only, from local backups and marked as recovered. Entries may store when an activity started and ended; without them a start is worked out from the saved time and used only when it is plausible.
+- The window counts as ready only after the interface has loaded real task data. A blank window or a stuck start fails with a clear message.
+- Closing the window hides it to the tray or menu bar. **Quit** shuts down: it stops the service, finishes accepted requests, then closes SQLite.
+- If the page process ends after startup, the window reloads it, at most three times a minute.
+- Start at login passes `--background`, which keeps the window hidden. Windows uses its login item. A Mac uses a launch agent, because a Mac login item cannot pass arguments to a source run.
+- On a Mac the launcher opens the app with `open`, so it belongs to no Terminal window or editor.
+- The service makes checked backups daily or at quit, and runs backups, exports and imports one at a time. An import is applied at the next start, before the database opens.
+- For reminders, the service decides which habits are due. The interface writes the text in the chosen language; the desktop shows it.
 
-Reviews are computed from saved records when they are opened; only week notes are stored. (Migration 34 also made `personal_experiments`, which nothing uses now; applied migrations stay as they are.) `stats.ts` holds exact tests, ranges and the correction for many tests, and knows nothing about habits. `insights.ts` turns records into achievements, comparisons and patterns without reading the clock or the database; `periods.ts` builds the two views of Reviews on it, data that was counted (today included) and analysis of days that are over. The service keeps the records it read until something is saved, so moving between periods reads nothing again. A run has one rule, `runsOf`, for a habit's card and for the longest run. Pattern tests use 182 days, keep the newest 56 aside to confirm what the earlier days suggest, and share one Benjamini-Hochberg correction. Wording stays in the renderer. The screen shows one sentence and opens details on request; counts, ranges and test results go into the monthly report of the AI folder.
+## Personal
 
-The AI folder is the one automatic place where Personal data leaves the profile, and only as local files after the owner picks a folder. FocusFlow writes only inside a `FocusFlow-AI` folder it marked as its own, refuses links and folders with other files, and never writes to its `ai` subfolder. It reads back one analysis file per month and shows it as plain text.
+- Each scoring rule stores its habit plan. Every saved plan also adds a dated plan version, so a past day is judged by the plan it had.
+- Repeats follow the local calendar. Monthly repeats keep their day, or the last day of a shorter month. The store catches up missed periods before it answers task requests.
+- Logs carry minutes or counts and the rate at the time. Points and logs are written in one transaction.
+- Reviews are worked out from saved records when opened; only week notes are stored. `stats.ts` holds the statistics and knows nothing about habits. `insights.ts` turns records into achievements and patterns without reading the clock or the database. Pattern tests use 182 days, keep the newest 56 to confirm, and share one Benjamini-Hochberg correction. `runsOf` is the one rule for runs.
+- The AI folder is the only automatic way Personal data leaves the profile, and only as local files in a folder the owner picked. FocusFlow writes only inside its own `FocusFlow-AI` folder and never writes to its `ai` subfolder.
+- Personal data never goes into a project's note, except the book's note: the project's habits and their hours.
 
-Projects calls a milestone a stage and a ticket a step; code and data keep the older names. `placeOf` derives where a project stands from saved data: the first stage without `finished_at`, its steps in order without those that were cut, the first one that can be worked on, and what is waiting. A stage is finished only by the owner. A cut step keeps the list of its parts in `ticket_ai` and waits for them through prerequisites; it is done with the last part and open again with one of them, level by level, in the same write.
+## Projects
 
-A step put into Today makes a task and a link (`ticket_tasks`), which remembers the step's status before and the task status it last followed. Inside every task or project transaction the store applies what changed on either side since then, so no state depends on which page was open. Only the status moves between them; the note of such a task is the step's `result`, stored once, and any other task keeps its note in `task_notes`. A habit that carries a step (`ticket_habits`) is read, never written: the amount is the sum of what was logged for it since the link, and Today names the step only while its stage is the current one. Project views carry these amounts for the owner's eyes.
+- Code and data call a stage a `milestone` and a step a `ticket`.
+- `placeOf` works out where a project stands: the first unfinished stage, its steps in order, the first one that can be worked on, and what is waiting. Only the owner finishes a stage.
+- A cut step lists its parts in `ticket_ai` and waits for them. It is done with its last part.
+- **Step in Today:** `ticket_tasks` links a step to a task. Every task or project transaction applies changes from either side, so the state never depends on which page was open. Only status moves; the task's note is the step's `result`.
+- **Habit for a step:** `ticket_habits` is read only. The amount is the sum logged since the link.
+- **Step in Later:** `ticket_someday` links a step to an idea. Anything that makes it pointless removes it in the same transaction.
+- **The book:** `project_books` holds the answers as JSON, locked once. `project_log` holds what happened since. The service refuses to change locked answers or remove drifts, additions, crossings and reviews. `begin` creates the stages and steps from the path and adds new persona lines. `readAnswers` reads books saved in older forms. `endOf` and `dueOf` work out whether a project is open, waiting for review or closed. Effort is never stored; it is worked out from logged minutes.
+- **The trail:** database triggers write every change to a project, stage or step, and every line taken out of a book, into `project_trail` with before and after as JSON. A trigger also sets a step's `started_at`. `archived_at` hides a project; only archived projects can be deleted. `tables.ts` writes projects as CSV for the AI folder.
+- **Personas** (`personas`, `persona_traits`) and `ideal_life` belong to no project. A book keeps a line's wording as it was.
 
-The book of a project is `project_books` (the answers as JSON, locked once) and `project_log` (what happened since, in order). The service refuses to change locked answers and to remove drifts, additions, crossings and reviews; only the linked habits may change. Adding a crossing finishes its stage unless the decision is to stop, and adding a drift inserts the step that puts it right before the first open one, in the same write. An addition with a rule is one more way to fail; `guardsOf` joins these with the locked ones. Until the lock the path, with ids of its own, is only part of the answers; `begin` then makes its stages and steps, adds new lines to the personas, and puts the real ids into the locked answers. `readAnswers` reads books saved with an earlier form of the questions, which stay as they were saved: what still has a place moves there and the rest is in `earlier`, to be read. Log entries of a kind that is no longer used are left out. `endOf` and `dueOf` derive from the log whether a project is open, waits for its review or is closed, and whether the day written down has come. Effort is never stored: it is the minutes logged for the linked habits between the lock and the review, for habits of steps between the link and `done_at`, and the minutes noted with a line.
+## Notes for AI apps
 
-Nothing of a project changes without a trace: triggers write every insert, change and deletion of a project, stage or step, and every line taken out of a book, into `project_trail` with before and after as JSON, whichever code path made it. Its time is the clock of the database, not the one the service was given. A trigger also sets `started_at` of a step the first time it is in progress. `archived_at` keeps a project out of the lists; deleting needs it, and takes the trail with it. `activeOn` is the last local day anything was written or a habit of the project gave minutes. `tables.ts` turns every project into the CSV files of the AI folder, with words left out when titles are hidden.
+FocusFlow calls no model. The interface writes a note from project data in the chosen language.
 
-Personas (`personas`, `persona_traits`) and the ideal life (`ideal_life`) belong to no project, so deleting one leaves them; a trait keeps the name of the project it came from. Books keep the wording of a line as it was and its id. `learn` adds a line or, when the persona has it already, what was seen of it. Crossings count at the line whether it was held. A step in Later is an idea with a link (`ticket_someday`); whatever makes it pointless there removes it in the same transaction, and giving it a day makes the task and the link to Today.
+- A plain conversation needs no folder. A short note goes in the link; a longer one is copied. Only Claude supports a link that fills in a conversation; for ChatGPT the note is copied.
+- A note answered in a file gets its own folder outside every profile (see [data paths](DEVELOPMENT.md#data-paths)), so the AI app sees that note and no data. Its id is in `ai_notes`. Notes are removed after use, or after 30 days.
+- A code step opens in the project folder, with the note in the link, or in a file when the link would be too long.
+- The desktop opens only the fixed Claude and ChatGPT link forms, and only when an installed app handles them. No link sends anything or picks a model.
+- `readAnswer` reads JSON or a plain list from the answer, keeps at most seven items and shows the rest as text.
 
-## Notes for an AI app
-
-FocusFlow calls no model. The renderer writes a note in the chosen language from project data; only the note of the whole book adds the project's effort. A note that is answered in a file is a folder of its own outside every profile (`FocusFlow-notes` beside the profile root), so the AI app that opens it sees that note and no data; its id is in `ai_notes`. The answer is read from a plain file there of limited size, from the clipboard after a click, or pasted. `readAnswer` takes JSON anywhere in the text or a plain list, keeps at most seven entries and returns the rest as text. What the owner ticks becomes rows still to be saved or lines of the log.
-
-An ordinary conversation needs no folder: a short note is in the link, a longer one is copied and the link opens an empty conversation. Only Claude documents such a link; for ChatGPT the note is copied. Notes are removed after use, and after 30 days otherwise.
-
-A code step is handed over in the project's folder, with the note inside the link, or as a file the link names when it would be too long for the system. The service builds links from a fixed form for Claude and ChatGPT; the desktop opens only these forms, and only when an installed app answers to them. No link sends anything by itself or can choose a model. Where no app opens, the note is copied.
-
-Tables of the earlier in-app planning, coding, approval and preview stay in the database, because applied migrations stay as they are. Nothing reads them, apart from the list of a step's parts in `ticket_ai`.
+Tables from the earlier in-app AI planning and coding stay in the database, because applied migrations never change. Nothing reads them except `ticket_ai`.
 
 ## GitHub
 
-A step is sent as one Issue after the owner saw its text, with saved operation receipts. A lost reply is reconciled against remote evidence before another write. When All projects opens, at most every five minutes for a step, FocusFlow looks for a pull request whose text closes the Issue. An open one moves the step to Review and is not kept, because anyone can open one; a merged one is linked and makes the step Done. GitHub credentials use desktop OS-protected storage, separate from project records.
+A step is sent as one Issue after the owner has read it, with saved receipts. A lost reply is checked against GitHub before another write. When **All projects** opens, at most every five minutes per step, FocusFlow looks for a pull request that closes the Issue: an open one moves the step to Review, a merged one makes it Done. The GitHub sign-in uses the system's protected storage, apart from project data. See [Connecting GitHub](GITHUB_CONNECTION.md).
 
-## Making changes
+## Changing the code
 
-Task and project business rules live separately from their `*-repository.ts` SQL modules. The earlier combined module paths remain as exports for existing callers. The boundary check covers new domain files by default and limits those compatibility entries to exports.
-
-Keep product data out of source and fixtures out of startup. Retain supported migrations and recovery. Run static boundaries and type checking before review. Use the [development guide](DEVELOPMENT.md) for launch and recovery commands and the PR for exact verification evidence.
+Keep product data out of source and fixtures out of startup. Add migrations, never edit applied ones. Run `npm run typecheck` before review. Commands and recovery are in [Development](DEVELOPMENT.md).

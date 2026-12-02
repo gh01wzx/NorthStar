@@ -6,7 +6,7 @@
   "type": "module",
   "main": "dist/src/desktop/main.js",
   "author": "gh01wzx",
-  "description": "Local-first personal tasks and project delivery.",
+  "description": "Personal tasks, habits and projects, kept on your own computer.",
   "engines": {
     "node": ">=24.12.0 <25"
   },

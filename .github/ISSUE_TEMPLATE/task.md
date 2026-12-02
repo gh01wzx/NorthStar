@@ -1,23 +1,22 @@
 ---
 name: Small task
-about: Describe one change and how to check it.
+about: One change and how to check it.
 title: ""
 labels: user story
 ---
 
 ## Why this helps
 
-As a user, I want to ... so that ... . Describe the problem in one or two sentences.
+As a user, I want to ... so that ... .
 
 ## What will change
 
-Describe the behavior the user will get. Keep this task small.
+What the user will be able to do. Keep it small.
 
 ## How to check
 
-- [ ] Describe a concrete action and the result the user should see.
-- [ ] Include restart or failure behavior only when relevant.
+- [ ] An action and the result the user should see.
 
 ## Related work
 
-Link a prerequisite or shared design decision if needed. Remove this section if there is none.
+Links to work this depends on. Delete this section if there is none.
