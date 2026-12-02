@@ -210,7 +210,12 @@ export async function startWorkspaceServer(options: {
       if (request.method === 'POST' && book) {
         const input = await readJson(request, origin, 262144);
         const { save, add, link, route, remove } = store.books;
-        const id = book[3] ? remove(book[3]) : book[2] === 'book' ? save(book[1]!, input) : book[2] === 'habit' ? link(book[1]!, input) : book[2] === 'path' ? route(book[1]!, input) : add(book[1]!, input);
+        let id: string;
+        if (book[3]) id = remove(book[3]);
+        else {
+          const actions = { book: save, habit: link, path: route, log: add };
+          id = actions[book[2] as keyof typeof actions](book[1]!, input);
+        }
         sendJson(response, 200, { view: projectView(id) });
         return;
       }
@@ -225,9 +230,13 @@ export async function startWorkspaceServer(options: {
       const self = /^\/api\/self(?:\/(personas|life)|\/(persona|trait)\/([a-f0-9-]{36})\/(name|remove|traits|text|away))?$/.exec(resource);
       if (self && request.method === (self[1] || self[2] ? 'POST' : 'GET')) {
         const input = request.method === 'POST' ? await readJson(request, origin, 131072) : undefined, id = self[3] ?? '', { personas } = store;
-        const act = self[1] === 'life' ? () => personas.saveLife(input) : self[1] ? () => personas.addPersona(input) : !self[2] ? personas.view
-          : self[2] === 'persona' ? { name: () => personas.renamePersona(id, input), remove: () => personas.removePersona(id), traits: () => personas.addTrait(id, input) }[self[4]!]
-          : { text: () => personas.editTrait(id, input), away: () => personas.retireTrait(id, input) }[self[4]!];
+        const actions: Record<string, () => ReturnType<typeof personas.view>> = {
+          '': personas.view, life: () => personas.saveLife(input), personas: () => personas.addPersona(input),
+          'persona/name': () => personas.renamePersona(id, input), 'persona/remove': () => personas.removePersona(id),
+          'persona/traits': () => personas.addTrait(id, input), 'trait/text': () => personas.editTrait(id, input),
+          'trait/away': () => personas.retireTrait(id, input),
+        };
+        const act = actions[self[1] ?? (self[2] ? self[2] + '/' + self[4] : '')];
         if (!act) throw new HttpError(404, 'Not found');
         sendJson(response, 200, act());
         return;

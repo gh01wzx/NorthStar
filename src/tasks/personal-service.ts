@@ -238,16 +238,18 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
             throw new TaskInputError('This habit is no longer available today.');
           }
           if ((value.unit ?? 'minutes') !== (rule.unit ?? 'minutes')) throw new TaskInputError('The recording unit changed. Reopen this activity.');
-          const minutes = integer(value.minutes, 1, 1440, 'Enter a whole amount from 1 to 1440.');
+          const quantity = integer(value.minutes, 1, 1440, 'Enter a whole amount from 1 to 1440.');
           // A flexible weekly habit reaches its goal day by day.
           const before = rule.timesPerWeek ? repository.minutesOn(task.id, day) : repository.minutes(task.id);
-          award = minutes * rule.rate;
-          record(now, { id, kind: 'earn', subject: task.id, title: task.title, minutes,
-            rate: rule.rate, unit: rule.unit ?? 'minutes', amount: award, reference: null, ...sessionTimes(value.startedAt, minutes, now) });
+          award = quantity * rule.rate;
+          record(now, { id, kind: 'earn', subject: task.id, title: task.title, minutes: quantity,
+            rate: rule.rate, unit: rule.unit ?? 'minutes', amount: award, reference: null, ...sessionTimes(value.startedAt, quantity, now) });
           // Reaching a habit's goal earns a small bonus once. It is saved as its own entry with no
           // minutes and no rate, so Points history shows it apart and it can be undone on its own.
           const bonus = goalBonus(rule);
-          if (task.category === 'habit' && bonus > 0 && before < rule.target && before + minutes >= rule.target) {
+          const credited = repository.activeCompletion(task.id);
+          if (task.category === 'habit' && bonus > 0 && before < rule.target && before + quantity >= rule.target
+            && (!credited || rule.timesPerWeek && credited.day !== day)) {
             record(now, { id: randomUUID(), kind: 'earn', subject: task.id, title: task.title, minutes: 0, rate: 0,
               amount: bonus, reference: null });
             award += bonus;
@@ -265,8 +267,8 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
           if (!entry || (entry.kind !== 'earn' && entry.kind !== 'redeem')) throw new TaskInputError('Choose an activity or redemption.');
           const adjustments = repository.adjustments(entry.id);
           if (adjustments.some(item => item.kind === 'reverse')) throw new TaskInputError('This entry was already undone.');
-          const currentMinutes = entry.minutes + adjustments.reduce((sum, item) => sum + item.minutes, 0);
-          const currentAmount = entry.amount + adjustments.reduce((sum, item) => sum + item.amount, 0);
+          const currentQuantity = entry.minutes + adjustments.reduce((sum, item) => sum + item.minutes, 0);
+          const currentPoints = entry.amount + adjustments.reduce((sum, item) => sum + item.amount, 0);
           if (action === 'edit' && entry.minutes <= 0) throw new TaskInputError('Choose a duration entry to edit.');
           const minutes = action === 'edit' ? integer(value.minutes, 1, 1440, 'Enter whole minutes from 1 to 1440.') : 0;
           const requestedDay = value.day ?? entry.day;
@@ -276,7 +278,7 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
           const newDay = action === 'edit' && validDate(requestedDay) ? requestedDay : entry.day;
           const subject = newDay === entry.day ? entry.subject : correctionSubject(entry, newDay);
           record(now, { id, kind: action, subject: entry.subject, title: entry.title, rate: entry.rate, unit: entry.unit ?? 'minutes', reference: entry.id,
-            minutes: minutes - currentMinutes, amount: (action === 'edit' ? minutes * entry.rate : 0) - currentAmount }, entry.day);
+            minutes: minutes - currentQuantity, amount: (action === 'edit' ? minutes * entry.rate : 0) - currentPoints }, entry.day);
           if (newDay !== entry.day) repository.moveActivity(entry, newDay, subject, id);
           if (entry.kind === 'earn' && entry.minutes > 0) {
             adjustHistory(entry.subject);

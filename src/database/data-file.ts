@@ -1,7 +1,7 @@
 import { DatabaseSync, backup } from 'node:sqlite';
 import { existsSync, mkdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
-import { APPLICATION_ID, SCHEMA_VERSION } from './schema.ts';
+import { APPLICATION_ID, MIGRATIONS, SCHEMA_VERSION } from './schema.ts';
 
 // The task data is one SQLite file. An import waits beside it under another name until the next
 // start, when nothing has the data open.
@@ -21,6 +21,22 @@ export function inspectDataFile(path: string): void {
     if (version > SCHEMA_VERSION) throw new DataFileError('This file belongs to a newer FocusFlow version.');
     const check = db.prepare('PRAGMA integrity_check').all();
     if (check.length !== 1 || check[0]?.integrity_check !== 'ok') throw new DataFileError('This file is damaged.');
+    // A valid SQLite file can still be missing FocusFlow tables, columns or constraints. Compare
+    // it with the supported schema at its own version, without migrating or writing to the file.
+    const expected = new DatabaseSync(':memory:');
+    try {
+      for (const migration of MIGRATIONS) if (migration.version <= version) expected.exec(migration.sql);
+      const objects = "SELECT type,name,sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY type,name";
+      const schema = db.prepare(objects).all();
+      const normalize = (sql: unknown) => String(sql).replace(/\s+/g, ' ').trim();
+      for (const object of expected.prepare(objects).all()) {
+        const actual = schema.find(item => item.name === object.name && item.type === object.type);
+        if (!actual || normalize(actual.sql) !== normalize(object.sql)) throw new DataFileError('This file has incomplete FocusFlow data.');
+      }
+    } finally { expected.close(); }
+    const format = db.prepare('SELECT format FROM tracker_meta').all();
+    if (format.length !== 1 || format[0]?.format !== 'focusflow-tasks') throw new DataFileError('This file is not FocusFlow data.');
+    if (db.prepare('PRAGMA foreign_key_check').all().length) throw new DataFileError('This file has incomplete FocusFlow data.');
   } catch (error) {
     throw error instanceof DataFileError ? error : new DataFileError('This file could not be opened as FocusFlow data.');
   } finally { db?.close(); }
@@ -51,6 +67,7 @@ export function setAside(directory: string): void {
 export function applyPendingImport(directory: string): boolean {
   const pending = join(directory, IMPORT_FILE);
   if (!existsSync(pending)) return false;
+  inspectDataFile(pending);
   setAside(directory);
   renameSync(pending, join(directory, DATA_FILE));
   return true;

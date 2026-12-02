@@ -46,3 +46,15 @@ test('project domain cannot import SQL or Personal task business rules at runtim
   ]);
   assert.equal(errors.filter(error => error.includes('forbidden dependency')).length, 2);
 });
+
+test('new domain files receive the same boundaries and compatibility entries contain no business rules', () => {
+  const errors = checkArchitecture([
+    { path: 'src/tasks/new-feature.ts', content: "import './personal-repository.ts'; import 'node:fs';" },
+    { path: 'src/tasks/personal-service.ts', content: "import type { DatabaseSync } from 'node:sqlite';" },
+    { path: 'src/tasks/personal-repository.ts', content: '' },
+    { path: 'src/projects/book-service.ts', content: "import '../tasks/new-feature.ts';" },
+    { path: 'src/projects/book.ts', content: 'export function rule() {}' },
+  ]);
+  assert.equal(errors.filter(error => error.includes('forbidden dependency')).length, 4);
+  assert.ok(errors.some(error => error.includes('compatibility entries')));
+});

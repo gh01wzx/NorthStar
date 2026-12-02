@@ -153,6 +153,7 @@ export async function exerciseProjectUI(page: Page, homeScreenshot?: string, pat
   await window.getByRole('button', { name: 'Save', exact: true }).click();
   await window.waitFor({ state: 'hidden' });
   await page.waitForFunction(() => document.querySelector<HTMLInputElement>('.step-details input')?.value === 'Open a note');
+  await exerciseAutosaveUI(page, 'A video', TRICKY);
 
   // Done, taken back, another one first, waiting, and cut.
   await finishStep(page, TRICKY);
@@ -250,6 +251,49 @@ export async function exerciseProjectUI(page: Page, homeScreenshot?: string, pat
   await page.getByRole('button', { name: 'Open ' + EDITED_PROJECT, exact: true }).filter({ hasText: 'Begin with the tower' }).waitFor();
   if (homeScreenshot) await page.screenshot({ path: homeScreenshot, fullPage: true });
   return await page.evaluate(async () => (await fetch('/api/project-actions')).json()) as ProjectView[];
+}
+
+// A failed automatic save remains a draft. Retry saves it, and an older reply cannot erase typing.
+async function exerciseAutosaveUI(page: Page, project: string, title: string): Promise<void> {
+  const card = await waitForStep(page, title), first = card.getByRole('textbox', { name: 'Start with', exact: true });
+  const result = card.getByRole('textbox', { name: 'Result', exact: true });
+  const saved = (await readProject(page, project)).tickets.find(step => step.title === title)!;
+  const details = '**/api/project-tickets/' + saved.id + '/details', results = '**/api/project-tickets/' + saved.id + '/result';
+  const failure = 'Could not save local data. Try again.';
+  await page.route(details, route => route.fulfill({ status: 500, json: { error: failure } }));
+  await first.fill('Retry this first move'); await first.blur();
+  const alert = page.getByRole('alert').filter({ hasText: failure });
+  await alert.waitFor();
+  await card.getByRole('button', { name: 'Done', exact: true }).click();
+  assert.equal((await readProject(page, project)).tickets.find(step => step.id === saved.id)!.status, saved.status, 'Done waits while the draft is unsaved.');
+  assert.equal(await first.inputValue(), 'Retry this first move');
+  await page.unroute(details);
+  const retried = page.waitForResponse(response => response.url().endsWith('/' + saved.id + '/details') && response.ok());
+  await alert.getByRole('button', { name: 'Retry', exact: true }).click(); await retried;
+  await alert.waitFor({ state: 'hidden' });
+  assert.equal((await readProject(page, project)).tickets.find(step => step.id === saved.id)!.firstStep, 'Retry this first move');
+
+  let release!: () => void, received!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; }), arrived = new Promise<void>(resolve => { received = resolve; });
+  await page.route(details, async route => { const reply = await route.fetch(); received(); await held; await route.fulfill({ response: reply }); });
+  await first.fill('Earlier reply'); await first.blur(); await arrived;
+  await first.fill('Still typing');
+  const replied = page.waitForResponse(response => response.url().endsWith('/' + saved.id + '/details') && response.ok());
+  release(); await replied; await page.unroute(details);
+  assert.equal(await first.inputValue(), 'Still typing');
+  const typed = page.waitForResponse(response => response.url().endsWith('/' + saved.id + '/details') && response.ok());
+  await first.blur(); await typed;
+  assert.equal((await readProject(page, project)).tickets.find(step => step.id === saved.id)!.firstStep, 'Still typing');
+
+  // The server saved this one, but its reply was lost. Repeating the text must still be safe.
+  await page.route(results, async route => { await route.fetch(); await route.fulfill({ status: 500, json: { error: failure } }); });
+  await result.fill('A result kept through a lost reply'); await result.blur(); await alert.waitFor();
+  await page.unroute(results);
+  const resultRetry = page.waitForResponse(response => response.url().endsWith('/' + saved.id + '/result') && response.ok());
+  await alert.getByRole('button', { name: 'Retry', exact: true }).click(); await resultRetry; await alert.waitFor({ state: 'hidden' });
+  assert.equal((await readProject(page, project)).tickets.find(step => step.id === saved.id)!.result, 'A result kept through a lost reply');
+  const restored = page.waitForResponse(response => response.url().endsWith('/' + saved.id + '/details') && response.ok());
+  await first.fill(saved.firstStep); await first.blur(); await restored;
 }
 
 /** Eight questions, one at a time, with a save that fails. Locked answers stay; a line can be added. */

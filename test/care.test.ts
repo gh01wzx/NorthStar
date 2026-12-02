@@ -152,15 +152,20 @@ test('a staged import takes the data file\'s place and keeps the old data in bac
   const root = await mkdtemp(join(tmpdir(), 'focusflow-care-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   assert.equal(applyPendingImport(root), false);
-  await writeFile(join(root, 'tracker.db'), 'current');
+  const current = await openWorkspaceStore(join(root, 'tracker.db'));
+  current.someday.add({ title: 'Current' });
+  current.close();
+  const before = await readFile(join(root, 'tracker.db'));
   await writeFile(join(root, 'tracker.db-journal'), 'journal');
-  await writeFile(join(root, 'tracker.db.import'), 'imported');
+  const imported = await openWorkspaceStore(join(root, 'tracker.db.import'));
+  imported.someday.add({ title: 'Imported' });
+  imported.close();
   assert.equal(applyPendingImport(root), true);
-  assert.equal(await readFile(join(root, 'tracker.db'), 'utf8'), 'imported');
+  assert.deepEqual(titles(join(root, 'tracker.db')), ['Imported']);
   assert.equal(existsSync(join(root, 'tracker.db.import')), false);
   const kept = (await readdir(join(root, 'backups'))).sort();
   assert.equal(kept.length, 2);
-  assert.equal(await readFile(join(root, 'backups', kept[0]!), 'utf8'), 'current');
+  assert.deepEqual(await readFile(join(root, 'backups', kept[0]!)), before);
   assert.ok(kept[1]!.endsWith('.db-journal'));
 });
 

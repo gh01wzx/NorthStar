@@ -1,5 +1,7 @@
 // Simplified Chinese interface strings. User content is rendered separately.
 export const chinese: Record<string, string> = {
+  "The backup could not be saved. Check the data folder and try again.": "备份未能保存。请检查数据文件夹后重试。",
+  "This file has incomplete FocusFlow data.": "这个文件中的 FocusFlow 数据不完整。",
   "Retry": "重试",
   "Review": "评审",
   "In progress": "进行中",

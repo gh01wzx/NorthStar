@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { toCsv } from '../database/export.ts';
 import { codesOf, sessions, unitOf } from '../shared/insights.ts';
 import type { AiFolderStatus, AiTexts } from '../shared/ai-folder.ts';
-import type { Insights } from '../tasks/insights.ts';
+import type { Insights } from '../tasks/insights-service.ts';
 import { CareInputError } from './care.ts';
 
 const NAME = 'FocusFlow-AI', MARK = '.focusflow-ai';

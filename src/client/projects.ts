@@ -1,19 +1,11 @@
+import { jsonOptions, requestJson } from './request.ts';
 import type { Answers, Entry, PlanStage } from '../shared/book.ts';
 import { parseProjectView } from '../shared/project-codec.ts';
 import type { EntityDraft, ProjectDraft, ProjectView, TicketDraft, TicketDetailsDraft, TicketStatus } from '../shared/projects.ts';
 
 export function createProjectClient(transport: typeof fetch = fetch) {
   async function request(path: string, value?: unknown): Promise<ProjectView> {
-    const response = await transport(path, value === undefined ? {} : {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value),
-    });
-    let payload: unknown;
-    try { payload = await response.json(); }
-    catch { throw new Error('Could not read your projects. Restart FocusFlow and try again.'); }
-    if (!response.ok) {
-      const error = typeof payload === 'object' && payload !== null && 'error' in payload ? payload.error : undefined;
-      throw new Error(typeof error === 'string' ? error : 'Could not save. Please try again.');
-    }
+    const payload = await requestJson(transport, path, jsonOptions(value), 'Could not save. Please try again.', 'Could not read your projects. Restart FocusFlow and try again.');
     const view = typeof payload === 'object' && payload !== null && 'view' in payload ? payload.view : payload;
     return parseProjectView(view);
   }
