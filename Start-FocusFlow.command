@@ -41,7 +41,7 @@ if [ "$1" != "start" ]; then
 fi
 # Rebuild only when the source or dependencies changed since the last successful build.
 node scripts/build-if-changed.ts
-electron=$(node -e 'process.stdout.write(require("electron"))')
-# Start the everyday app on its own, so this Terminal window can close while FocusFlow keeps
-# running in the menu bar.
-"$electron" . --personal >/dev/null 2>&1 &
+# Start the everyday app in a session of its own, without this Terminal window. Closing the window
+# then never stops FocusFlow, which keeps running in the menu bar.
+node -e 'require("node:child_process").spawn(require("electron"), [".", "--personal"], { detached: true, stdio: "ignore" }).unref()'
+echo "FocusFlow is opening. You can close this window; FocusFlow stays in the menu bar."

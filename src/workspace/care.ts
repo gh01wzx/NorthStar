@@ -182,7 +182,7 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
         save({ backupMode: value.backupMode });
       }
       if (value.loginItem !== undefined) {
-        if (typeof value.loginItem !== 'boolean' || !desktop.loginItem) throw new CareInputError('Starting at login is available in the Windows desktop app.');
+        if (typeof value.loginItem !== 'boolean' || !desktop.loginItem) throw new CareInputError('Starting at login is available in the desktop app.');
         desktop.loginItem.set(value.loginItem);
       }
       return status();

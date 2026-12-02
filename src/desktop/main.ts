@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, safeStorage, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, Menu, nativeImage, safeStorage, shell } from 'electron';
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { startWorkspaceServer } from '../workspace/server.ts';
@@ -14,6 +14,7 @@ import { createGitHubService } from '../github/service.ts';
 import { isGitHubIssueUrl, isGitHubPullUrl } from '../shared/github.ts';
 import { awaitInterfaceReady, StartupFailure } from '../runtime/startup.ts';
 import { RUNTIME_MARKER } from '../runtime/diagnostic.ts';
+import { loginAgentOn, setLoginAgent } from '../runtime/login-agent.ts';
 import { keepInTray } from './tray.ts';
 
 let window: BrowserWindow | null = null;
@@ -72,6 +73,15 @@ async function startDesktop(): Promise<void> {
       app.on('window-all-closed', () => { if (!closing) app.quit(); });
 
       await app.whenReady();
+      if (process.platform === 'darwin') {
+        // The standard Mac menus, without the Help menu of Electron, whose links lead to its website.
+        Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' }]));
+        // A source run is Electron itself, so the Dock would show the icon of Electron.
+        if (!app.isPackaged) {
+          const icon = nativeImage.createFromPath(join(app.getAppPath(), 'build', 'icon.png'));
+          if (!icon.isEmpty()) app.dock?.setIcon(icon);
+        }
+      }
       // The everyday profile may keep its data in a folder chosen in Settings.
       const everyday = !profile.workspaceLabel && !process.env.FOCUSFLOW_TEST_PROFILE;
       const defaultData = join(profileDirectory, 'data');
@@ -144,12 +154,15 @@ async function startDesktop(): Promise<void> {
             remove: () => { for (const path of savedKeys()) rmSync(path, { recursive: true, force: true }); },
           },
           notify: (title, body) => tray?.notify(title, body),
-          // Starting at login opens the everyday profile quietly in the tray. Windows only, because a
-          // Mac source run cannot pass these arguments to its login item.
-          ...(process.platform === 'win32' && !profile.workspaceLabel && !process.env.FOCUSFLOW_TEST_PROFILE ? { loginItem: {
+          // Starting at login opens the everyday profile quietly in the tray or the menu bar. A Mac uses a
+          // launch agent, because its login items cannot pass these arguments to a source run.
+          ...(!profile.workspaceLabel && !process.env.FOCUSFLOW_TEST_PROFILE ? process.platform === 'win32' ? { loginItem: {
             get: () => app.getLoginItemSettings({ path: process.execPath, args: loginArgs }).openAtLogin,
             set: (on: boolean) => app.setLoginItemSettings({ openAtLogin: on, path: process.execPath, args: loginArgs }),
-          } } : {}),
+          } } : process.platform === 'darwin' ? { loginItem: {
+            get: () => loginAgentOn([process.execPath, ...loginArgs]),
+            set: (on: boolean) => setLoginAgent(on, [process.execPath, ...loginArgs]),
+          } } : {} : {}),
         } });
       const origin = service.origin;
       window = new BrowserWindow({

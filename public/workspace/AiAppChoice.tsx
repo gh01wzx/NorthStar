@@ -8,6 +8,8 @@ import type { Handed } from '../../src/client/notes.ts';
 // Names of products stay as they are in every language.
 const appName: Record<AiApp, string> = { claude: 'Claude', chatgpt: 'ChatGPT' };
 const KEY = 'focusflow.aiApp';
+// The paste shortcut of this computer.
+const PASTE = /Macintosh/.test(navigator.userAgent) ? 'Cmd+V' : 'Ctrl+V';
 function saved(): AiApp {
   try { return localStorage.getItem(KEY) === 'chatgpt' ? 'chatgpt' : 'claude'; } catch { return 'claude'; }
 }
@@ -39,7 +41,7 @@ export function AiAppChoice({ text, disabled, label, onOpen, children }: {
   async function open() {
     const name = appName[app], handed = await onOpen(app);
     if (handed === 'filled') return t('{0} is open with the note filled in. Choose the model and effort there, then press send.', name);
-    if (handed === 'paste') return t('{0} is open and the note is copied. Paste it there, choose the model and effort, then press send.', name);
+    if (handed === 'paste') return t('{0} is open and the note is copied. Paste it there ({1}), choose the model and effort, then press send.', name, PASTE);
     if (handed === 'copy') return t('The note is copied. Start a new conversation in {0} and paste it.', name);
     setPreview(true);
     return copy(t('{0} could not be opened on this computer.', name) + ' ');

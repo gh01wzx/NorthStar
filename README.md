@@ -29,7 +29,7 @@ cd focusflow
 
 After cloning, you can also double-click `Start-FocusFlow.command` in Finder. The first launch downloads the pinned dependencies and builds the app. Later launches rebuild only when the source or dependencies changed, so they open faster. The Mac launcher refreshes dependencies when the lockfile changes. On Windows, run `npm ci` if dependencies change after a Git update.
 
-Closing the window keeps FocusFlow running in the Windows notification area or the Mac menu bar. Click the tray icon, or open the launcher again, to bring the window back. To end FocusFlow, choose **Quit FocusFlow** from the tray icon's menu, or press Cmd+Q on a Mac. The launcher window closes once the app opens. Review workspaces opened with `--review` keep their launcher window open.
+Closing the window keeps FocusFlow running in the Windows notification area or the Mac menu bar. Click the tray icon, or open the launcher again, to bring the window back. To end FocusFlow, choose **Quit FocusFlow** from the tray icon's menu, or press Cmd+Q on a Mac. The launcher window closes once the app opens on Windows; on a Mac you can close the Terminal window, and FocusFlow keeps running. Review workspaces opened with `--review` keep their launcher window open.
 
 Everyday data stays outside the checkout, in `~/Documents/tools data/FocusFlow/desktop` on Mac and `%LOCALAPPDATA%\FocusFlow\desktop` on Windows. On a Mac the folder is named after the app, and backups and notes for AI apps are in it too. New profiles start empty. **Settings > Data** opens, moves, exports or imports your data file.
 

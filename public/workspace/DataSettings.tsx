@@ -46,7 +46,7 @@ export function ReminderSettings({ care }: { care: Care }) {
     <section className="settings-section" aria-labelledby="settings-start">
       <h3 id="settings-start">{t("Start and reminders")}</h3>
       {status && status.loginItem !== null && <label className="toggle-row"><input type="checkbox" checked={!!status.loginItem} disabled={care.busy}
-        onChange={event => void care.run(() => saveCarePreferences({ loginItem: event.target.checked }))} />{t("Start FocusFlow in the tray when I sign in to Windows")}</label>}
+        onChange={event => void care.run(() => saveCarePreferences({ loginItem: event.target.checked }))} />{t("Start FocusFlow quietly when I sign in to this computer")}</label>}
       <label className="toggle-row"><input type="checkbox" checked={!!status?.reminders} disabled={care.busy || !status}
         onChange={event => void care.run(() => saveCarePreferences({ reminders: event.target.checked }))} />{t("Remind me of habits at their planned time")}</label>
       <p className="group-note">{t("A reminder comes at a habit's planned time until it is checked in, and at 8 PM for habits still open. Paused habits stay quiet.")}</p>

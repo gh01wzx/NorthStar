@@ -89,7 +89,7 @@ The panel beside Today shows a pink habit ring and a green task ring, today's po
 
 ### Start and reminders
 
-Settings has three sections: **General**, **Start and reminders** and **Data**. Every change takes effect at once. In **Start and reminders**, turn on **Start FocusFlow in the tray when I sign in to Windows** so it is always ready; it starts quietly and the tray icon opens it. **Remind me of habits at their planned time** shows a note from the tray at a habit's planned time while it is not checked in, and one at 8 PM for habits still open; click it to open FocusFlow. Paused habits stay quiet. Reminders come from the running app, so they need it in the tray.
+Settings has three sections: **General**, **Start and reminders** and **Data**. Every change takes effect at once. In **Start and reminders**, turn on **Start FocusFlow quietly when I sign in to this computer** so it is always ready; it starts without a window and the tray or menu bar icon opens it. On a Mac this saves a launch agent in `~/Library/LaunchAgents`, which macOS may list under **Login Items**; after the checkout moves, turn it on again. **Remind me of habits at their planned time** shows a note from the tray at a habit's planned time while it is not checked in, and one at 8 PM for habits still open; click it to open FocusFlow. Paused habits stay quiet. Reminders come from the running app, so they need it in the tray.
 
 ### Data, backups and export
 
