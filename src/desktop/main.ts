@@ -195,6 +195,17 @@ async function startDesktop(): Promise<void> {
       window.webContents.session.setPermissionCheckHandler(() => false);
       window.webContents.session.on('will-download', event => event.preventDefault());
       window.on('closed', () => { window = null; });
+      // A page process ended by the system or another app leaves a blank window, and Electron does not
+      // load it again. Reload it, three times a minute at most, so a page that keeps failing stops.
+      let reloads: number[] = [];
+      window.webContents.on('render-process-gone', (_event, details) => {
+        if (!interfaceReady || closing || details.reason === 'clean-exit' || !window || window.isDestroyed()) return;
+        const now = Date.now();
+        reloads = reloads.filter(at => now - at < 60_000);
+        if (reloads.length >= 3) return;
+        reloads.push(now);
+        void window.loadURL(origin).catch(() => {});
+      });
       // Signing out or shutting down Windows quits instead of hiding to the tray.
       window.on('session-end', () => app.quit());
       // Automated previews close normally, so stopping a preview never leaves a hidden app.

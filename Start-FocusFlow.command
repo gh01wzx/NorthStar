@@ -41,7 +41,9 @@ if [ "$1" != "start" ]; then
 fi
 # Rebuild only when the source or dependencies changed since the last successful build.
 node scripts/build-if-changed.ts
-# Start the everyday app in a session of its own, without this Terminal window. Closing the window
-# then never stops FocusFlow, which keeps running in the menu bar.
-node -e 'require("node:child_process").spawn(require("electron"), [".", "--personal"], { detached: true, stdio: "ignore" }).unref()'
+# Open the everyday app through macOS, like an app opened from Finder. It then belongs to no
+# Terminal window or editor, so quitting the one that started it never stops FocusFlow or blanks
+# its window, and it keeps running in the menu bar.
+app=$(node -e 'process.stdout.write(require("electron").replace(/\/Contents\/MacOS\/[^/]+$/, ""))')
+open -n -a "$app" --args "$PWD" --personal
 echo "FocusFlow is opening. You can close this window; FocusFlow stays in the menu bar."
