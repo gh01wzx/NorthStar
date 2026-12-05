@@ -1,3 +1,6 @@
+import { remoteWorkspace, workspaceToday } from '../../workspace/device-connection.ts';
+import { WorkspaceConflict } from '../../../src/client/request.ts';
+import { NoteConflict } from '../../workspace/NoteConflict.tsx';
 import { t } from '../../workspace/locale.ts';
 import { useEffect, useState } from 'react';
 import { chooseProjectFolder, projectSettings, repositoryContext } from '../../../src/client/project-settings.ts';
@@ -20,7 +23,7 @@ export function ProjectSettingsWindow({ project, view, state, onRepository, onDe
   project: Project; view: ProjectView; state: ProjectController; onRepository(value: GitHubRepository | null): void; onDeleted(): void; onClose(): void;
 }) {
   const [tab, setTab] = useState<Tab>('basics');
-  const tabs: Tab[] = project.coding ? ['basics', 'context', 'code'] : ['basics', 'context'];
+  const tabs: Tab[] = project.coding && !remoteWorkspace() ? ['basics', 'context', 'code'] : ['basics', 'context'];
   return <ProjectDialog kind="settings" title={t("Project settings")} locked={state.busy} onClose={onClose}>
     <div className="settings-layout">
       <div className="settings-tabs" role="tablist" aria-label={t("Project settings")}>
@@ -49,7 +52,7 @@ function Basics({ project, view, state, onDeleted }: { project: Project; view: P
     {view.book?.lockedAt && <section className="settings-section">
       <HabitPick view={view} value={view.book.answers.habitIds} disabled={state.busy} onChange={ids => void state.run(() => client.linkHabits(project.id, ids), 'Saved.')} />
       <p className="group-note">{t("Its minutes since the start count as the effort of this project.")}</p>
-      <NewHabit state={state} today={localDay(new Date())} hours={view.book.answers.hours} title={view.book.answers.holds[0]?.text ?? ''}
+      <NewHabit state={state} today={workspaceToday() ?? localDay(new Date())} hours={view.book.answers.hours} title={view.book.answers.holds[0]?.text ?? ''}
         onMade={id => void state.run(() => client.linkHabits(project.id, [...view.book!.answers.habitIds, id]), 'Saved.')} />
     </section>}
     <section className="settings-section">
@@ -66,7 +69,7 @@ function Basics({ project, view, state, onDeleted }: { project: Project; view: P
         <p>{t("This deletes the project with its whole record: the questions, stages, steps, what happened and how it changed. The lines of your personas stay. Issues and pull requests on GitHub stay.")}</p>
         <label>{t('Type "{0}" to confirm', t("delete"))}<input value={name} autoFocus disabled={state.busy} onChange={event => setName(event.target.value)} /></label>
         <div className="actions"><button type="button" className="secondary-button" onClick={() => setDeleting(false)}>{t("Keep")}</button><button className="danger-button" disabled={state.busy || !sure}>{t("Delete project permanently")}</button></div>
-      </form> : <div className="actions"><button type="button" className="secondary-button delete" disabled={state.busy} onClick={() => setDeleting(true)}>{t("Delete project")}</button>
+      </form> : <div className="actions">{!remoteWorkspace() && <button type="button" className="secondary-button delete" disabled={state.busy} onClick={() => setDeleting(true)}>{t("Delete project")}</button>}
         <button type="button" className="secondary-button" disabled={state.busy} onClick={() => void state.run(() => client.archiveProject(project.id, false), 'It is back.')}>{t('Bring it back')}</button></div>}
     </section>
   </>;
@@ -74,6 +77,7 @@ function Basics({ project, view, state, onDeleted }: { project: Project; view: P
 
 function Details({ project, part, onRepository }: { project: Project; part: 'context' | 'code'; onRepository(value: GitHubRepository | null): void }) {
   const [draft, setDraft] = useState<ProjectSettings>();
+  const [latest, setLatest] = useState<ProjectSettings>();
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
   const [sources, setSources] = useState<RepositoryContext>();
@@ -87,16 +91,21 @@ function Details({ project, part, onRepository }: { project: Project; part: 'con
   }, [project.id]);
   async function run(work: () => Promise<string>) {
     setBusy(true); setStatus('');
-    try { setStatus(await work()); } catch (failure) { setStatus(failure instanceof Error ? failure.message : 'Could not save project settings.'); } finally { setBusy(false); }
+    try { setStatus(await work()); } catch (failure) {
+      if (failure instanceof WorkspaceConflict && failure.current && typeof failure.current === 'object' && 'revision' in failure.current) setLatest(failure.current as ProjectSettings);
+      setStatus(failure instanceof Error ? failure.message : 'Could not save project settings.');
+    } finally { setBusy(false); }
   }
   const save = () => run(async () => { setDraft(await projectSettings(project.id, draft!)); return 'Saved.'; });
   if (!draft) return status ? <p role="alert" className="error">{t(status)}</p> : null;
   return <>
+    {latest && <NoteConflict latest={part === 'context' ? [latest.requirements, latest.decisions].join('\n\n') : latest.references}
+      onMerge={() => { setDraft({ ...draft, revision: latest.revision }); setLatest(undefined); setStatus(''); }} />}
     {part === 'context' ? <form className="settings-section" onSubmit={event => { event.preventDefault(); void save(); }}>
       <p className="group-note">{t("Every note to your AI app includes this, so write it once here. Your habits are never part of a note.")}</p>
       <label>{t("What matters in this project")}<textarea rows={5} value={draft.requirements} maxLength={12000} disabled={busy} onChange={event => setDraft({ ...draft, requirements: event.target.value })} /></label>
       <label>{t("What is already decided")}<textarea rows={4} value={draft.decisions} maxLength={6000} disabled={busy} onChange={event => setDraft({ ...draft, decisions: event.target.value })} /></label>
-      <div className="actions"><button className="primary" disabled={busy}>{t("Save")}</button></div>
+      <div className="actions"><button className="primary" disabled={busy || !!latest}>{t("Save")}</button></div>
     </form> : <>
       <form className="settings-section" onSubmit={event => { event.preventDefault(); void save(); }}>
         <label>{t("Project folder")}<input value={draft.sourcePath} maxLength={2000} disabled={busy} onChange={event => setDraft({ ...draft, sourcePath: event.target.value })} /></label>
@@ -113,7 +122,7 @@ function Details({ project, part, onRepository }: { project: Project; part: 'con
             setSources(found);
             return found.files.length ? '' : 'No supported project documents were found in the saved repository revision.';
           })}>{t("Read repository references")}</button>
-          <button className="primary" disabled={busy}>{t("Save")}</button>
+          <button className="primary" disabled={busy || !!latest}>{t("Save")}</button>
         </div>
         {!!sources?.files.length && <label>{t("Repository document at")} {sources.revision.slice(0, 12)}<select value={chosen} onChange={event => {
           setChosen(event.target.value); setExcerpt(sources.files.find(file => file.path === event.target.value)?.excerpt ?? '');

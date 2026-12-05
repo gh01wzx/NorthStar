@@ -1,6 +1,6 @@
 # FocusFlow
 
-FocusFlow is a desktop app for Windows and macOS. It keeps your tasks, habits and projects on your own computer. You need no account.
+FocusFlow is a desktop app for Windows and macOS. It keeps your tasks, habits and projects on your own computer. Local use needs no account. [Share from a Mac](docs/USAGE.md#share-this-mac-workspace) to use the same workspace from an iPhone, iPad or Windows browser over private HTTPS.
 
 - **Personal** shows what to do today: tasks, habits, points and rewards. Reviews show what you did by week, month and year.
 - **Projects** starts with eight questions that set the direction. Then it shows one small step at a time and keeps a record of the project, called the book.
@@ -35,7 +35,7 @@ The installed app and the source launcher use the same data:
 - Mac: `~/Documents/tools data/FocusFlow`
 - Windows: `%LOCALAPPDATA%\FocusFlow`
 
-FocusFlow backs it up once a day. **Settings > Data** opens, moves, exports and imports it. Nothing leaves your computer unless you choose it: a note to your AI app, a step sent to GitHub, or files written to an AI folder you pick.
+FocusFlow backs it up once a day. **Settings > Data** opens, moves, exports and imports it. Nothing leaves your computer unless you choose it: a note to your AI app, a step sent to GitHub, files written to an AI folder you pick, or browser access you enable from a Mac.
 
 To try a change without touching your data, open a separate workspace: `./Start-FocusFlow.command --review my-test` (Mac) or `.\Start-FocusFlow.cmd --review my-test` (Windows). A new name starts empty.
 

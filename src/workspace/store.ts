@@ -1,3 +1,5 @@
+import { createDeviceRepository } from './device-repository.ts';
+import { createWorkspaceTimer } from './timer.ts';
 import { defaultInterface, isInterface } from '../shared/interface.ts';
 import type { InterfaceSettings } from '../shared/interface.ts';
 import { createProjectSettings } from '../projects/settings.ts';
@@ -85,7 +87,14 @@ export async function openWorkspaceStore(path: string, clock: () => Date = () =>
       (id, now) => { const effort = books.effort(id, localDay(now)); return { book: books.read(id), log: books.log(id), effort, activeOn: books.activeOn(id, effort) }; });
     const someday = createSomeday(createSomedayRepository(db), tasks.add, randomUUID, clock,
       { labels: ticketToday.laterLabels, link: ticketToday.linkLater, ticketOf: ticketToday.laterOf, planned: (taskId, ticketId) => ticketToday.link(taskId, ticketId, clock()) });
+    const devices = createDeviceRepository(db);
     return {
+      devices,
+      taskNote(id: string) {
+        const ticketId = ticketToday.ticketOf(id);
+        return ticketId ? projectRepository.findTicket(ticketId)?.result ?? '' : taskNotes.read(id);
+      },
+      timer: createWorkspaceTimer(devices, taskTransaction, repository, tasks, personal),
       tasks,
       someday,
       // An idea that is too big for one task becomes a project.

@@ -65,6 +65,14 @@ For tests, `FOCUSFLOW_TEST_PROFILE` sets the desktop profile folder and `FOCUSFL
 
 Versions up to 1.1 kept API keys, a Codex sign-in and `coding-workspaces` in the profile. Nothing uses them now. **Settings > Data** deletes the keys and the sign-in.
 
+## Try device sharing
+
+Use a separate checkout and run `FOCUSFLOW_REVIEW_SHARE=1 ./Start-FocusFlow.command --review device-sharing` on the Mac. The review must show **Separate workspace**. Only one profile can use the fixed sharing port at a time. Follow the [device setup](USAGE.md#share-this-mac-workspace), using sample tasks and habits.
+
+On two paired browsers, save the same note from both and confirm the second editor keeps its draft and shows the Mac's text. Start a timed habit on the phone, then stop it from two devices and check that one activity is recorded. In the Mac and iPad, check points, reviews and a task linked to a project. Check that a revoked browser is sent back to pairing. With the Mac offline, verify the shared browser indicates the failure and can reconnect. Try a small phone screen, iPad split view, the on-screen keyboard and the home screen icon. Record the commit, OS and browser for each result.
+
+`npm run test:source` checks the two listeners with a simulated proxy and throwaway SQLite data. A working private network and on-device behavior require separate verification.
+
 ## Backup and recovery
 
 Before a schema change, FocusFlow makes a checked backup. It also makes a `daily-` backup once a day or at each quit, and keeps the newest 30 in `backups` beside the database. Exports go to `exports` in the profile. New schema changes add a migration; never edit one that has run.

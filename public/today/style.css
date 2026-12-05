@@ -862,3 +862,22 @@ html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-
 .finale-check { fill: none; stroke: var(--accent); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
 .finale-title { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
 .finale-sub { margin: 0; color: var(--muted); font-size: 13px; }
+
+/* The phone uses the same pages as the desktop, with room for the screen edges and keyboard. */
+html[data-remote] body {
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.pairing-card { width: min(440px, calc(100% - 32px)); margin: max(24px, env(safe-area-inset-top)) auto; padding: 24px; }
+.pairing-card h1 { margin-block: 0 16px; }
+.pairing-card input { min-width: 0; width: 100%; padding: 10px; border: 1px solid var(--separator); border-radius: var(--radius-sm); font-size: 16px; }
+.device-message { position: sticky; z-index: 5; top: env(safe-area-inset-top); padding: 8px 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: var(--primary-soft); color: var(--primary-text); }
+.device-list { display: grid; gap: 8px; padding: 0; list-style: none; }
+.device-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; overflow-wrap: anywhere; }
+.note-conflict { padding: 10px; border: 1px solid var(--separator); border-radius: var(--radius-sm); }
+.note-conflict p { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  html[data-remote] :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) { font-size: 16px; }
+  html[data-remote] :is(.sheet, .project-dialog) { max-height: min(90dvh, calc(100dvh - 16px - env(safe-area-inset-bottom))); }
+  html[data-remote] :is(.primary, .secondary-button) { min-height: 44px; }
+}

@@ -1,3 +1,4 @@
+import { remoteWorkspace } from '../../workspace/device-connection.ts';
 import { t } from '../../workspace/locale.ts';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -74,7 +75,7 @@ const figures = (row: StatRow) => [row.due ? timesText(row) : '', row.unit !== '
 interface Loaded { scope: Scope; value: string; stats: Stats; analysis: Analysis | null; habits: HabitHistoryView | null; written: string | null }
 async function load(scope: Scope, value: string, mode: ReviewMode, month: string): Promise<Loaded> {
   const [stats, analysis, habits, written] = await Promise.all([readStats(scope, value), mode === 'analysis' ? readPeriodAnalysis(scope, value) : null,
-    scope === 'all' ? readHabitHistory() : null, mode === 'analysis' ? readAnalysis(month).catch(() => null) : null]);
+    scope === 'all' ? readHabitHistory() : null, mode === 'analysis' && !remoteWorkspace() ? readAnalysis(month).catch(() => null) : null]);
   return { scope, value, stats, analysis, habits, written };
 }
 
@@ -126,7 +127,7 @@ export function ReviewsView({ today, initial, revision, busy, folds, past, pastC
   // Coming back from the AI app shows what it wrote.
   const written = mode === 'analysis' && loaded ? loaded.written : undefined;
   useEffect(() => {
-    if (written === undefined) return;
+    if (written === undefined || remoteWorkspace()) return;
     const focus = () => void readAnalysis(month).then(text => { if (text !== written) setAgain(count => count + 1); }, () => {});
     window.addEventListener('focus', focus);
     return () => window.removeEventListener('focus', focus);
@@ -185,7 +186,7 @@ export function ReviewsView({ today, initial, revision, busy, folds, past, pastC
         {running && <p className="review-note">{t("Analysis counts through yesterday; today is not over.")}</p>}
         {loaded.scope === 'week' && <p className="review-note">{t("A week has only seven days, so this lists differences without judging them.")}</p>}
         {analysis.needed > 0 && <p className="review-note">{t("Patterns need about {0} more weeks of records.", analysis.needed)}</p>}
-        <AskAi key={month} today={today} month={month} about={scope === 'week' || scope === 'year' ? periodText(scope, value) : ''} />
+        {!remoteWorkspace() && <AskAi key={month} today={today} month={month} about={scope === 'week' || scope === 'year' ? periodText(scope, value) : ''} />}
       </section> : <Summary stats={stats} />}
       {rows.length > 0 && <section className="review-card glass habit-reviews" aria-label={t("Habits")}>
         <ul>{rows.map(row => {

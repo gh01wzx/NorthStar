@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 // Every table, row by row, so an export keeps all saved data even as the schema grows.
 // Credentials live outside the database and are never part of it.
 export function exportTables(db: DatabaseSync): Record<string, unknown[]> {
-  const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all()
+  const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name!='device_receipts' ORDER BY name").all()
     .map(row => String(row.name));
   return Object.fromEntries(tables.map(name => [name, db.prepare(`SELECT * FROM "${name.replaceAll('"', '""')}"`).all()]));
 }

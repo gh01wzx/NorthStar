@@ -1,3 +1,4 @@
+import { remoteWorkspace, workspaceToday } from '../workspace/device-connection.ts';
 import { t } from '../workspace/locale.ts';
 import { useContext, useEffect, useState } from 'react';
 import { MotionConfig } from 'motion/react';
@@ -51,7 +52,7 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onPerso
   const [picked, setPicked] = useState<string | null>(null);
   // Enter in its last line led to the next step, so the hands stay on the keyboard.
   const [typing, setTyping] = useState(false);
-  const today = localDay(new Date());
+  const today = workspaceToday() ?? localDay(new Date());
   const place = placeOf(view), { stage, steps, now, next } = place, end = endOf(view);
   const locked = !!view.book?.lockedAt, staged = place.stages > 1;
   const shown = steps.find(item => item.id === picked) ?? now;
@@ -60,7 +61,7 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onPerso
   const open = wanted && 'id' in wanted && !step ? null : wanted;
   useEffect(() => { onLock(open !== null); return () => onLock(false); }, [open !== null]);
   useEffect(() => {
-    if (!project.coding) { setRepository(null); return; }
+    if (!project.coding || remoteWorkspace()) { setRepository(null); return; }
     let active = true;
     void createGitHubClient().read(project.id).then(value => { if (active) setRepository(value.repository); }, () => {});
     return () => { active = false; };

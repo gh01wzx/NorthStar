@@ -1,3 +1,5 @@
+import { WorkspaceConflict } from '../../src/client/request.ts';
+import { deviceRefresh } from '../workspace/device-connection.ts';
 import { t } from '../workspace/locale.ts';
 import { isHabit } from '../../src/shared/tasks.ts';
 import { useEffect, useRef, useState } from 'react';
@@ -53,11 +55,12 @@ export function useTodayController() {
     void refresh();
     const timer = setInterval(visible, 30_000);
     window.addEventListener('focus', visible);
+    window.addEventListener(deviceRefresh, visible);
     document.addEventListener('visibilitychange', visible);
     return () => {
       mounted.current = false;
       clearInterval(timer);
-      window.removeEventListener('focus', visible);
+      window.removeEventListener('focus', visible); window.removeEventListener(deviceRefresh, visible);
       document.removeEventListener('visibilitychange', visible);
     };
   }, []);
@@ -65,7 +68,7 @@ export function useTodayController() {
   // Returns an error message, or an empty string after saving. An inline change reports its
   // error to the window that started it instead of the page.
   async function change(operation: () => Promise<TaskView>, success: string,
-    options: { draft?: TaskDraft; inline?: boolean } = {}): Promise<string> {
+    options: { draft?: TaskDraft; inline?: boolean; onConflict?(latest: string): void } = {}): Promise<string> {
     if (busyRef.current) return 'Another change is still saving. Try again in a moment.';
     busyRef.current = true;
     ++generation.current;
@@ -85,6 +88,7 @@ export function useTodayController() {
       }
       return '';
     } catch (failure) {
+      if (failure instanceof WorkspaceConflict && typeof failure.current === 'string') options.onConflict?.(failure.current);
       const text = failure instanceof Error ? failure.message : 'Could not save. Please try again.';
       if (mounted.current && !options.inline) setError(text);
       return text;
@@ -106,7 +110,8 @@ export function useTodayController() {
   return {
     view, tab, setTab, busy, error, message, undo, refresh, settle,
     add: (draft: TaskDraft) => change(() => client.add(draft), draft.category === 'habit' ? 'Habit added.' : 'Task added.', { draft, inline: true }),
-    note: (id: string, text: string) => change(() => client.note(id, text), 'Note saved.', { inline: true }),
+    note: (id: string, text: string, previous: string, onConflict: (latest: string) => void) =>
+      change(() => client.note(id, text, previous), 'Note saved.', { inline: true, onConflict }),
     // Returns whether the change was saved, so a checked circle can clear again after a failure.
     resolve: async (id: string, status: TaskResolution) => !await settle(id, status),
     // Replaces the status line, for feedback from Personal points actions such as a habit log.

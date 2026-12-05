@@ -34,6 +34,7 @@ export function createInsights(repository: ReturnType<typeof createInsightReposi
     // What was counted in a period, and what it compares with.
     stats: (scope: Scope, value = '') => read((book, today) => stats(book, ...period(scope, value, today))),
     analysis: (scope: Scope, value = '') => read((book, today) => analysis(book, ...period(scope, value, today))),
+    weekNote: repository.note,
     note: (input: unknown) => transaction(now => {
       const { week, note } = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
       if (!validDate(week) || mondayOf(week) !== week || week > localDay(now)) throw new TaskInputError('Choose a week.');

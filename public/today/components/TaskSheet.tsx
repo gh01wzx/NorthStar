@@ -1,3 +1,4 @@
+import { NoteConflict } from '../../workspace/NoteConflict.tsx';
 import { FREQUENCIES, HABIT_FREQUENCIES, isHabit, monthsBetween, SCHEDULE_LEAD_DAYS } from '../../../src/shared/tasks.ts';
 import { addDays } from '../../../src/shared/calendar.ts';
 import { t } from '../../workspace/locale.ts';
@@ -35,7 +36,7 @@ interface SheetProps {
   onCreate(draft: TaskDraft): Promise<string>;
   onRemove(id: string, scope: 'plan' | 'occurrence'): Promise<string>;
   onSavePlan(id: string, update: PlanUpdate): Promise<string>;
-  onNote(id: string, text: string): Promise<string>;
+  onNote(id: string, text: string, previous: string, onConflict: (latest: string) => void): Promise<string>;
   // The notes of tasks, by task.
   notes: Record<string, string>;
   onClose(): void;
@@ -121,8 +122,10 @@ function SheetForm({ request, today, busy, reward, anchors, identities, habits, 
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   // A note belongs to one task. A new one gets it with the task itself.
-  const savedNote = task ? notes[task.id] ?? '' : '', noted = !!task || !editing && kind === 'once' && !guided;
+  const noted = !!task || !editing && kind === 'once' && !guided;
+  const [savedNote, setSavedNote] = useState(task ? notes[task.id] ?? '' : '');
   const [note, setNote] = useState(savedNote);
+  const [latestNote, setLatestNote] = useState<string>();
   const category = kind === 'checkoff' ? 'habit' : 'task';
   const [unit, setUnit] = useState<'minutes' | 'count'>(rule?.mode === 'minutes' ? rule.unit ?? 'minutes' : 'count');
   const repeating = kind !== 'once';
@@ -164,7 +167,12 @@ function SheetForm({ request, today, busy, reward, anchors, identities, habits, 
       return;
     }
     if (deletion || saving || busy) return;
-    const noteFailure = async () => task && note.trim() !== savedNote ? onNote(task.id, note) : '';
+    const noteFailure = async () => {
+      if (!task || note.trim() === savedNote) return '';
+      const problem = await onNote(task.id, note, savedNote, setLatestNote);
+      if (!problem) setSavedNote(note.trim());
+      return problem;
+    };
     if (historyOnly) {
       setSaving(true); setError('');
       const problem = await noteFailure();
@@ -386,6 +394,7 @@ function SheetForm({ request, today, busy, reward, anchors, identities, habits, 
       </>}
     </div>
     <footer className="sheet-footer">
+      {latestNote !== undefined && <NoteConflict latest={latestNote} onMerge={() => { setSavedNote(latestNote); setLatestNote(undefined); setError(''); }} />}
       {error && <p role="alert" className="error">{t(error)}</p>}
       {deletion ? <div className="delete-confirm">
         <p>{t(deletion === 'plan' ? 'Delete this plan and its open occurrences? Past records and points will stay.' :

@@ -1,3 +1,4 @@
+import { remoteWorkspace } from '../../workspace/device-connection.ts';
 import { t } from '../../workspace/locale.ts';
 import { useEffect, useRef, useState } from 'react';
 import { closeNote, openChat, openNote, prepareNote, readClipboard, readNote } from '../../../src/client/notes.ts';
@@ -21,7 +22,7 @@ const LOOK_EVERY = 2500;
 // or points at gaps; it never writes the answer.
 export function AiHelpButton({ view, state, help, onRows }: { view: ProjectView; state: ProjectController; help: Help; onRows?: ((rows: string[]) => void) | undefined }) {
   const [open, setOpen] = useState(false);
-  if (!help.written.trim()) return null;
+  if (remoteWorkspace() || !help.written.trim()) return null;
   return <>
     <button type="button" className="secondary-button" disabled={state.busy} onClick={() => setOpen(true)}><SparkIcon />{t('Look up, fill gaps')}</button>
     {open && <AiHelpWindow view={view} state={state} help={help} onRows={onRows} onClose={() => setOpen(false)} />}

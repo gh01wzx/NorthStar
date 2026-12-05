@@ -1,6 +1,6 @@
 import type { Scope } from '../../src/shared/periods.ts';
 
-// Small conveniences kept in this browser only: the running timer, whether today was closed,
+// Small conveniences kept in this browser: whether today was closed,
 // whether this week was reviewed and which cards are folded. Saved tasks, logged minutes and
 // focus are the record.
 const TIMER_KEY = 'focusflow.timer';
@@ -16,7 +16,7 @@ function write(key: string, value: unknown): void {
   } catch { /* The value still works for this page. */ }
 }
 
-// The timer is a task ID and a start time, so it survives tab changes, reloads and a hidden window.
+// Read a running timer left by a build that used browser storage.
 export interface Timer { taskId: string; startedAt: number }
 export function readTimer(): Timer | null {
   const value = read(TIMER_KEY) as Partial<Timer> | null;

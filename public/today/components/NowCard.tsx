@@ -9,8 +9,9 @@ import { nextTier, tiersOf } from '../../../src/shared/habits.ts';
 import { startText, whenText } from '../view-options.ts';
 import { spring } from './Animated.tsx';
 import { PlayIcon } from './Icons.tsx';
-import { amountText, clockText } from '../review-text.ts';
-import type { Timer } from '../local-state.ts';
+import { amountText } from '../review-text.ts';
+import type { WorkspaceTimer } from '../../../src/shared/devices.ts';
+import { workspaceClock } from '../../workspace/device-connection.ts';
 
 const START_SECONDS = 120;
 const clock = (seconds: number) => Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
@@ -22,11 +23,10 @@ interface NowProps {
   rules: Map<string, ScoringRule>;
   progress: Record<string, number>;
   busy: boolean;
-  timer: Timer | null;
-  onTimer(timer: Timer | null): void;
-  // Each returns whether the save succeeded.
-  onComplete(task: Task): Promise<boolean>;
-  onLog(task: Task, amount: number, startedAt?: string): Promise<boolean>;
+  timer: WorkspaceTimer | null;
+  onStart(taskId: string): Promise<boolean>;
+  onStop(minutes?: number): Promise<boolean>;
+  onCancel(): Promise<boolean>;
   // What a session of this habit usually takes, to notice a timer that was forgotten.
   usual(task: Task): { minutes: number; longest: number };
 }
@@ -34,23 +34,24 @@ interface NowProps {
 // A row of today's timed habits to swipe through. Two minutes is the way in: start, keep going
 // as long as you like without interruption, and Stop adds the time to that habit.
 export function NowCard(props: NowProps) {
-  const { items, due, timer, onTimer } = props;
+  const { items, due, timer, onCancel, busy } = props;
   // A timer can also start from Close the day, on a habit that is not timed.
   const timed = timer && due.find(task => task.id === timer.taskId);
-  useEffect(() => {
-    if (timer && !timed) onTimer(null);
-  }, [timer, timed]);
-  if (timed) return <RunningCard {...props} task={timed} timer={timer!} />;
+  if (timed) return <RunningCard key={timer!.id} {...props} task={timed} timer={timer!} />;
+  if (timer) return <section className="now-card glass">
+    <p>{t('The timed task is no longer available today.')}</p>
+    <button type="button" className="secondary-button" disabled={busy} onClick={() => void onCancel()}>{t('Cancel timer')}</button>
+  </section>;
   if (!items.length) return null;
   return <TimerCarousel {...props} />;
 }
 
-function TimerCarousel({ items, rules, progress, busy, onTimer }: NowProps) {
+function TimerCarousel({ items, rules, progress, busy, onStart }: NowProps) {
   const track = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; left: number } | null>(null);
   const [index, setIndex] = useState(0);
   const current = Math.min(index, items.length - 1);
-  const minute = new Date().toTimeString().slice(0, 5);
+  const minute = workspaceClock();
 
   const go = (target: number) => {
     const element = track.current;
@@ -99,7 +100,7 @@ function TimerCarousel({ items, rules, progress, busy, onTimer }: NowProps) {
             {where && <p className="starter">{where}</p>}
             <div className="actions">
               <button type="button" className="primary" disabled={busy} tabIndex={focusable}
-                aria-label={t("Start two minutes on {0}", task.title)} onClick={() => onTimer({ taskId: task.id, startedAt: Date.now() })}>
+                aria-label={t("Start two minutes on {0}", task.title)} onClick={() => void onStart(task.id)}>
                 <PlayIcon />{t("Start 2 minutes")}</button>
             </div>
           </div>
@@ -117,7 +118,7 @@ function TimerCarousel({ items, rules, progress, busy, onTimer }: NowProps) {
   </section>;
 }
 
-function RunningCard({ task, timer, rules, progress, busy, onTimer, onComplete, onLog, usual }: NowProps & { task: Task; timer: Timer }) {
+function RunningCard({ task, timer, rules, progress, busy, onCancel, onStop, usual }: NowProps & { task: Task; timer: WorkspaceTimer }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => { setNow(Date.now()); }, [timer.startedAt]);
   useEffect(() => {
@@ -135,8 +136,8 @@ function RunningCard({ task, timer, rules, progress, busy, onTimer, onComplete, 
   const goal = minutesHabit ? Math.max(START_SECONDS, (step ? step.remaining : Math.max(0, rule.target - logged)) * 60) : START_SECONDS;
   const loggedMinutes = Math.min(1440, Math.max(1, Math.round(elapsed / 60)));
   const start = startText(rule), where = whenText(rule);
-  const cancel = () => onTimer(null);
-  const began = new Date(timer.startedAt), startClock = clockText(began.getHours() * 60 + began.getMinutes());
+  const cancel = () => { void onCancel(); };
+  const startClock = workspaceClock(new Date(timer.startedAt));
   const [confirm, setConfirm] = useState<{ minutes: string; ran: number; forgotten: boolean } | null>(null);
   // Stop records the session: one count for a counted habit, or done. A timed habit first asks how
   // long it was, because the timer is easily forgotten. Its start stays true either way.
@@ -146,16 +147,13 @@ function RunningCard({ task, timer, rules, progress, busy, onTimer, onComplete, 
       setConfirm({ minutes: String(forgotten ? normal.minutes : loggedMinutes), ran: Math.round(elapsed / 60), forgotten });
       return;
     }
-    const saved = counted ? await onLog(task, 1) : await onComplete(task);
-    if (saved) cancel();
+    await onStop();
   }
   async function save(event: FormEvent) {
     event.preventDefault();
     const minutes = Number(confirm?.minutes);
     if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) return;
-    // Beyond two days the start no longer says when the session was.
-    const known = Date.now() - timer.startedAt < 47 * 3_600_000;
-    if (await onLog(task, minutes, known ? began.toISOString() : undefined)) { setConfirm(null); cancel(); }
+    if (await onStop(minutes)) setConfirm(null);
   }
   return <section className="now-card glass running" aria-label={t("Next")}>
     <div className="now-main">

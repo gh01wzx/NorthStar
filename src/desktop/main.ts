@@ -1,3 +1,4 @@
+import { deviceSharingConfigured } from '../workspace/device-access.ts';
 import { app, BrowserWindow, clipboard, dialog, Menu, nativeImage, safeStorage, shell } from 'electron';
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -97,6 +98,13 @@ async function startDesktop(): Promise<void> {
       }
       // A data file imported in Settings takes the data's place now, before anything opens it.
       if (everyday) applyPendingImport(dataDirectory);
+      const sharing = process.platform === 'darwin' && (everyday || !!profile.workspaceLabel?.startsWith('Review ')
+        && process.env.FOCUSFLOW_REVIEW_SHARE === '1' && !process.env.FOCUSFLOW_TEST_PROFILE);
+      if (sharing && deviceSharingConfigured(profileDirectory) && !dataLocationReady(dataDirectory)) {
+        dialog.showErrorBox('FocusFlow', 'The shared database is missing. Reconnect or restore the saved data before opening FocusFlow.');
+        app.exit(1);
+        return;
+      }
       const pickFolder = async (title: string) => {
         const options = { title, properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[] };
         const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
@@ -119,7 +127,7 @@ async function startDesktop(): Promise<void> {
         return [...files, join(profileDirectory, 'codex-profile')].filter(path => existsSync(path));
       };
       service = await startWorkspaceServer({ dataDirectory, profileDirectory, ports: profilePorts(profileDirectory), workspaceLabel: profile.workspaceLabel,
-        github, notesDirectory: notesDirectory(root, profileDirectory, !!process.env.FOCUSFLOW_TEST_PROFILE), onShutdown: traceShutdown, onInterfaceReady: confirmReady, appVersion: app.getVersion(),
+        github, ...(sharing ? { deviceSharing: {} } : {}), notesDirectory: notesDirectory(root, profileDirectory, !!process.env.FOCUSFLOW_TEST_PROFILE), onShutdown: traceShutdown, onInterfaceReady: confirmReady, appVersion: app.getVersion(),
         desktop: {
           chooseFolder: () => pickFolder('FocusFlow backups'),
           async saveFile(name: string) {

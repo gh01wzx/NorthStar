@@ -1,3 +1,4 @@
+import { remoteWorkspace } from './device-connection.ts';
 import { t } from './locale.ts';
 import { useEffect } from 'react';
 import { readReminders, showReminder } from '../../src/client/reminders.ts';
@@ -20,6 +21,7 @@ const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.
 // and at 8 PM one note for habits still open. Paused habits stay quiet.
 export function useReminders() {
   useEffect(() => {
+    if (remoteWorkspace()) return;
     let active = true, checking = false;
     async function check() {
       if (checking) return;

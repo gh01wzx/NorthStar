@@ -1,3 +1,6 @@
+import { WorkspaceConflict } from '../../../src/client/request.ts';
+import { NoteConflict } from '../../workspace/NoteConflict.tsx';
+import { deviceRefresh } from '../../workspace/device-connection.ts';
 import { t } from '../../workspace/locale.ts';
 import { useEffect, useRef, useState } from 'react';
 import { readDay, readWeek, saveWeekNote } from '../../../src/client/insights.ts';
@@ -50,18 +53,37 @@ export function WeekAchievements({ lead }: { lead: string }) {
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const saved = useRef('');
+  const saving = useRef(false);
+  const conflict = useRef<string | undefined>(undefined);
+  const [latestText, setLatestText] = useState<string>();
   const latest = useRef<{ week: string; note: string } | null>(null);
   async function save() {
     const value = latest.current;
-    if (!value || value.note.trim() === saved.current) return;
+    if (!value || saving.current || conflict.current !== undefined || value.note.trim() === saved.current) return;
+    saving.current = true;
     const text = value.note.trim();
-    try { await saveWeekNote(value.week, text); saved.current = text; setError(''); } catch { setError('Could not save the note.'); }
+    try { await saveWeekNote(value.week, text, saved.current); saved.current = text; setError(''); }
+    catch (failure) {
+      if (failure instanceof WorkspaceConflict && typeof failure.current === 'string') {
+        conflict.current = failure.current;
+        setLatestText(failure.current);
+      }
+      setError(failure instanceof Error ? failure.message : 'Could not save the note.');
+    } finally { saving.current = false; }
   }
   useEffect(() => {
     let active = true;
-    void readWeek().then(value => { if (active) { setReview(value); setNote(value.note); saved.current = value.note; } }).catch(() => {});
+    const refresh = () => void readWeek().then(value => {
+      if (!active || saving.current) return;
+      setReview(value);
+      if (!latest.current || latest.current.note.trim() === saved.current) {
+        setNote(value.note); saved.current = value.note; latest.current = null;
+      }
+    }).catch(() => {});
+    refresh();
+    window.addEventListener(deviceRefresh, refresh);
     // Closing the review keeps a line still being typed.
-    return () => { active = false; void save(); };
+    return () => { active = false; window.removeEventListener(deviceRefresh, refresh); void save(); };
   }, []);
   const lines = review ? moments(review) : [];
   return <section className="sheet-preview achievements" aria-label={t("Last seven days")}>
@@ -70,6 +92,9 @@ export function WeekAchievements({ lead }: { lead: string }) {
     {review && review.activeDays === 0 && <p className="achievement-note">{t("A quiet week. Nothing you built before it is lost.")}</p>}
     {review && <input className="week-note" aria-label={t("What shaped this week? (optional)")} maxLength={500} value={note} placeholder={t("What shaped this week? (optional)")}
       onBlur={() => void save()} onChange={event => { setNote(event.target.value); latest.current = { week: review.noteWeek, note: event.target.value }; }} />}
+    {latestText !== undefined && <NoteConflict latest={latestText} onMerge={() => {
+      saved.current = latestText; conflict.current = undefined; setLatestText(undefined); setError('');
+    }} />}
     {error && <p role="alert" className="error">{t(error)}</p>}
   </section>;
 }

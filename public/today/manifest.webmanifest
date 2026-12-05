@@ -1,0 +1,11 @@
+{
+  "id": "/",
+  "name": "FocusFlow",
+  "short_name": "FocusFlow",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8f9f6",
+  "theme_color": "#f8f9f6",
+  "icons": [{ "src": "/touch-icon.png", "sizes": "1024x1024", "type": "image/png" }]
+}

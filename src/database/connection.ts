@@ -29,13 +29,14 @@ export async function openDatabase(path: string): Promise<DatabaseSync> {
 }
 
 export function inTransaction<T>(db: DatabaseSync, operation: () => T): T {
-  db.exec('BEGIN IMMEDIATE');
+  const nested = db.isTransaction;
+  db.exec(nested ? 'SAVEPOINT workspace_operation' : 'BEGIN IMMEDIATE');
   try {
     const result = operation();
-    db.exec('COMMIT');
+    db.exec(nested ? 'RELEASE workspace_operation' : 'COMMIT');
     return result;
   } catch (error) {
-    if (db.isTransaction) db.exec('ROLLBACK');
+    if (db.isTransaction) db.exec(nested ? 'ROLLBACK TO workspace_operation; RELEASE workspace_operation' : 'ROLLBACK');
     throw error;
   }
 }

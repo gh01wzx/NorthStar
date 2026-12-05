@@ -1,3 +1,4 @@
+import { deviceRefresh } from '../workspace/device-connection.ts';
 import { useEffect, useRef, useState } from 'react';
 import { createProjectClient } from '../../src/client/projects.ts';
 import type { ProjectView } from '../../src/shared/projects.ts';
@@ -49,11 +50,12 @@ export function useProject(id: string) {
     void refresh();
     const timer = setInterval(visible, 30_000);
     window.addEventListener('focus', visible);
+    window.addEventListener(deviceRefresh, visible);
     document.addEventListener('visibilitychange', visible);
     return () => {
       mounted.current = false; ++generation.current;
       clearInterval(timer);
-      window.removeEventListener('focus', visible);
+      window.removeEventListener('focus', visible); window.removeEventListener(deviceRefresh, visible);
       document.removeEventListener('visibilitychange', visible);
     };
   }, [id]);

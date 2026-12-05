@@ -1,3 +1,5 @@
+import { DeviceSettings, useDeviceSettings } from './DeviceSettings.tsx';
+import { remoteWorkspace } from './device-connection.ts';
 import { t } from './locale.ts';
 import { useContext, useEffect, useRef, useState } from 'react';
 import type { InterfaceSettings } from '../../src/shared/interface.ts';
@@ -6,9 +8,9 @@ import { InterfaceContext } from './interface-context.ts';
 import { AiFolderSettings } from './AiFolderSettings.tsx';
 import { DataSettings, ReminderSettings, useCare } from './DataSettings.tsx';
 
-type Section = 'general' | 'reminders' | 'data';
-const sections: { key: Section; label: string }[] = [
-  { key: 'general', label: 'General' }, { key: 'reminders', label: 'Start and reminders' }, { key: 'data', label: 'Data' },
+type Section = 'general' | 'reminders' | 'data' | 'devices';
+const allSections: { key: Section; label: string }[] = [
+  { key: 'general', label: 'General' }, { key: 'reminders', label: 'Start and reminders' }, { key: 'data', label: 'Data' }, { key: 'devices', label: 'Device sharing' },
 ];
 
 // Every setting takes effect as it changes, so there is no save button. The volume waits until the
@@ -62,7 +64,9 @@ function SettingsBody() {
   const context = useContext(InterfaceContext)!;
   const [section, setSection] = useState<Section>('general');
   const [retrying, setRetrying] = useState(false);
-  const care = useCare();
+  const care = useCare(!remoteWorkspace());
+  const devices = useDeviceSettings();
+  const sections = allSections.filter(item => item.key === 'general' || !remoteWorkspace() && (item.key !== 'devices' || devices));
   if (context.readError) return <div className="settings-pane">
     <p role="alert">{t("Could not read settings.")}</p>
     <button type="button" className="secondary-button" disabled={retrying} onClick={async () => {
@@ -86,7 +90,7 @@ function SettingsBody() {
     </div>
     <div className="settings-pane" id="settings-pane" role="tabpanel" aria-labelledby={'settings-tab-' + section}>
       {section === 'general' ? <GeneralSettings settings={context.settings} save={context.save} />
-        : section === 'reminders' ? <ReminderSettings care={care} /> : <><DataSettings care={care} /><AiFolderSettings /></>}
+        : section === 'reminders' ? <ReminderSettings care={care} /> : section === 'devices' ? <DeviceSettings /> : <><DataSettings care={care} /><AiFolderSettings /></>}
     </div>
   </div>;
 }

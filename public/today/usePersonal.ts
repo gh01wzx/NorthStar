@@ -1,3 +1,4 @@
+import { deviceRefresh } from '../workspace/device-connection.ts';
 import type { FeedbackSettings } from '../../src/shared/interface.ts';
 import { useEffect, useRef, useState } from 'react';
 import { readPersonal } from '../../src/client/personal.ts';
@@ -28,7 +29,12 @@ export function usePersonal(revision: object | null, refreshTasks: () => Promise
   // Points load together with tasks when the page opens, instead of waiting for the task reply.
   // Each later task view refreshes them, because finishing or reopening a task changes points.
   const firstView = useRef(true);
-  useEffect(() => { void refresh(); }, []);
+  useEffect(() => {
+    void refresh();
+    const update = () => void refresh();
+    window.addEventListener(deviceRefresh, update);
+    return () => window.removeEventListener(deviceRefresh, update);
+  }, []);
   useEffect(() => {
     if (!revision) return;
     // The opening read already covers the first task view, unless it failed.

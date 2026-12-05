@@ -1,3 +1,5 @@
+import { remoteWorkspace, workspaceClock } from '../workspace/device-connection.ts';
+import { useWorkspaceTimer } from './useWorkspaceTimer.ts';
 import { InterfaceContext } from '../workspace/interface-context.ts';
 import { defaultInterface } from '../../src/shared/interface.ts';
 import { t } from '../workspace/locale.ts';
@@ -37,8 +39,7 @@ import { MonthPrompt, ReviewsView } from './components/ReviewsView.tsx';
 import { useAiFolder } from './useAiFolder.ts';
 import { median } from '../../src/shared/stats.ts';
 import { monthStart, shiftMonth } from '../../src/shared/insights.ts';
-import { readClosed, readFolded, readReviewed, readReviewedMonth, readTimer, writeClosed, writeFolded, writeReviewed, writeReviewedMonth, writeTimer } from './local-state.ts';
-import type { Timer } from './local-state.ts';
+import { readClosed, readFolded, readReviewed, readReviewedMonth, writeClosed, writeFolded, writeReviewed, writeReviewedMonth } from './local-state.ts';
 import { reportInterfaceReady } from '../../src/client/build.ts';
 
 export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
@@ -56,7 +57,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   const rewards = panel === 'rewards';
   const setRewards = (open: boolean) => setPanel(open ? 'rewards' : null);
   const [sheet, setSheet] = useState<SheetRequest | null>(null);
-  const [timer, setTimerState] = useState<Timer | null>(readTimer);
+  const timing = useWorkspaceTimer(!!view, async () => { await Promise.all([refresh(), personal.refresh()]); state.announce('Activity saved.'); });
   const [closing, setClosing] = useState(false);
   const [closedDay, setClosedDay] = useState(readClosed);
   const [reviewing, setReviewing] = useState(false);
@@ -72,7 +73,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   // Later and past tasks show a page at first; Today always shows everything.
   const [limits, setLimits] = useState<Record<string, number>>({});
   // A minute clock keeps the timer cards in step with planned times.
-  const [minute, setMinute] = useState(() => new Date().toTimeString().slice(0, 5));
+  const [minute, setMinute] = useState(() => workspaceClock());
   const saving = busy || personal.busy;
   const data = personal.data;
   // The first screen waits for points as well as tasks, so habit cards and the timer card never
@@ -88,7 +89,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   // The desktop window opens once this first screen is complete.
   const readyReported = useRef(false);
   useEffect(() => {
-    if (!view || !pointsReady || readyReported.current) return;
+    if (remoteWorkspace() || !view || !pointsReady || readyReported.current) return;
     readyReported.current = true;
     void reportInterfaceReady().catch(() => { readyReported.current = false; });
   }, [view, pointsReady]);
@@ -174,7 +175,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   }
 
   useEffect(() => {
-    const id = setInterval(() => setMinute(new Date().toTimeString().slice(0, 5)), 60_000);
+    const id = setInterval(() => setMinute(workspaceClock()), 60_000);
     return () => clearInterval(id);
   }, []);
 
@@ -201,22 +202,11 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
     if (saved && vote(task)) state.announce(t(isHabit(task) ? 'Habit completed.' : 'Task completed.') + vote(task));
     return saved;
   }
-  async function log(task: Task, minutes: number, startedAt?: string) {
-    if (!data) return false;
-    const first = (amounts[task.id] ?? 0) === 0;
-    const saved = await personal.mutate('log', { id: crypto.randomUUID(), day: data.day, subject: task.id, minutes, unit: ruleFor(task)?.unit,
-      ...(startedAt ? { startedAt } : {}) }, ruleFor(task)?.target);
-    if (saved) logged(task, minutes, first);
-    return saved;
-  }
   function logged(task: Task, minutes: number, first: boolean) {
     const unit = ruleFor(task)?.unit !== 'count' ? 'Logged {0} min for {1}.' : minutes === 1 ? 'Logged {0} count for {1}.' : 'Logged {0} counts for {1}.';
     state.announce(t(unit, minutes, task.title) + vote(task, first));
   }
   function rest(task: Task) { void personal.resolve(task, 'cancelled', state.resolve); }
-  function setTimer(next: Timer | null) {
-    setTimerState(next); writeTimer(next);
-  }
   function toggleFocus(task: Task) {
     const next = liveFocus.includes(task.id) ? liveFocus.filter(id => id !== task.id) : [...liveFocus, task.id];
     if (next.length > FOCUS_LIMIT) return;
@@ -225,7 +215,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   // From Close the day: start the two-minute timer at the top of Today.
   function startNow(task: Task) {
     setClosing(false); setRewards(false); setTab('due');
-    setTimer({ taskId: task.id, startedAt: Date.now() });
+    void timing.start(task.id);
   }
   function closeDay(finished: boolean) {
     setClosing(false); setClosedDay(today); writeClosed(today);
@@ -359,9 +349,9 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
             {/* One prompt at a time: the month, then the week, then closing the day. */}
             {tab === 'due' && view && !monthDue && !reviewDue && minute >= EVENING && closedDay !== today && <EveningPrompt busy={saving}
               onOpen={() => setClosing(true)} onDismiss={() => closeDay(false)} />}
-            {tab === 'due' && view && data && <NowCard items={timers} due={view.due} rules={rules} progress={amounts} busy={saving}
-              timer={timer} onTimer={setTimer}
-              onComplete={complete} onLog={log} usual={usual} />}
+            {tab === 'due' && view && data && <NowCard items={timers} due={view.due} rules={rules} progress={amounts} busy={saving || timing.busy}
+              timer={timing.timer} onStart={timing.start} onStop={timing.stop} onCancel={timing.cancel} usual={usual} />}
+            {timing.error && <div className="error" role="alert">{t(timing.error)}</div>}
             <div className="feedback-row">
               <p className="feedback" role="status" aria-live="polite">
                 {t(message) || (!view && !error ? t('Loading your tasks.') : '')}

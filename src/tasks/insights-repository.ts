@@ -33,6 +33,7 @@ export function createInsightRepository(db: DatabaseSync) {
     },
     // Changes with every saved row, so a reader can tell whether what it holds is still current.
     version: () => Number(changes.get()!.count),
+    note: (week: string) => String(db.prepare('SELECT note FROM personal_week_notes WHERE week=?').get(week)?.note ?? ''),
     saveNote(week: string, note: string, at: string) {
       if (!note) db.prepare('DELETE FROM personal_week_notes WHERE week=?').run(week);
       else db.prepare('INSERT INTO personal_week_notes VALUES (?,?,?) ON CONFLICT(week) DO UPDATE SET note=excluded.note,saved_at=excluded.saved_at').run(week, note, at);

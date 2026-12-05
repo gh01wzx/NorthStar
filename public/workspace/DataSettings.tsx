@@ -9,16 +9,17 @@ const failed = (failure: unknown, fallback: string) => failure instanceof Error 
 
 // Backups, export, reminders and the data file all take effect at once. Settings reads them once
 // and shares them between its sections.
-export function useCare() {
+export function useCare(enabled = true) {
   const [status, setStatus] = useState<CareStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     void readCare().then(value => { if (active) setStatus(value); }).catch(() => { if (active) setError('Could not read backup settings.'); });
     return () => { active = false; };
-  }, []);
+  }, [enabled]);
   async function run<T>(work: () => Promise<T>, done?: (value: T) => string): Promise<T | undefined> {
     setBusy(true); setError(''); setMessage('');
     try {
