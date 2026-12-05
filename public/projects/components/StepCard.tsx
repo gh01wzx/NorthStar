@@ -1,3 +1,6 @@
+import { WorkspaceConflict } from '../../../src/client/request.ts';
+import { remoteWorkspace } from '../../workspace/device-connection.ts';
+import { NoteConflict } from '../../workspace/NoteConflict.tsx';
 import { t } from '../../workspace/locale.ts';
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
@@ -31,6 +34,9 @@ function Details({ step, view, state, typing, onNext }: { step: ProjectTicket; v
   const [first, setFirst] = useState(step.firstStep);
   const [done, setDone] = useState(step.acceptanceCriteria);
   const [result, setResult] = useState(step.result);
+  const [resultBase, setResultBase] = useState(step.result);
+  const [latestResult, setLatestResult] = useState<string>();
+  const savingResult = useRef(false);
   const saved = useRef({ first: step.firstStep, done: step.acceptanceCriteria, result: step.result });
   // Changed elsewhere, in the window of the step or in Today: the lines follow.
   useEffect(() => {
@@ -38,7 +44,10 @@ function Details({ step, view, state, typing, onNext }: { step: ProjectTicket; v
     const before = saved.current;
     if (now.first !== before.first) setFirst(value => value.trim() === before.first ? now.first : value);
     if (now.done !== before.done) setDone(value => value.trim() === before.done ? now.done : value);
-    if (now.result !== before.result) setResult(value => value.trim() === before.result ? now.result : value);
+    if (now.result !== before.result && result.trim() === resultBase && !savingResult.current) {
+      setResult(now.result);
+      setResultBase(now.result);
+    }
     saved.current = now;
   }, [step.firstStep, step.acceptanceCriteria, step.result]);
   const fixed = !!step.coding?.issueNumber || step.status === 'done', habit = view.habits?.[step.id];
@@ -50,13 +59,20 @@ function Details({ step, view, state, typing, onNext }: { step: ProjectTicket; v
       return next;
     });
   }
-  function saveResult() {
-    if (result.trim() === saved.current.result) return;
-    void state.keep(async () => {
-      const next = await client.setResult(step.id, result.trim());
-      saved.current = { ...saved.current, result: result.trim() };
-      return next;
-    });
+  async function saveResult() {
+    const text = result.trim();
+    if (text === resultBase || latestResult !== undefined || savingResult.current) return;
+    savingResult.current = true;
+    try {
+      const saved = await state.run(async () => {
+        try { return await client.setResult(step.id, text, resultBase); }
+        catch (failure) {
+          if (failure instanceof WorkspaceConflict && typeof failure.current === 'string') setLatestResult(failure.current);
+          throw failure;
+        }
+      });
+      if (saved) setResultBase(text);
+    } finally { savingResult.current = false; }
   }
   const choices = view.habitChoices ?? [];
   return <form ref={form} className="step-details" aria-label={t('About this step')} onSubmit={event => { event.preventDefault(); saveText(); saveResult(); onNext?.(); }} onKeyDown={event => {
@@ -68,7 +84,8 @@ function Details({ step, view, state, typing, onNext }: { step: ProjectTicket; v
   }}>
     <label><span>{t('Start with')}</span><input maxLength={500} value={first} disabled={fixed} placeholder={t('The first move of the hand: open the page and search')} onChange={event => setFirst(event.target.value)} onBlur={saveText} /></label>
     <label><span>{t('Done when')}</span><input maxLength={2000} value={done} disabled={fixed} placeholder={t('What you can see then: five titles in the note')} onChange={event => setDone(event.target.value)} onBlur={saveText} /></label>
-    <label><span>{t('Result')}</span><textarea rows={result.includes('\n') ? 3 : 1} maxLength={4000} value={result} placeholder={t('What came out of it goes here: text, a link, a number')} onChange={event => setResult(event.target.value)} onBlur={saveResult} /></label>
+    <label><span>{t('Result')}</span><textarea rows={result.includes('\n') ? 3 : 1} maxLength={4000} value={result} placeholder={t('What came out of it goes here: text, a link, a number')} onChange={event => setResult(event.target.value)} onBlur={() => void saveResult()} /></label>
+    {latestResult !== undefined && <NoteConflict latest={latestResult} onMerge={() => { setResultBase(latestResult); setLatestResult(undefined); state.clearError(); }} />}
     {!fixed && choices.length > 0 && <label><span>{t('By a habit')}</span><select value={habit?.id ?? ''} onChange={event => void state.run(() => client.setHabit(step.id, event.target.value || null, event.target.value === habit?.id ? habit.target : null))}>
       <option value="">{t('None')}</option>{choices.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>}
   </form>;
@@ -98,9 +115,9 @@ export function StepCard({ step, number, current, view, state, coding, typing, o
       {published && !done && <p className="review-note">{t("On GitHub. It is done when its pull request merges.")}</p>}
       {done ? !published && !view.parts[step.id] && <div className="actions"><button type="button" className="secondary-button" disabled={state.busy} onClick={() => void state.run(() => client.setStatus(step.id, 'backlog'))}>{t('Open it again')}</button></div>
         : <div className="actions">
-          {!published && <button type="button" className="secondary-button" disabled={state.busy} onClick={onCut}>{t("Still too big")}</button>}
+          {!published && !remoteWorkspace() && <button type="button" className="secondary-button" disabled={state.busy} onClick={onCut}>{t("Still too big")}</button>}
           {current && <TicketTodayButton step={step} view={view} state={state} />}
-          {code && <button type="button" className="secondary-button" disabled={state.busy} onClick={onEdit}>{t("Let AI do it")}</button>}
+          {code && !remoteWorkspace() && <button type="button" className="secondary-button" disabled={state.busy} onClick={onEdit}>{t("Let AI do it")}</button>}
           {!current && <button type="button" className="secondary-button" disabled={state.busy} onClick={() => void state.run(() => client.doFirst(step.id)).then(saved => { if (saved) onFirst(); })}>{t("Do this first")}</button>}
           {!published && <button type="button" className="primary" disabled={state.busy} onClick={onDone}>{t("Done")}</button>}
         </div>}

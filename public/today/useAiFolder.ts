@@ -1,3 +1,4 @@
+import { remoteWorkspace } from '../workspace/device-connection.ts';
 import { useEffect, useRef } from 'react';
 import { readAiFolder } from '../../src/client/insights.ts';
 import { localDay } from '../../src/shared/calendar.ts';
@@ -8,6 +9,7 @@ import { updateAiFolder } from '../workspace/ai-texts.ts';
 export function useAiFolder(today: string | undefined) {
   const tried = useRef('');
   useEffect(() => {
+    if (remoteWorkspace()) return;
     if (!today || tried.current === today) return;
     // After the first screen has settled, so writing never competes with it.
     const timer = setTimeout(() => {

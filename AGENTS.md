@@ -2,8 +2,8 @@
 
 ## Scope and permission
 
-- Follow [the product baseline](docs/PRODUCT_BASELINE.md): one user, local data, Windows and macOS.
-- The app runs from source with `Start-FocusFlow.cmd` (Windows) or `Start-FocusFlow.command` (macOS). GitHub releases are in scope: an unsigned Windows x64 installer and an Apple silicon disk image, built by the manual Release workflow. Signing, notarization, automatic updates and other platforms are out of scope.
+- Follow [the product baseline](docs/PRODUCT_BASELINE.md): one user, local data, Windows and macOS desktop builds, and opt-in private browser access to a Mac host.
+- The app runs from source with `Start-FocusFlow.cmd` (Windows) or `Start-FocusFlow.command` (macOS). GitHub releases are in scope: an unsigned Windows x64 installer and an Apple silicon disk image, built by the manual Release workflow. Signing, notarization, automatic updates and other native packages are out of scope.
 - The owner has approved the public repository gh01wzx/focusflow and desktop development. Do not ask again. New account scopes and other outside actions still need approval.
 - Write the feature code even when live GitHub, account or model behavior cannot be checked yet. Report it as unverified.
 

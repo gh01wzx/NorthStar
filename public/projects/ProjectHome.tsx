@@ -1,3 +1,4 @@
+import { deviceRefresh, remoteWorkspace } from '../workspace/device-connection.ts';
 import { t } from '../workspace/locale.ts';
 import { useEffect, useRef, useState } from 'react';
 import { createActionClient } from '../../src/client/actions.ts';
@@ -26,7 +27,7 @@ export function ProjectHome({ onWorkspaceChange, onPage, onProject, onNewProject
       const next = await client.read();
       if (mounted.current) { setViews(next); setError(''); }
       // Asks GitHub about the pull requests of steps there. Without a connection nothing changes.
-      if (!next.some(view => view.tickets.some(ticket => ticket.status !== 'done' && ticket.coding?.issueNumber))) return;
+      if (remoteWorkspace() || !next.some(view => view.tickets.some(ticket => ticket.status !== 'done' && ticket.coding?.issueNumber))) return;
       const checked = await client.check().catch(() => null);
       if (mounted.current && checked) setViews(checked);
     } catch { if (mounted.current) setError('Could not load projects.'); }
@@ -35,9 +36,11 @@ export function ProjectHome({ onWorkspaceChange, onPage, onProject, onNewProject
   useEffect(() => {
     mounted.current = true;
     const visible = () => { if (!document.hidden) void refresh(); };
+    const timer = setInterval(visible, 30_000);
     void refresh();
     window.addEventListener('focus', visible);
-    return () => { mounted.current = false; window.removeEventListener('focus', visible); };
+    window.addEventListener(deviceRefresh, visible);
+    return () => { mounted.current = false; clearInterval(timer); window.removeEventListener('focus', visible); window.removeEventListener(deviceRefresh, visible); };
   }, []);
   const rows = (views ?? []).map(view => ({ view, project: view.projects[0]!, place: placeOf(view), end: endOf(view) }));
   const archived = rows.filter(row => row.project.archivedAt), kept = rows.filter(row => !row.project.archivedAt);

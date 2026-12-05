@@ -1,3 +1,4 @@
+import { remoteWorkspace } from '../../workspace/device-connection.ts';
 import { t } from '../../workspace/locale.ts';
 import { useState } from 'react';
 import { TICKET_STATUSES, TICKET_STATUS_LABELS } from '../../../src/shared/projects.ts';
@@ -82,13 +83,13 @@ export function StepWindow({ view, step, state, coding, repository, onDone, onVi
     </form>
     {code && <section className="step-code" aria-label={t("Code")}>
       <CodingNotice ticket={step} />
-      {step.status !== 'done' && !isTicketBlocked(step, view.tickets, view.dependencies) && <WorkPanel view={view} ticket={step} repository={repository} disabled={state.busy || locked} onChanged={() => void state.refresh()} />}
+      {!remoteWorkspace() && step.status !== 'done' && !isTicketBlocked(step, view.tickets, view.dependencies) && <WorkPanel view={view} ticket={step} repository={repository} disabled={state.busy || locked} onChanged={() => void state.refresh()} />}
       <div className="ticket-status-buttons" role="group" aria-label={t("Status")}>
         {TICKET_STATUSES.map(status => <button type="button" key={status} aria-pressed={step.status === status} disabled={state.busy || step.status === status}
           onClick={() => void state.run(() => client.setStatus(step.id, status))}>{t(TICKET_STATUS_LABELS[status])}</button>)}
       </div>
-      {(!published && repository || locked) && step.status !== 'done' && <PublicationPanel projectId={step.projectId} ticketId={step.id} disabled={state.busy} onOpenChange={setLocked} onChanged={() => void state.refresh()} />}
-      {published && <LinkedWorkPanel ticketId={step.id} disabled={state.busy || editingLinks} onLock={setLocked} onChanged={() => void state.refresh()} />}
+      {!remoteWorkspace() && (!published && repository || locked) && step.status !== 'done' && <PublicationPanel projectId={step.projectId} ticketId={step.id} disabled={state.busy} onOpenChange={setLocked} onChanged={() => void state.refresh()} />}
+      {!remoteWorkspace() && published && <LinkedWorkPanel ticketId={step.id} disabled={state.busy || editingLinks} onLock={setLocked} onChanged={() => void state.refresh()} />}
       <Prerequisites ticket={step} view={view} busy={state.busy || published} onEditingChange={setEditingLinks} onVisit={onVisit}
         onSave={(id, ids) => state.run(() => client.setPrerequisites(id, ids), 'Prerequisites saved.')} />
     </section>}

@@ -19,7 +19,7 @@ export const readWeek = async () => review<WeekReview>(await request('insights/w
 const period = (scope: Scope, value: string) => scope + (value ? '/' + value : '');
 export const readStats = async (scope: Scope, value = '') => review<Stats>(await request('insights/stats/' + period(scope, value)), 'rows');
 export const readPeriodAnalysis = async (scope: Scope, value = '') => review<Analysis>(await request('insights/analysis/' + period(scope, value)), 'rows', 'notes');
-export const saveWeekNote = (week: string, note: string) => request('insights/note', { week, note });
+export const saveWeekNote = (week: string, note: string, previous?: string) => request('insights/note', { week, note, previous });
 
 export const readAiFolder = async () => parseAiFolder(await request('ai-folder'));
 export const chooseAiFolder = async () => parseAiFolder(await request('ai-folder/choose', {}));

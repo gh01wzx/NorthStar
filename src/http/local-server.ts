@@ -12,15 +12,22 @@ const REFUSED = new Set([1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6
 const ANY = Array<number>(20).fill(0);
 
 // The first wanted port that is free, or any other. Zero asks the system for one.
-async function listen(server: Server, wanted: readonly number[]): Promise<number> {
+async function listen(server: Server, wanted: readonly number[], fixed: boolean): Promise<number> {
   let last: unknown;
-  for (const port of [...wanted.filter(value => !REFUSED.has(value)), ...ANY]) {
+  for (const port of [...wanted.filter(value => !REFUSED.has(value)), ...(fixed ? [] : ANY)]) {
     try {
       await new Promise<void>((resolve, reject) => {
-        server.once('error', reject);
-        server.listen(port, '127.0.0.1', () => { server.off('error', reject); resolve(); });
+        function failed(error: Error) { server.off('listening', ready); reject(error); }
+        function ready() { server.off('error', failed); resolve(); }
+        server.once('error', failed);
+        server.once('listening', ready);
+        server.listen(port, '127.0.0.1');
       });
-    } catch (error) { last = error; continue; }
+    } catch (error) {
+      last = error;
+      if (error && typeof error === 'object' && 'code' in error && error.code === 'EPERM') throw error;
+      continue;
+    }
     const address = server.address();
     if (address && typeof address !== 'string' && !REFUSED.has(address.port)) return address.port;
     await new Promise<void>(resolve => { server.close(() => { resolve(); }); });
@@ -29,10 +36,10 @@ async function listen(server: Server, wanted: readonly number[]): Promise<number
   throw last;
 }
 
-type LocalHandler = (request: IncomingMessage, response: ServerResponse, origin: string) => Promise<void>;
+export type LocalHandler = (request: IncomingMessage, response: ServerResponse, origin: string) => Promise<void>;
 
 // The browser keeps small state per address, so a caller that should find it again wants its own ports.
-export async function listenLocal(handler: LocalHandler, dispose: () => void, cancelOwned?: () => Promise<void>, wanted: readonly number[] = []): Promise<LocalServer> {
+export async function listenLocal(handler: LocalHandler, dispose: () => void, cancelOwned?: () => Promise<void>, wanted: readonly number[] = [], fixed = false): Promise<LocalServer> {
   let origin = '';
   let stopping = false;
   let closing: Promise<void> | undefined;
@@ -52,7 +59,7 @@ export async function listenLocal(handler: LocalHandler, dispose: () => void, ca
     socket.once('close', () => { sockets.delete(socket); });
   });
   try {
-    origin = `http://127.0.0.1:${await listen(server, wanted)}`;
+    origin = `http://127.0.0.1:${await listen(server, wanted, fixed)}`;
   } catch (error) {
     dispose();
     throw error;

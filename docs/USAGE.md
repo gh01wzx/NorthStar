@@ -206,3 +206,30 @@ Choose **Claude** or **ChatGPT**. The app opens with the note filled in, or the 
 ## Separate workspaces
 
 Add `--review NAME` to the launcher to open a separate workspace. A new name starts empty. The same name keeps its changes. The window says **Separate workspace**. Paths are in [Development](DEVELOPMENT.md#data-paths).
+
+## Share this Mac workspace
+
+The Mac desktop app can share one workspace with your iPhone, iPad and Windows browser on your private Tailscale network. All four use the Mac's tasks, habits, points, reviews, projects and active timer. The Mac's local calendar decides which day an activity belongs to.
+
+### Set up the host and pair browsers
+
+1. Update the Mac checkout to a build that includes device sharing. Start FocusFlow with the Mac launcher. In **Settings > Data**, confirm the actual data folder and export a data file. If Windows has separate records, export those there first. Use the Windows browser for shared work after pairing.
+2. Sign in to Tailscale on the four devices with the same account. Use your private network's access rules to limit who can reach the Mac. On the Mac, enable MagicDNS and HTTPS certificates as described in [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve). Run this in Terminal:
+
+   ~~~sh
+   tailscale serve --bg 42871
+   ~~~
+
+   Use the CLI for your installed [Mac Tailscale variant](https://tailscale.com/docs/reference/tailscale-cli). This setup uses a private Serve address on its default HTTPS port. Check the address with `tailscale serve status`. Keep Funnel and router port forwarding off.
+3. In FocusFlow on the Mac, open **Settings > Device sharing**. Enter the full `https://...ts.net` address from Serve and the Tailscale login name. Choose **Enable sharing**, then **Make a pairing code**. Each code works once for five minutes.
+4. On iPhone and iPad, open the private address in Safari. To use a home screen icon, choose **Share > Add to Home Screen**, then open the icon and pair from there. A browser tab and a home screen app can keep separate website data. On Windows, open the address in Edge and bookmark it. Give each device a recognizable name. Make a fresh Mac code for each browser.
+5. On the Mac, **Remove access** signs one browser out. **Stop sharing and remove devices** shuts down the shared entrance and clears its sessions. A paired browser keeps access for up to 90 days. Close FocusFlow's Mac window to keep the app in the menu bar. Leave the Mac awake and connected. **Start at login** can reopen the host after you sign in.
+
+### Everyday use and recovery
+
+- Add a task on one device, then switch to another or leave its page visible for the next refresh. Refresh checks run while pages are visible. The points and review pages can update even when the Today task list did not change.
+- Start a timer on any device and stop it on another. FocusFlow saves the timer and the result in the Mac database. If the host date changes during a timer, cancel it and record the activity separately with the date you intend. Review prompts and folded views are per browser. Language and startup workspace are shared. Other display and sound choices can be set on each paired browser.
+- If a task note, step result, week note or project background changed while being edited elsewhere, compare the saved text with your draft before saving. Keep the editor open during a connection loss. If a reply was lost, FocusFlow checks whether the Mac accepted the request. A browser can only save while it can reach the Mac.
+- Use the Mac desktop for backup, restore, folder choices, AI apps, GitHub sign-in and publication. Notifications come from the Mac. The web app runs in Safari on iOS and iPadOS 16.4 or later, or a current Windows browser.
+- If the Mac sleeps, shuts down or is away from its network, the other devices wait for it. Test screen off, sleep, resume and sign-in separately. For use away from home, verify the phone on cellular with the Tailscale connection active.
+- The active database should be in a local folder outside iCloud Drive or OneDrive. Keep a checked Mac backup outside the host as well. A Windows export preserves separate Windows history. Restoring a file replaces one workspace, so reconcile any separate Windows records before recording them in the Mac workspace. After restoring or moving the Mac database, verify its path and balance before enabling sharing and pairing again.

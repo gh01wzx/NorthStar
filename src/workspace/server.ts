@@ -1,3 +1,9 @@
+import { randomUUID } from 'node:crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { DEVICE_PORT, DEVICE_PROTOCOL, OPERATION_ID } from '../shared/devices.ts';
+import { localDay } from '../shared/calendar.ts';
+import { createDeviceAccess, deviceDatabaseIdentity } from './device-access.ts';
+import { sharedRoute } from '../shared/device-routes.ts';
 import { isInterface } from '../shared/interface.ts';
 import { git, GitFailure } from '../projects/git.ts';
 import { repositoryName } from '../shared/github.ts';
@@ -32,6 +38,10 @@ import type { NoteKind } from '../shared/notes.ts';
 const assets = new Map([
   ['/', ['today/index.html', 'text/html; charset=utf-8']],
   ['/app.js', ['today/app.js', 'text/javascript; charset=utf-8']],
+  ['/manifest.webmanifest', ['today/manifest.webmanifest', 'application/manifest+json']],
+  ['/touch-icon.png', ['today/touch-icon.png', 'image/png']],
+  ['/offline.html', ['today/offline.html', 'text/html; charset=utf-8']],
+  ['/device-worker.js', ['today/device-worker.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['today/style.css', 'text/css; charset=utf-8']],
   ['/projects.css', ['projects/style.css', 'text/css; charset=utf-8']],
   ['/fonts/inter-latin.woff2', ['today/fonts/inter-latin-wght-normal.woff2', 'font/woff2']],
@@ -51,6 +61,8 @@ export async function startWorkspaceServer(options: {
   ports?: readonly number[];
   // The profile folder for exports. It holds the data folder unless the data was moved.
   profileDirectory?: string;
+  deviceSharing?: { port?: number };
+  listen?: typeof listenLocal;
 }): Promise<LocalServer> {
   const store = await openWorkspaceStore(join(options.dataDirectory, 'tracker.db'), options.clock);
   const profileDirectory = options.profileDirectory ?? join(options.dataDirectory, '..');
@@ -62,7 +74,12 @@ export async function startWorkspaceServer(options: {
     store.saveCareSettings({ ...(saved && typeof saved === 'object' ? saved : {}), ...change });
   } }, options.desktop?.chooseFolder, options.desktop?.reveal, options.clock, store.projectTables);
   const trace = (stage: ShutdownStage) => { options.onShutdown?.(stage); };
-  const taskApi = { ...store.tasks, snapshot: store.snapshot };
+  const access = options.deviceSharing && createDeviceAccess(profileDirectory, deviceDatabaseIdentity(options.dataDirectory), options.deviceSharing.port);
+  const epoch = randomUUID();
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const deviceStatus = () => ({ protocol: DEVICE_PROTOCOL, epoch, revision: store.devices.revision(), timeZone,
+    today: localDay(options.clock?.() ?? new Date()) });
+  const taskApi = store.tasks;
   const notes = createNotes(options.notesDirectory ?? join(profileDirectory, 'notes'), store.split, options.desktop, options.clock);
   void notes.tidy();
   const publications = createPublicationService(store.publications, store.projects, store.projectTransaction, options.github?.issues);
@@ -72,11 +89,78 @@ export async function startWorkspaceServer(options: {
   const projectActions = () => { const personal = beside(); return store.projects.actions().map(view => ({ ...view, ...personal })); };
   let ready = false;
   let projectRequests = 0;
-  const local = await listenLocal(async (request, response, origin) => {
+  async function handle(request: IncomingMessage, response: ServerResponse, upstream: string, remote = false) {
     let projectRequest = false;
     try {
-      secureRequest(request, response, origin);
+      if (!remote && (request.headers.forwarded || request.headers['x-forwarded-host'] || request.headers['x-forwarded-for']
+        || request.headers['x-forwarded-proto'] || request.headers['tailscale-user-login'])) throw new HttpError(403, 'Use the desktop window for host settings.');
+      const origin = remote ? access!.originFor(request, upstream) : upstream;
+      secureRequest(request, response, origin, remote ? upstream : undefined);
       const resource = request.url ?? '';
+      const method = request.method;
+      const actor = remote ? access!.device(request)?.id : 'desktop';
+      if (remote && method === 'POST' && resource === '/api/device-pair') {
+        const input = await readJson(request, origin, 1024);
+        access!.originFor(request, upstream);
+        access!.pair(input, response);
+        sendJson(response, 200, { paired: true });
+        return;
+      }
+      if (remote && method === 'GET' && resource === '/api/device-session') {
+        sendJson(response, 200, { paired: !!actor });
+        return;
+      }
+      if (remote && !(method === 'GET' && assets.has(resource))) {
+        if (!actor) throw new HttpError(401, 'Pair this device on the Mac.');
+        const deviceResource = method === 'GET' && (resource === '/api/device-status' || resource.startsWith('/api/device-receipts/'));
+        if (!deviceResource && !sharedRoute(method, resource)) throw new HttpError(403, 'This action is available on the Mac only.');
+      }
+      if (method === 'GET' && resource === '/api/device-status') {
+        sendJson(response, 200, deviceStatus()); return;
+      }
+      if (method === 'GET' && resource.startsWith('/api/device-receipts/')) {
+        const id = resource.slice('/api/device-receipts/'.length);
+        if (!OPERATION_ID.test(id)) throw new HttpError(400, 'Invalid save request.');
+        sendJson(response, 200, { received: store.devices.received(actor!, id) }); return;
+      }
+      if (!remote && resource === '/api/device-settings' && method === 'GET') {
+        sendJson(response, 200, access?.status() ?? { available: false }); return;
+      }
+      if (!remote && access && method === 'POST' && /^\/api\/device-settings(?:\/(?:code|revoke))?$/.test(resource)) {
+        const input = await readJson(request, origin, 1024);
+        sendJson(response, 200, resource.endsWith('/code') ? access.code() : resource.endsWith('/revoke') ? access.revoke(input) : await access.configure(input, openSharing));
+        return;
+      }
+      function write(input: unknown, operation: () => unknown, status = 200) {
+        result(input, () => ({ status, body: operation() }));
+      }
+      function result(input: unknown, operation: () => { status: number; body: unknown }) {
+        const make = () => {
+          const reply = operation();
+          return { ...reply, body: remote ? publicData(reply.body) : reply.body };
+        };
+        const id = request.headers['x-focusflow-operation'];
+        let reply: ReturnType<typeof make>;
+        if (method !== 'POST' || !sharedRoute(method, resource) || (!remote && typeof id !== 'string')) reply = make();
+        else {
+          if (remote && access!.device(request)?.id !== actor) throw new HttpError(401, 'Pair this device on the Mac.');
+          if (typeof id !== 'string') throw new HttpError(400, 'Refresh FocusFlow before saving.');
+          reply = store.devices.write(actor!, id, resource, input, request.headers['x-focusflow-epoch'] === epoch, make);
+        }
+        sendJson(response, reply.status, reply.body);
+      }
+      if (method === 'GET' && resource === '/api/timer') {
+        sendJson(response, 200, store.timer.view()); return;
+      }
+      const timerAction = /^\/api\/timer\/(start|stop|cancel)$/.exec(resource)?.[1];
+      if (method === 'POST' && timerAction) {
+        const input = await readJson(request, origin, 1024);
+        write(input, () => store.timer.change(timerAction, input, !remote)); return;
+      }
+      if (!remote && method === 'POST' && resource === '/api/tasks/backup') {
+        await readJson(request, origin, 4096);
+        sendJson(response, 201, { name: (await store.snapshot()).name }); return;
+      }
       projectRequest = /^\/api\/(?:projects|milestones|project-tickets|project-ideas|project-log)(?:[/?]|$)/.test(resource);
       if (projectRequest) projectRequests++;
       // Cutting a project, stage or step: the note for an AI app, what came back, and what was chosen from it.
@@ -98,7 +182,7 @@ export async function startWorkspaceServer(options: {
       const work = /^\/api\/project-tickets\/([a-f0-9-]{36})\/(work|today|habit)$/.exec(resource);
       if (request.method === 'POST' && work) {
         const id = work[1]!, input = await readJson(request, origin, 262144) as Record<string, unknown> | null;
-        if (work[2] !== 'work') { sendJson(response, 200, { view: projectView(work[2] === 'today' ? store.putIntoToday(id) : store.ticketHabits.set(id, input)) }); return; }
+        if (work[2] !== 'work') { write(input, () => ({ view: projectView(work[2] === 'today' ? store.putIntoToday(id) : store.ticketHabits.set(id, input)) })); return; }
         const ticket = store.projectRepository.findTicket(id);
         if (!ticket) throw new ProjectNotFoundError('Ticket not found.');
         if (ticket.executionMode !== 'codex') throw new ProjectInputError('Choose a coding ticket.');
@@ -123,14 +207,18 @@ export async function startWorkspaceServer(options: {
         if (request.method === 'POST') {
           const settings = await readJson(request, origin, 512);
           if (!isInterface(settings)) throw new HttpError(400, 'Invalid interface settings.');
-          store.saveInterface(settings);
-        }
-        sendJson(response, 200, store.interfaceSettings()); return;
+          write(settings, () => {
+            const current = store.interfaceSettings();
+            store.saveInterface(remote ? { ...current, language: settings.language, start: settings.start } : settings);
+            return store.interfaceSettings();
+          });
+        } else sendJson(response, 200, store.interfaceSettings());
+        return;
       }
       const asset = assets.get(resource);
       if (request.method === 'GET' && asset) {
         const [name, type] = asset;
-        if (type!.startsWith('font/')) {
+        if (type!.startsWith('font/') || type === 'image/png') {
           // Fonts are binary and change only with a dependency update.
           const font = await readFile(new URL(`../../public/${name}`, import.meta.url));
           response.writeHead(200, { 'Content-Type': type!, 'Cache-Control': 'max-age=86400' });
@@ -139,6 +227,7 @@ export async function startWorkspaceServer(options: {
         }
         let content = await readFile(new URL(`../../public/${name}`, import.meta.url), 'utf8');
         if (resource === '/') {
+          if (remote) content = content.replace('<html lang="en">', '<html lang="en" data-remote="true">');
           const label = (options.workspaceLabel ?? '').replace(/[&<>"']/g, character => ({
             '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
           })[character]!);
@@ -153,7 +242,8 @@ export async function startWorkspaceServer(options: {
       const linkedWorkRoute = matchLinkedWorkRoute(request.method, resource);
       if (linkedWorkRoute) {
         const input = request.method === 'GET' ? undefined : await readJson(request, origin, 32768);
-        sendJson(response, 200, await dispatchLinkedWorkRoute(linkedWorkRoute, input, linkedWork));
+        const value = await dispatchLinkedWorkRoute(linkedWorkRoute, input, linkedWork);
+        sendJson(response, 200, remote ? publicData(value) : value);
         return;
       }
       const publicationRoute = matchPublicationRoute(request.method, resource);
@@ -202,7 +292,15 @@ export async function startWorkspaceServer(options: {
         const id = settings[1];
         store.projects.view(id);
         const input = request.method === 'POST' ? await readJson(request, origin, 100000) : undefined;
-        sendJson(response, 200, request.method === 'POST' ? store.projectSettings.save(id, input) : store.projectSettings.read(id));
+        if (request.method === 'POST') write(input, () => {
+          const fields = requestFields(input), current = store.projectSettings.read(id);
+          if (typeof fields.revision === 'number' && fields.revision !== current.revision) {
+            throw new EditConflict('Settings changed on another device. Compare with the Mac before saving.', remote ? publicData(current) : current);
+          }
+          return store.projectSettings.save(id, remote ? { revision: fields.revision, requirements: fields.requirements,
+            decisions: fields.decisions, references: current.references, sourcePath: current.sourcePath } : input);
+        });
+        else sendJson(response, 200, remote ? publicData(store.projectSettings.read(id)) : store.projectSettings.read(id));
         return;
       }
       // Every change of a project, for its book.
@@ -213,20 +311,18 @@ export async function startWorkspaceServer(options: {
       if (request.method === 'POST' && book) {
         const input = await readJson(request, origin, 262144);
         const { save, add, link, route, remove } = store.books;
-        let id: string;
-        if (book[3]) id = remove(book[3]);
-        else {
+        write(input, () => {
           const actions = { book: save, habit: link, path: route, log: add };
-          id = actions[book[2] as keyof typeof actions](book[1]!, input);
-        }
-        sendJson(response, 200, { view: projectView(id) });
+          const id = book[3] ? remove(book[3]) : actions[book[2] as keyof typeof actions](book[1]!, input);
+          return { view: projectView(id) };
+        });
         return;
       }
       // The steps of a stage wait in Later until each one gets a day.
       const later = /^\/api\/milestones\/([a-f0-9-]{36})\/later$/.exec(resource);
       if (request.method === 'POST' && later) {
-        await readJson(request, origin, 64);
-        sendJson(response, 200, { view: projectView(store.putIntoLater(later[1]!)) });
+        const input = await readJson(request, origin, 64);
+        write(input, () => ({ view: projectView(store.putIntoLater(later[1]!)) }));
         return;
       }
       // Who the owner works like, and the life they want. They belong to no single project.
@@ -241,7 +337,7 @@ export async function startWorkspaceServer(options: {
         };
         const act = actions[self[1] ?? (self[2] ? self[2] + '/' + self[4] : '')];
         if (!act) throw new HttpError(404, 'Not found');
-        sendJson(response, 200, act());
+        write(input, act);
         return;
       }
       const projectFolder = /^\/api\/projects\/([a-f0-9-]{36})\/folder$/.exec(resource);
@@ -277,7 +373,12 @@ export async function startWorkspaceServer(options: {
         return;
       }
       if (request.method === 'POST' && resource === '/api/insights/note') {
-        sendJson(response, 200, store.insights.note(await readJson(request, origin, 4096))); return;
+        const input = await readJson(request, origin, 8192);
+        write(input, () => {
+          const week = requestFields(input).week;
+          if (typeof week === 'string') compareNote(input, () => store.insights.weekNote(week), remote);
+          return store.insights.note(input);
+        }); return;
       }
       // Files for an AI tool the owner runs. Nothing is sent from here.
       const folder = /^\/api\/ai-folder(?:\/(choose|clear|open|titles|write|ask|analysis|report)(?:\/(\d{4}-\d{2}))?)?$/.exec(resource);
@@ -293,14 +394,14 @@ export async function startWorkspaceServer(options: {
       const goal = /^\/api\/goals(?:\/([a-f0-9-]{36})\/(done|drop|carry))?$/.exec(resource);
       if (goal && (request.method === 'GET' ? !goal[1] : request.method === 'POST')) {
         const input = request.method === 'POST' ? await readJson(request, origin, 2048) : undefined;
-        sendJson(response, 200, !goal[1] ? (request.method === 'GET' ? store.goals.view() : store.goals.add(input)) : store.goals.act(goal[1], goal[2]!));
+        write(input, () => !goal[1] ? (request.method === 'GET' ? store.goals.view() : store.goals.add(input)) : store.goals.act(goal[1], goal[2]!));
         return;
       }
       // Ideas without a date: list, add, plan as a task, or remove.
       const someday = /^\/api\/someday(?:\/([a-f0-9-]{36})\/(schedule|remove|project))?$/.exec(resource);
       if (someday && (request.method === 'GET' ? !someday[1] : request.method === 'POST')) {
         const input = request.method === 'POST' ? await readJson(request, origin, 2048) : undefined;
-        sendJson(response, 200, !someday[1] ? (request.method === 'GET' ? store.someday.list() : store.someday.add(input))
+        write(input, () => !someday[1] ? (request.method === 'GET' ? store.someday.list() : store.someday.add(input))
           : someday[2] === 'schedule' ? store.someday.schedule(someday[1], input) : someday[2] === 'project' ? store.makeProject(someday[1]) : store.someday.remove(someday[1]));
         return;
       }
@@ -324,7 +425,8 @@ export async function startWorkspaceServer(options: {
       }
       const personalAction = /^\/api\/personal\/(rule|remove|reward|preferences|pin|log|redeem|reverse|edit|pause|resume)$/.exec(resource);
       if (request.method === 'POST' && personalAction?.[1]) {
-        sendJson(response, 200, store.personal.mutate(personalAction[1], await readJson(request, origin, 4096))); return;
+        const input = await readJson(request, origin, 4096);
+        write(input, () => store.personal.mutate(personalAction[1]!, input)); return;
       }
       const route = matchTaskRoute(request.method, resource);
       const projectRoute = matchProjectRoute(request.method, resource);
@@ -332,16 +434,22 @@ export async function startWorkspaceServer(options: {
         sendJson(response, 404, { error: 'Not found' });
         return;
       }
-      const input = request.method === 'GET' ? undefined : await readJson(request, origin, projectRoute ? 32768 : 4096);
+      const input = request.method === 'GET' ? undefined : await readJson(request, origin, route?.kind === 'note' || projectRoute?.kind === 'change' && projectRoute.change === 'setResult' ? 65536
+        : projectRoute ? 32768 : 4096);
       if (projectRoute?.kind === 'deleteProject') {
         const id = projectRoute.id;
         if (projectRequests > 1 || publications.state(id).busy) {
           throw new ProjectInputError('Wait for the current project work to finish, then retry deletion.');
         }
       }
-      const result = route ? await dispatchTaskRoute(route, input, taskApi)
-        : dispatchProjectRoute(projectRoute!, input, { ...store.projects, view: projectView, actions: projectActions });
-      sendJson(response, result.status, result.body);
+      result(input, () => {
+        if (route?.kind === 'note') compareNote(input, () => store.taskNote(route.id), remote);
+        if (projectRoute?.kind === 'change' && projectRoute.change === 'setResult') {
+          compareNote(input, () => store.projectRepository.findTicket(projectRoute.id)?.result ?? '', remote);
+        }
+        return route ? dispatchTaskRoute(route, input, taskApi)
+          : dispatchProjectRoute(projectRoute!, input, { ...store.projects, view: projectView, actions: projectActions });
+      });
     } catch (error) {
       if (response.headersSent) {
         response.end();
@@ -352,11 +460,16 @@ export async function startWorkspaceServer(options: {
         : error instanceof TaskInputError || error instanceof ProjectInputError || error instanceof PublicationError || error instanceof LinkedWorkError || error instanceof GitFailure || error instanceof CareInputError ? 400 : 500;
       sendJson(response, status, {
         error: known ? error.message : 'Could not save local data. Check disk space and try again.',
+        ...(error instanceof EditConflict ? { current: error.current } : {}),
       });
     } finally {
       if (projectRequest) projectRequests--;
     }
-  }, () => { trace('database:begin'); store.close(); trace('database:end'); }, async () => {
+  }
+  const listen = options.listen ?? listenLocal;
+  const openSharing = () => listen((request, response, origin) => handle(request, response, origin, true),
+    () => {}, undefined, [options.deviceSharing?.port ?? DEVICE_PORT], true);
+  const local = await listen(handle, () => { trace('database:begin'); store.close(); trace('database:end'); }, async () => {
     trace('transport:stopped');
     const results = await Promise.allSettled([
       care.close(),
@@ -367,12 +480,36 @@ export async function startWorkspaceServer(options: {
     trace('handlers:draining');
     if (results.some(result => result.status === 'rejected')) throw new Error('OWNED_REQUEST_SHUTDOWN_FAILED');
   }, options.ports);
+  await access?.start(openSharing);
   let closing: Promise<void> | undefined;
   return { origin: local.origin, close() {
     return closing ??= (async () => {
       trace('transport:begin');
-      await local.close();
+      try { await access?.close(); } finally { await local.close(); }
       trace('workspace:closed');
     })();
   } };
+}
+
+// Shared views may include a typed reference to a host path. Keep its shape without the path.
+function publicData(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(publicData);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, key === 'sourcePath' ? '' : publicData(entry)]));
+}
+
+class EditConflict extends HttpError {
+  readonly current: unknown;
+  constructor(message: string, current: unknown) { super(412, message); this.current = current; }
+}
+
+function requestFields(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' ? value as Record<string, unknown> : {};
+}
+
+function compareNote(input: unknown, read: () => string, required: boolean) {
+  const { previous } = requestFields(input);
+  if (previous === undefined && !required) return;
+  const current = read();
+  if (previous !== current) throw new EditConflict('This note changed on another device.', current);
 }

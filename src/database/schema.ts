@@ -1,5 +1,5 @@
 export const APPLICATION_ID = 0x46464c57;
-export const SCHEMA_VERSION = 40;
+export const SCHEMA_VERSION = 41;
 // Schema 1 is an explicit synthetic prior product schema, not a historic release.
 export const MIGRATIONS = [
   { version: 1, sql: `PRAGMA application_id=${APPLICATION_ID};
@@ -394,4 +394,14 @@ export const MIGRATIONS = [
     INSERT INTO project_trail(project_id,subject,subject_id,change,before_json,at) VALUES(OLD.project_id,'line',OLD.id,'remove',json_object('kind',OLD.kind,'data',json(OLD.data_json),'at',OLD.created_at),strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
   CREATE TRIGGER project_tickets_started AFTER UPDATE OF status ON project_tickets WHEN NEW.started_at IS NULL AND NEW.status IN ('in_progress','review') BEGIN
     UPDATE project_tickets SET started_at=NEW.updated_at WHERE id=NEW.id; END;` },
+  { version: 41, sql: `CREATE TABLE device_receipts (
+    actor TEXT NOT NULL, id TEXT NOT NULL, fingerprint TEXT NOT NULL,
+    created_at INTEGER NOT NULL, status INTEGER NOT NULL, body BLOB NOT NULL,
+    PRIMARY KEY(actor,id)
+  );
+  CREATE INDEX device_receipts_created ON device_receipts(created_at);
+  CREATE TABLE workspace_timer (
+    singleton INTEGER PRIMARY KEY CHECK(singleton=1), id TEXT NOT NULL, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    started_at INTEGER NOT NULL, day TEXT NOT NULL
+  );` },
 ] as const;

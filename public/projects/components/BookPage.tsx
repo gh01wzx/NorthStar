@@ -1,3 +1,4 @@
+import { remoteWorkspace } from '../../workspace/device-connection.ts';
 import { t } from '../../workspace/locale.ts';
 import { useEffect, useState } from 'react';
 import { copyText, openChat, readClipboard } from '../../../src/client/notes.ts';
@@ -30,7 +31,7 @@ export function BookPage({ view, today, state, onPersonas, onClose }: { view: Pr
   const removable = (entry: LogEntry) => <button type="button" className="icon-button" disabled={state.busy} aria-label={t('Delete {0}', entryLines(view, entry)[0] ?? '')} title={t('Delete')} onClick={() => void state.run(() => client.removeEntry(entry.id))}><CloseIcon /></button>;
   async function copy() {
     const whole = bookText(view, today, trail);
-    setCopied(await copyText(whole).catch(() => false) || await navigator.clipboard.writeText(whole).then(() => true, () => false) ? 'Copied.' : 'Could not copy it.');
+    setCopied((!remoteWorkspace() && await copyText(whole).catch(() => false)) || await navigator.clipboard.writeText(whole).then(() => true, () => false) ? 'Copied.' : 'Could not copy it.');
   }
   const most = Math.max(1, ...view.effort.weeks.map(week => week.minutes));
   const stageEntries = view.log.filter(entry => entry.kind === 'fact' && entry.milestoneId);
@@ -38,7 +39,7 @@ export function BookPage({ view, today, state, onPersonas, onClose }: { view: Pr
     <header className="page-header project-header"><div><h1>{project.title}</h1>{project.description && <p className="project-goal">{t('Goal: {0}', project.description)}</p>}<PersonaTags view={view} onPersonas={onPersonas} /></div>
       <div className="header-actions">
         <button type="button" className="secondary-button" disabled={state.busy} onClick={() => void copy()}>{t('Copy it all')}</button>
-        <button type="button" className="secondary-button" disabled={state.busy} onClick={() => setAsking(true)}>{t('Let AI read it')}</button>
+        {!remoteWorkspace() && <button type="button" className="secondary-button" disabled={state.busy} onClick={() => setAsking(true)}>{t('Let AI read it')}</button>}
         <button type="button" className="secondary-button" disabled={state.busy} onClick={onClose}>{t('Back to the work')}</button>
       </div></header>
     <p className="feedback" role="status" aria-live="polite">{t(copied || state.message)}</p>

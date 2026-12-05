@@ -1,3 +1,5 @@
+import { DeviceConnection } from './DeviceConnection.tsx';
+import { remoteWorkspace } from './device-connection.ts';
 import { useEffect, useState } from 'react';
 import { interfaceSettings } from '../../src/client/interface.ts';
 import { createTaskClient } from '../../src/client/tasks.ts';
@@ -9,6 +11,17 @@ import { InterfaceContext } from './interface-context.ts';
 import type { Destination, Workspace } from './WorkspaceShell.tsx';
 import { useReminders } from './useReminders.ts';
 
+const preferenceKey = 'focusflow-device-display';
+function deviceDisplay(value: InterfaceSettings): InterfaceSettings {
+  if (!remoteWorkspace()) return value;
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(preferenceKey) ?? 'null');
+    if (!saved || typeof saved !== 'object') return value;
+    const { sound, volume, size, reducedMotion } = saved as Partial<InterfaceSettings>;
+    return { ...value, sound: sound ?? value.sound, volume: volume ?? value.volume, size: size ?? value.size, reducedMotion: reducedMotion ?? value.reducedMotion };
+  } catch { return value; }
+}
+
 function apply(settings: InterfaceSettings) {
   document.documentElement.dataset.motion = settings.reducedMotion ? 'reduced' : 'system';
   document.documentElement.lang = settings.language;
@@ -16,6 +29,10 @@ function apply(settings: InterfaceSettings) {
 }
 
 export function WorkspaceApp() {
+  return <DeviceConnection><Workspace /></DeviceConnection>;
+}
+
+function Workspace() {
   const [settings, setSettings] = useState(defaultInterface);
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [destination, setDestination] = useState<Destination | undefined>();
@@ -23,28 +40,34 @@ export function WorkspaceApp() {
   useReminders();
   useEffect(() => {
     let active = true;
-    void interfaceSettings().then(value => {
+    void interfaceSettings().then(deviceDisplay).then(value => {
       if (!active) return;
       apply(value);
       setSettings(value);
       setWorkspace(value.start);
-      if (value.start === 'projects') void createTaskClient().read().then(() => reportInterfaceReady()).catch(() => {});
+      if (!remoteWorkspace() && value.start === 'projects') void createTaskClient().read().then(() => reportInterfaceReady()).catch(() => {});
     }).catch(() => {
       if (active) { setReadError(true); setWorkspace('personal'); }
     });
     return () => { active = false; };
   }, []);
   async function reload() {
-    const value = await interfaceSettings();
+    const value = deviceDisplay(await interfaceSettings());
     apply(value);
     setSettings(value);
     setReadError(false);
     return value;
   }
   async function save(next: InterfaceSettings) {
-    const value = await interfaceSettings(next);
-    apply(value);
-    setSettings(value);
+    if (!remoteWorkspace()) {
+      const value = await interfaceSettings(next);
+      apply(value); setSettings(value);
+      return;
+    }
+    if (next.language !== settings.language || next.start !== settings.start) await interfaceSettings(next);
+    const { size, sound, volume, reducedMotion } = next;
+    try { localStorage.setItem(preferenceKey, JSON.stringify({ size, sound, volume, reducedMotion })); } catch { /* This device keeps the setting until it closes. */ }
+    apply(next); setSettings(next);
   }
   function change(next: Workspace, place?: Destination) { setDestination(place); setWorkspace(next); }
   return <InterfaceContext.Provider value={{settings, save, reload, readError}}>

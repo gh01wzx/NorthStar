@@ -1,6 +1,6 @@
 # Architecture
 
-FocusFlow is three parts on one computer: a React interface, a local HTTP service on the loopback address, and SQLite. Electron picks the data profile, starts the service and opens the window. `npm run start:web` runs the same service for a browser. The interface talks to the service only through typed clients. Besides React, the interface uses only the Motion animation library. The Inter font is copied from its package at build time and served locally.
+FocusFlow runs three parts on the host computer: a React interface, a local HTTP service on the loopback address, and SQLite. Electron picks the data profile, starts the service and opens the window. `npm run start:web` runs the same service for a browser. The interface talks to the service only through typed clients. Besides React, the interface uses only the Motion animation library. The Inter font is copied from its package at build time and served locally.
 
 ## Code map
 
@@ -21,7 +21,7 @@ FocusFlow is three parts on one computer: a React interface, a local HTTP servic
 
 ## Layers
 
-- **Components** own drafts and what is on screen. A few view settings live only in the browser ([local state](../public/today/local-state.ts)): the running timer, folded cards, the last review period, the chosen AI app. Saved records are the truth.
+- **Components** own drafts and what is on screen. A few view settings live only in the browser ([local state](../public/today/local-state.ts)): folded cards, the last review period, the chosen AI app. Saved records are the truth.
 - **Controllers** load and save through the clients.
 - **The HTTP service** checks origin, input and scope, then calls services.
 - **Services** hold the rules. **Repositories** (`*-repository.ts`) hold the SQL. Work that must commit together shares one transaction.
@@ -37,6 +37,16 @@ FocusFlow is three parts on one computer: a React interface, a local HTTP servic
 - On a Mac the launcher opens the app with `open`, so it belongs to no Terminal window or editor.
 - The service makes checked backups daily or at quit, and runs backups, exports and imports one at a time. An import is applied at the next start, before the database opens.
 - For reminders, the service decides which habits are due. The interface writes the text in the chosen language; the desktop shows it.
+
+## Shared workspace
+
+An optional, fixed loopback port serves the Mac's existing workspace store through Tailscale Serve. It checks the configured HTTPS origin and trusted Tailscale login, then a revocable device session. The desktop listener rejects forwarded requests. The shared route list permits ordinary data use. Administration and external actions stay on the desktop, and the shared project settings response omits the host folder.
+
+Pairing codes expire and can only be used once. Session digests live in the Mac profile outside the database. They are bound to the identity of the database file. Restores and file moves require the owner to verify the data and pair again.
+
+Shared writes use an operation ID and a receipt committed in the same SQLite transaction. An earlier receipt can answer a retried request after an ordinary restart. The process epoch prevents old unanswered writes from being applied after a restart. Notes compare the saved text with the text that the editor started from. Project background uses its existing revision. The browser rechecks the host's change count and calendar on focus and while visible. It caches only a static offline notice.
+
+The active timer is one database row. Stopping it and recording the activity use one transaction. Only the request that finds the matching active timer can settle it.
 
 ## Personal
 
