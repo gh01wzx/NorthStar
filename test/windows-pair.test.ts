@@ -48,9 +48,9 @@ test('disconnect replaces the unreadable Windows link with a persistent disconne
     async save(value: unknown) { saved = value; },
   };
   const client = await createWindowsClient(storage);
-  assert.deepEqual(client.status(), { configured: true, disconnected: false, address: '', code: '' });
+  assert.deepEqual(client.status(), { configured: true, disconnected: false, address: '' });
   await assert.rejects(() => client.forward('/api/tasks', undefined, {}), /Pair this device/);
-  const disconnected = { configured: false, disconnected: true, address: '', code: '' };
+  const disconnected = { configured: false, disconnected: true, address: '' };
   assert.deepEqual(await client.pair('disconnect', {}), disconnected);
   assert.deepEqual(saved, { disconnected: true });
   assert.deepEqual((await createWindowsClient(storage)).status(), disconnected);

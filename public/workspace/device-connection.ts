@@ -4,7 +4,7 @@ import { sharedRoute } from '../../src/shared/device-routes.ts';
 
 export const deviceRefresh = 'focusflow-device-refresh';
 export const remoteWorkspace = () => typeof document !== 'undefined' && document.documentElement.dataset.remote === 'true';
-export const connectionError = 'The Mac is unreachable. Your change has not been confirmed.';
+const connectionError = 'The Mac is unreachable. Your change has not been confirmed.';
 const pendingKey = 'focusflow-unconfirmed';
 async function timedFetch(path: string, init: RequestInit = {}, transport = fetch) {
   if (init.signal) return transport(path, init);
@@ -21,10 +21,9 @@ let reachable = true;
 type Operation = { id: string; epoch: string };
 const unresolved = new Map<string, Operation & { body: RequestInit['body'] }>();
 
-export const workspaceTimeZone = () => state?.timeZone;
 export const workspaceToday = () => state?.today;
 export function workspaceClock(date = new Date()) {
-  return new Intl.DateTimeFormat('en-GB', { timeZone: workspaceTimeZone(), hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).format(date);
+  return new Intl.DateTimeFormat('en-GB', { timeZone: state?.timeZone, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).format(date);
 }
 
 function pendingIds(): string[] {

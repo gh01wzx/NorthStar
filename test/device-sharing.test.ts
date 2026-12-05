@@ -116,10 +116,12 @@ async function fixture(context: { after(fn: () => Promise<void>): void }) {
 test('sharing starts closed, checks TLS, local subnet and origin, and revokes one device', async context => {
   const f = await fixture(context);
   await assert.rejects(f.send(origin + '/api/tasks'));
+  assert.match(await (await f.local('/')).text(), /data-device-host="true"/);
   assert.equal((await f.local('/api/device-settings', { address: '0.0.0.0', enabled: true })).status, 400);
   assert.equal((await f.local('/api/device-settings', { address: '192.168.232.99', enabled: true })).status, 400);
   await f.enable();
   assert.equal((await f.send(origin + '/api/device-session')).status, 200);
+  assert.doesNotMatch(await (await f.send(browserOrigin + '/')).text(), /data-device-host/);
   assert.equal((await f.send(origin + '/api/device-session', {}, { encrypted: false })).status, 403);
   assert.equal((await f.send(origin + '/api/device-session', {}, { remoteAddress: '192.168.233.45' })).status, 403);
   assert.equal((await f.send(origin + '/api/device-session', {}, { remoteAddress: '203.0.113.4' })).status, 403);
@@ -334,8 +336,9 @@ test('old proxy settings require opt-in and a changed LAN address requires a new
   assert.equal((await f.remote('/api/tasks', oldCookie)).status, 403);
   assert.equal((await json<DeviceSettings>(f.local('/api/device-settings'))).enabled, false);
   const configured = await json<DeviceSettings>(f.local('/api/device-settings', { enabled: true, address: newAddress }));
-  assert.equal(configured.origin, 'https://' + newAddress + ':' + port);
+  assert.equal(configured.address, newAddress);
+  assert.equal(configured.browserOrigin, browserOrigin);
   assert.deepEqual(configured.devices, []);
   await assert.rejects(f.send(origin + '/api/tasks'));
-  assert.equal((await f.send(configured.origin + '/api/tasks', { headers: { Cookie: oldCookie } })).status, 401);
+  assert.equal((await f.send(`https://${newAddress}:${port}/api/tasks`, { headers: { Cookie: oldCookie } })).status, 401);
 });

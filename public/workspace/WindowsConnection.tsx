@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import { findMacs, windowsLink } from '../../src/client/devices.ts';
+import { findMacs, finishWindowsLink, startWindowsLink, windowsLink } from '../../src/client/devices.ts';
 import { ProjectDialog } from '../projects/components/ProjectDialog.tsx';
 import { t } from './locale.ts';
 
@@ -41,7 +41,7 @@ export function WindowsConnection() {
   }
   async function select(value: string) {
     const ip = value.trim().replace(/^https:\/\//, '').replace(/:42871\/?$/, '');
-    setCode((await windowsLink('start', { address: ip })).code);
+    setCode((await startWindowsLink(ip)).code);
   }
   const connect = () => void work(async () => {
     const result = await findMacs();
@@ -65,7 +65,7 @@ export function WindowsConnection() {
               if (await sync()) setMessage('Synced with your Mac.');
             })}>{t('Sync now')}</button>}
           <button type="button" className="secondary-button" disabled={busy} onClick={() => void work(async () => {
-            await windowsLink('disconnect'); location.reload();
+            await finishWindowsLink('disconnect'); location.reload();
           })}>{t('Disconnect')}</button>
         </> : <button type="button" className="primary" disabled={busy} onClick={startPairing}>{t('Connect to Mac')}</button>}
         </div>
@@ -74,10 +74,10 @@ export function WindowsConnection() {
         <p className="device-match" aria-label={t('Pairing code')}>{code.slice(0, 4)} {code.slice(4)}</p>
         <div className="actions">
           <button type="button" className="primary" disabled={busy} onClick={() => void work(async () => {
-            await windowsLink('confirm'); location.reload();
+            await finishWindowsLink('confirm'); location.reload();
           })}>{t('Numbers match')}</button>
           <button type="button" className="secondary-button" disabled={busy} onClick={() => void work(async () => {
-            await windowsLink('cancel'); setCode(''); setHosts([]); setPairing(false);
+            await finishWindowsLink('cancel'); setCode(''); setHosts([]); setPairing(false);
           })}>{t('Cancel')}</button>
         </div>
       </> : <>

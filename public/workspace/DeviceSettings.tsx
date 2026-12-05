@@ -1,14 +1,7 @@
 import { useEffect, useState } from 'react';
 import { deviceSettings, macWindowsPair, makeBrowserLink, refreshBrowserAddress, revokeDevice } from '../../src/client/devices.ts';
 import type { DeviceSettings as State, WindowsPairStatus } from '../../src/shared/devices.ts';
-import { remoteWorkspace } from './device-connection.ts';
 import { t } from './locale.ts';
-
-export function useDeviceSettings() {
-  const [available, setAvailable] = useState(false);
-  useEffect(() => { if (!remoteWorkspace()) void deviceSettings().then(value => setAvailable(value.available), () => {}); }, []);
-  return available;
-}
 
 export function DeviceSettings() {
   const [state, setState] = useState<State>();
@@ -29,7 +22,6 @@ export function DeviceSettings() {
   useEffect(() => {
     void deviceSettings().then(read, () => setError('Could not read device sharing settings.'));
     void macWindowsPair('status').then(setWindows, () => {});
-
   }, []);
   useEffect(() => {
     if (!invitation) return;
