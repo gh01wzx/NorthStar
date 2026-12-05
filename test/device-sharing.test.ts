@@ -18,6 +18,10 @@ import { startWorkspaceServer } from '../src/workspace/server.ts';
 import { openDatabase } from '../src/database/connection.ts';
 import { createDeviceRepository, WriteBusy } from '../src/workspace/device-repository.ts';
 import { createWindowsClient } from '../src/workspace/windows-client.ts';
+import { pairingCommitment, pairingSecret } from '../src/workspace/windows-pair.ts';
+import { DEVICE_COOKIE, type WindowsReplicationStatus } from '../src/shared/devices.ts';
+import { HttpError } from '../src/http/request.ts';
+import { restoreSnapshot, snapshotsNamed } from '../src/database/backup.ts';
 
 const address = '192.168.232.10', port = 42871;
 const origin = 'https://' + address + ':' + port, today = '2026-12-05';
@@ -69,7 +73,7 @@ function simulatedTransport() {
   return { listen, send };
 }
 
-async function fixture(context: { after(fn: () => Promise<void>): void }) {
+async function fixture(context: { after(fn: () => Promise<void>): void }, trustedBrowser = true) {
   const root = await mkdtemp(join(tmpdir(), 'focusflow-device-test-'));
   const { listen, send } = simulatedTransport();
   const dataDirectory = join(root, 'data');
@@ -79,7 +83,7 @@ async function fixture(context: { after(fn: () => Promise<void>): void }) {
     port, networks: () => networks,
     certificate: async () => ({ key: Buffer.from('Test key'), cert: Buffer.from('Test leaf'),
       publicCertificate, fingerprint: 'Test fingerprint' }),
-    browserAddress: () => ({ hostname: browserHost, tls: createSecureContext() }),
+    browserAddress: () => trustedBrowser ? { hostname: browserHost, tls: createSecureContext() } : undefined,
   }, listen };
   let app = await startWorkspaceServer(options);
   context.after(async () => { await app.close(); await rm(root, { recursive: true, force: true }); });
@@ -192,6 +196,194 @@ test('a shared write rolls back on failure, waits for the database lock, and can
   const success = write(() => { add.run('saved once'); return { status: 201, body: { saved: true } }; });
   assert.deepEqual(write(() => assert.fail('Must not repeat a saved write'), false), success);
   assert.deepEqual(values.all().map(row => row.value), ['saved once']);
+});
+
+test('one Apple link starts local HTTPS and gives the browser no Windows sync access', async context => {
+  const f = await fixture(context, false);
+  const { link } = await json<{ link: string }>(f.local('/api/device-settings/browser-link', {}));
+  assert.equal(new URL(link).origin, origin);
+  assert.equal((await json<DeviceSettings>(f.local('/api/device-settings'))).browserNeedsTrust, true);
+  assert.match(await (await f.send(origin + '/')).text(), /data-browser-address="true"/);
+  const secret = new URLSearchParams(new URL(link).hash.slice(1)).get('pair');
+  const response = await f.remote('/api/device-browser-pair', '', { name: 'iPad', secret });
+  assert.equal(response.status, 200);
+  const cookie = response.headers.get('set-cookie')!.split(';')[0]!;
+  assert.equal((await f.remote('/api/tasks', cookie)).status, 200);
+  assert.equal((await f.remote('/api/windows-replica/-', cookie)).status, 401);
+  assert.equal((await f.remote('/api/windows-replica', cookie, {})).status, 401);
+});
+
+async function windowsFixture(context: { after(fn: () => Promise<void>): void }) {
+  const f = await fixture(context);
+  const { listen, send } = simulatedTransport();
+  const windows = await mkdtemp(join(tmpdir(), 'focusflow-windows-copy-'));
+  const dataDirectory = join(windows, 'data');
+  let configured = false, online = true, disconnected = false, loseReply = false;
+  let cookie = '';
+  const client: Awaited<ReturnType<typeof createWindowsClient>> = {
+    status: () => ({ configured, disconnected, address: configured ? address : '' }),
+    async pair(action) {
+      if (action === 'confirm') configured = true;
+      if (action === 'disconnect') { configured = false; disconnected = true; }
+      return this.status();
+    },
+    async forward(path, value) {
+      if (!online) throw new HttpError(503, 'Offline test Mac');
+      const reply = await f.remote(path, cookie, value);
+      if (loseReply && path === '/api/windows-replica' && reply.ok) {
+        loseReply = false;
+        throw new HttpError(503, 'Dropped successful reply');
+      }
+      return { status: reply.status, body: await reply.json() as unknown };
+    },
+  };
+  const options = { dataDirectory, clock: () => new Date(today + 'T12:00:00'), profileDirectory: windows, listen, windowsClient: client };
+  let app = await startWorkspaceServer(options);
+  context.after(async () => { await app.close(); await rm(windows, { recursive: true, force: true }); });
+  const local = (path: string, input?: unknown) => send(app.origin + path, input === undefined ? {} : post(input, app.origin));
+
+  async function pair() {
+    assert.equal((await f.local('/api/windows-pair/open', { address })).status, 200);
+    const nonce = pairingSecret();
+    const { id } = await json<{ id: string }>(f.remote('/api/windows-pair/start', '', {
+      name: 'Windows', commitment: pairingCommitment(nonce),
+    }));
+    assert.equal((await f.remote('/api/windows-pair/show', '', { id, nonce })).status, 200);
+    assert.equal((await f.local('/api/windows-pair/allow', {})).status, 200);
+    const { token } = await json<{ token: string }>(f.remote('/api/windows-pair/claim', '', { id, nonce }));
+    cookie = DEVICE_COOKIE + '=' + token;
+    assert.equal((await local('/api/windows-link/confirm', {})).status, 200);
+    return sync();
+  }
+  const sync = () => json<WindowsReplicationStatus>(local('/api/windows-link/sync', {}));
+  async function add(target: typeof local, title: string) {
+    const result = await target('/api/tasks', { title, frequency: 'none', plannedDate: today });
+    assert.equal(result.status, 201, await result.clone().text());
+    return (await json<{ task: Task }>(result)).task;
+  }
+  return { f, local, pair, sync, add, windows,
+    goOffline: () => { online = false; },
+    goOnline: () => { online = true; },
+    dropNextReply: () => { loseReply = true; },
+    restart: async () => { await app.close(); app = await startWorkspaceServer(options); },
+  };
+}
+
+test('Windows seeds a separate copy, survives an offline restart and retries a committed habit log once', async context => {
+  const w = await windowsFixture(context);
+  await w.add(w.local, 'Previous Windows workspace');
+  await w.add(w.f.local, 'Original Mac task');
+  const habitResponse = await w.f.local('/api/recurrences', {
+    title: 'Reading', plannedDate: today, frequency: 'daily', category: 'habit', unit: 'minutes', mode: 'minutes',
+    plan: { target: 5, rate: 100 },
+  });
+  assert.equal(habitResponse.status, 201, await habitResponse.clone().text());
+  const habit = (await json<{ view: TaskView }>(habitResponse)).view.due.find(task => task.title === 'Reading')!;
+  assert.equal((await w.pair()).phase, 'connected');
+  assert.deepEqual((await json<TaskView>(w.local('/api/tasks'))).due.map(task => task.title).sort(), ['Original Mac task', 'Reading']);
+  w.goOffline();
+  assert.equal((await w.sync()).phase, 'offline');
+  const request = { id: randomUUID(), day: today, subject: habit.id, minutes: 20, unit: 'minutes' };
+  assert.equal((await w.local('/api/personal/log', request)).status, 200);
+  await w.restart();
+  const offline = await w.sync();
+  assert.equal(offline.ready, true);
+  assert.equal(offline.pending, true);
+  assert.equal(offline.phase, 'offline');
+  assert.equal((await json<PersonalView>(w.local('/api/personal'))).entries.find(entry => entry.id === request.id)?.minutes, 20);
+  assert.equal((await json<PersonalView>(w.f.local('/api/personal'))).entries.length, 0);
+
+  w.goOnline();
+  w.dropNextReply();
+  assert.equal((await w.sync()).phase, 'offline');
+  assert.equal((await json<PersonalView>(w.f.local('/api/personal'))).entries.filter(entry => entry.id === request.id).length, 1);
+  w.goOffline();
+  await w.restart();
+  assert.equal((await w.sync()).phase, 'offline');
+  await w.add(w.local, 'Saved after the lost reply');
+  w.goOnline();
+  assert.equal((await w.sync()).phase, 'connected');
+  assert.equal((await w.sync()).pending, false);
+  assert.equal((await json<PersonalView>(w.f.local('/api/personal'))).entries.filter(entry => entry.id === request.id).length, 1);
+  assert.ok((await json<TaskView>(w.f.local('/api/tasks'))).due.some(task => task.title === 'Saved after the lost reply'));
+  assert.ok((await snapshotsNamed(join(w.f.dataDirectory, 'backups'), 'before-windows-sync-')).length);
+  const original = new DatabaseSync(join(w.windows, 'data', 'tracker.db'), { readOnly: true });
+  try { assert.deepEqual(original.prepare('SELECT title FROM tasks').all().map(row => row.title), ['Previous Windows workspace']); }
+  finally { original.close(); }
+});
+
+test('Windows merges independent tasks and preserves both sides of a conflicting note', async context => {
+  const w = await windowsFixture(context);
+  const original = await w.add(w.f.local, 'Original');
+  assert.equal((await w.pair()).phase, 'connected');
+  w.goOffline();
+  await w.add(w.local, 'Windows task');
+  await w.add(w.f.local, 'Mac task');
+  w.goOnline();
+  assert.equal((await w.sync()).phase, 'connected');
+  const names = async (target: typeof w.local) => (await json<TaskView>(target('/api/tasks'))).due.map(task => task.title).sort();
+  assert.deepEqual(await names(w.local), ['Mac task', 'Original', 'Windows task']);
+  assert.deepEqual(await names(w.f.local), await names(w.local));
+
+  const note = '/api/tasks/' + original.id + '/note';
+  w.goOffline();
+  assert.equal((await w.local(note, { text: 'Windows note', previous: '' })).status, 200);
+  assert.equal((await w.f.local(note, { text: 'Mac note', previous: '' })).status, 200);
+  w.goOnline();
+  assert.equal((await w.sync()).phase, 'conflict');
+  assert.equal((await json<TaskView>(w.local('/api/tasks'))).notes[original.id], 'Windows note');
+  assert.equal((await json<TaskView>(w.f.local('/api/tasks'))).notes[original.id], 'Mac note');
+  assert.equal((await w.local('/api/windows-link/use-mac', {})).status, 409);
+  assert.equal((await json<WindowsReplicationStatus>(w.local('/api/windows-link/use-mac', { confirm: true }))).phase, 'connected');
+  assert.equal((await json<TaskView>(w.local('/api/tasks'))).notes[original.id], 'Mac note');
+
+  const directory = join(w.windows, 'mac-replica', 'backups');
+  const [name] = await snapshotsNamed(directory, 'before-using-mac-copy-');
+  assert.ok(name);
+  const restored = join(w.windows, 'recovered.db');
+  await restoreSnapshot(join(directory, name), restored);
+  const db = new DatabaseSync(restored, { readOnly: true });
+  try { assert.equal(db.prepare('SELECT text FROM task_notes WHERE task_id=?').get(original.id)?.text, 'Windows note'); }
+  finally { db.close(); }
+});
+
+test('offline project changes keep one trail and leave the Mac repository path private', async context => {
+  const w = await windowsFixture(context);
+  const { view } = await json<{ view: ProjectView }>(w.f.local('/api/projects', { title: 'Shared project', description: '' }));
+  const project = view.selectedProjectId!;
+  const settings = '/api/projects/' + project + '/settings';
+  const sourcePath = join(w.f.root, 'private-project-folder');
+  assert.equal((await w.f.local(settings, { revision: 0, requirements: '', decisions: '', references: '', sourcePath })).status, 200);
+  assert.equal((await w.pair()).phase, 'connected');
+  const initial = await json<ProjectSettings>(w.local(settings));
+  assert.equal(initial.sourcePath, '');
+  w.goOffline();
+  assert.equal((await w.local(settings, { ...initial, requirements: 'Windows background', sourcePath: '' })).status, 200);
+  assert.equal((await w.local('/api/milestones', { projectId: project, title: 'Offline stage', description: '' })).status, 201);
+  w.goOnline();
+  assert.equal((await w.sync()).phase, 'connected');
+  const mac = await json<ProjectSettings>(w.f.local(settings));
+  assert.equal(mac.sourcePath, sourcePath);
+  assert.equal(mac.requirements, 'Windows background');
+  const trail = await json<{ subject: string; change: string }[]>(w.f.local('/api/projects/' + project + '/trail'));
+  assert.equal(trail.filter(entry => entry.subject === 'stage' && entry.change === 'add').length, 1);
+});
+
+test('Windows keeps its unsynced copy when a replacement Mac database is paired', async context => {
+  const w = await windowsFixture(context);
+  await w.add(w.f.local, 'First Mac database');
+  assert.equal((await w.pair()).phase, 'connected');
+  w.goOffline();
+  await w.add(w.local, 'Unsent Windows task');
+  await w.f.restart(async () => {
+    await rename(join(w.f.dataDirectory, 'tracker.db'), join(w.f.root, 'first.db'));
+  });
+  await w.add(w.f.local, 'Replacement Mac database');
+  w.goOnline();
+  assert.equal((await w.pair()).phase, 'different');
+  assert.deepEqual((await json<TaskView>(w.local('/api/tasks'))).due.map(task => task.title).sort(),
+    ['First Mac database', 'Unsent Windows task']);
+  assert.deepEqual((await json<TaskView>(w.f.local('/api/tasks'))).due.map(task => task.title), ['Replacement Mac database']);
 });
 
 test('Windows disconnect keeps old local data on disk without falling back to it', async context => {

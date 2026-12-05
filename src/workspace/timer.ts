@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { localDay } from '../shared/calendar.ts';
+import { calendarTimeZone, localDay } from '../shared/calendar.ts';
 import { TaskInputError } from '../tasks/validation.ts';
 import type { createDeviceRepository } from './device-repository.ts';
 import type { TaskTransaction } from '../tasks/service.ts';
@@ -27,7 +27,7 @@ export function createWorkspaceTimer(repository: ReturnType<typeof createDeviceR
         const day = localDay(now);
         if (!task || task.status !== 'pending' || task.plannedDate > day) throw new TaskInputError('This task is no longer available today.');
         const saved = typeof value.previousStart === 'number' && Number.isSafeInteger(value.previousStart) ? new Date(value.previousStart) : now;
-        const startedAt = local && saved.getTime() <= now.getTime() && localDay(saved) === day ? saved.getTime() : now.getTime();
+        const startedAt = local && saved.getTime() <= now.getTime() && localDay(saved, calendarTimeZone(now)) === day ? saved.getTime() : now.getTime();
         repository.putTimer({ id: randomUUID(), taskId: task.id, startedAt }, day);
         return view();
       }

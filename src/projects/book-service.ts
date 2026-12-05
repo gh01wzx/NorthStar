@@ -44,8 +44,8 @@ export function createBooks(repository: ReturnType<typeof createBookRepository>,
     read: repository.find,
     log: repository.log,
     // The last local day anything happened, minutes of its habits included. A quiet project is asked about.
-    activeOn(projectId: string, effort: Effort): string {
-      const touched = repository.touched(projectId), days = [touched ? localDay(new Date(touched)) : '', ...effort.weeks.length ? [repository.lastMinutes(projectId)] : []];
+    activeOn(projectId: string, effort: Effort, timeZone?: string): string {
+      const touched = repository.touched(projectId), days = [touched ? localDay(new Date(touched), timeZone) : '', ...effort.weeks.length ? [repository.lastMinutes(projectId)] : []];
       return days.reduce((last, day) => day > last ? day : last, '');
     },
     effort(projectId: string, today: string): Effort {

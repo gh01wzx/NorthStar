@@ -11,6 +11,7 @@ import { createSnapshot } from '../database/backup.ts';
 import { exportPointRows, exportTables, exportTaskRows } from '../database/export.ts';
 import { recoverPlanVersions } from '../database/plan-recovery.ts';
 import { openDatabase, inTransaction } from '../database/connection.ts';
+import { createReplicaRepository } from '../database/windows-replica.ts';
 import { createTaskRepository } from '../tasks/repository.ts';
 import { createTaskNoteRepository } from '../tasks/notes.ts';
 import { reconcileRecurrences } from '../tasks/recurrence.ts';
@@ -39,13 +40,14 @@ import { createGoalRepository } from '../tasks/goals-repository.ts';
 import { createGoals } from '../tasks/goals-service.ts';
 import { createInsightRepository } from '../tasks/insights-repository.ts';
 import { createInsights } from '../tasks/insights-service.ts';
-import { localDay } from '../shared/calendar.ts';
+import { calendarTimeZone, localDay } from '../shared/calendar.ts';
 
-export async function openWorkspaceStore(path: string, clock: () => Date = () => new Date()) {
+export async function openWorkspaceStore(path: string, clock: () => Date = () => new Date(), replica = false) {
   const db = await openDatabase(path);
   try {
-    recoverPlanVersions(db, join(dirname(path), 'backups'));
+    if (!replica) recoverPlanVersions(db, join(dirname(path), 'backups'));
     const repository = createTaskRepository(db);
+    const dayOf = (date: Date) => replica ? localDay(date, calendarTimeZone(clock())) : localDay(date);
     const taskTransaction: TaskTransaction = operation => inTransaction(db, () => {
       const now = clock();
       const pauses = personalRepository.pauses();
@@ -82,9 +84,9 @@ export async function openWorkspaceStore(path: string, clock: () => Date = () =>
         if (ticketId) projectRepository.setResult(ticketId, text, at); else taskNotes.set(id, text, at);
       });
     const personas = createPersonas(createPersonaRepository(db), projectTransaction, randomUUID);
-    const books = createBooks(createBookRepository(db), projectRepository, projectTransaction, randomUUID, habitRepository.choices, personas);
+    const books = createBooks(createBookRepository(db, dayOf), projectRepository, projectTransaction, randomUUID, habitRepository.choices, personas);
     const projects = createProjectService(projectRepository, projectTransaction, randomUUID,
-      (id, now) => { const effort = books.effort(id, localDay(now)); return { book: books.read(id), log: books.log(id), effort, activeOn: books.activeOn(id, effort) }; });
+      (id, now) => { const effort = books.effort(id, localDay(now)); return { book: books.read(id), log: books.log(id), effort, activeOn: books.activeOn(id, effort, calendarTimeZone(now)) }; });
     const someday = createSomeday(createSomedayRepository(db), tasks.add, randomUUID, clock,
       { labels: ticketToday.laterLabels, link: ticketToday.linkLater, ticketOf: ticketToday.laterOf, planned: (taskId, ticketId) => ticketToday.link(taskId, ticketId, clock()) });
     const devices = createDeviceRepository(db);
@@ -129,7 +131,7 @@ export async function openWorkspaceStore(path: string, clock: () => Date = () =>
       books,
       goals: createGoals(createGoalRepository(db), randomUUID, clock, localDay),
       personal,
-      insights: createInsights(createInsightRepository(db), taskTransaction),
+      insights: createInsights(createInsightRepository(db, dayOf), taskTransaction),
       interfaceSettings() {
         const row = db.prepare("SELECT value FROM personal_preferences WHERE key='interface'").get();
         const { sound, volume, reducedMotion } = personal.preferences();
@@ -155,6 +157,8 @@ export async function openWorkspaceStore(path: string, clock: () => Date = () =>
         taskTransaction(() => {});
         return createSnapshot(db, join(dirname(path), 'backups'), undefined, name);
       },
+      replica: () => createReplicaRepository(db),
+      replicaBackup: (name: string) => createSnapshot(db, join(dirname(path), 'backups'), undefined, name),
       backupDirectory: join(dirname(path), 'backups'),
       exportTables: () => exportTables(db),
       exportTaskRows: () => exportTaskRows(db),

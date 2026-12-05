@@ -18,6 +18,7 @@ export interface DeviceSettings {
   browserOrigin: string;
   browserError: string;
   browserLinkPending: boolean;
+  browserNeedsTrust: boolean;
   address: string;
   networks: { name: string; address: string }[];
   error: string;
@@ -42,4 +43,13 @@ export interface WindowsLinkStatus {
   configured: boolean;
   disconnected: boolean;
   address: string;
+}
+
+export interface WindowsReplicationStatus {
+  phase: 'connecting' | 'connected' | 'offline' | 'pair' | 'conflict' | 'different' | 'update' | 'error';
+  ready: boolean;
+  pending: boolean;
+  lastSync: number;
+  revision: number;
+  timeZone: string;
 }

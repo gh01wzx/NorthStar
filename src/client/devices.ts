@@ -1,10 +1,11 @@
-import type { DeviceSettings, WorkspaceTimer, WindowsPairStatus, WindowsLinkStatus } from '../shared/devices.ts';
+import type { DeviceSettings, WorkspaceTimer, WindowsPairStatus, WindowsLinkStatus, WindowsReplicationStatus } from '../shared/devices.ts';
 import { jsonOptions, requestJson } from './request.ts';
 
 const request = (path: string, input?: unknown) => requestJson(fetch, '/api/' + path, jsonOptions(input), 'Could not reach the Mac.');
 
 export const deviceSettings = async (input?: unknown) => await request('device-settings', input) as DeviceSettings;
-export const makeBrowserLink = async () => await request('device-settings/browser-link', {}) as { link: string; expiresAt: number };
+export const makeBrowserLink = async (address: string) => await request('device-settings/browser-link', { address }) as { link: string; expiresAt: number };
+export const shareBrowserProfile = () => request('device-settings/browser-profile', {});
 export const refreshBrowserAddress = async () => await request('device-settings/browser-refresh', {}) as DeviceSettings;
 export const revokeDevice = async (id: string) => await request('device-settings/revoke', { id }) as DeviceSettings;
 export const deviceSession = async () => await request('device-session') as { paired: boolean };
@@ -19,3 +20,6 @@ export const findMacs = async () => await request('windows-link/find', {}) as { 
 export const windowsLink = async () => await request('windows-link') as WindowsLinkStatus;
 export const startWindowsLink = async (address: string) => await request('windows-link/start', { address }) as { code: string };
 export const finishWindowsLink = (action: 'confirm' | 'cancel' | 'disconnect') => request('windows-link/' + action, {});
+export const windowsReplication = async (action?: 'sync' | 'use-mac') =>
+  await request('windows-link/' + (action ?? 'sync'), action ? { confirm: action === 'use-mac' } : undefined) as WindowsReplicationStatus;
+export const showWindowsBackups = () => request('windows-link/show-backups', {});

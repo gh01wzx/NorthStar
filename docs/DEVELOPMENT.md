@@ -69,15 +69,17 @@ Versions up to 1.1 kept API keys, a Codex sign-in and `coding-workspaces` in the
 
 Use a separate checkout and run `FOCUSFLOW_REVIEW_SHARE=1 ./Start-FocusFlow.command --review device-sharing` on the Mac. The review must show **Separate workspace**. Only one profile can use the fixed sharing port at a time. Follow the [device setup](USAGE.md#share-this-mac-workspace), using sample tasks and habits.
 
-To try the Windows desktop connection, also start Windows from the same source revision with `Start-FocusFlow.cmd --review windows-link`. Open Windows pairing on the Mac, use **Settings > Device sharing > Connect to Mac** on Windows, compare the numbers and confirm on both. Confirm that a task appears on both, that a Mac shutdown does not show the Windows data, and that **Disconnect** keeps the Windows review app on the connection screen.
+To try the Windows desktop connection, also start Windows from the same source revision with `Start-FocusFlow.cmd --review windows-link`. Open Windows pairing on the Mac, use **Settings > Device sharing > Connect to Mac** on Windows, compare the numbers and confirm on both. Check that a Mac task appears on Windows. Quit FocusFlow on the Mac, restart Windows, add a task and log a habit, then open FocusFlow on the Mac. Check the synced task and one habit log. Edit the same note on both computers while apart. Check that neither version is overwritten, and that selecting the Mac version creates a restorable Windows backup. **Disconnect** opens the connection screen.
 
 On two paired browsers, save the same note from both and confirm the second editor keeps its draft and shows the Mac's text. Start a timed habit on the phone, then stop it from two devices and check that one activity is recorded. In the Mac and iPad, check points, reviews and a task linked to a project. Check that a revoked browser is sent back to pairing. With the Mac offline, verify the shared browser indicates the failure and can reconnect. Try a small phone screen, iPad split view, the on-screen keyboard and the home screen icon. Record the commit, OS and browser for each result.
 
-`npm run test:source` checks the two listeners with simulated requests and throwaway SQLite data. On macOS it also generates a local certificate, checks the Windows certificate pin and runs a TLS handshake over in-memory streams. Test the configured domain and certificate on a real Safari device separately.
+`npm run test:source` checks the two listeners with simulated requests and throwaway SQLite data. On macOS it also generates a local certificate, checks the Windows certificate pin and runs a TLS handshake over in-memory streams. On real Safari devices, try the default address with the AirDropped profile as well as an existing trusted hostname.
 
 ## Backup and recovery
 
 Before a schema change, FocusFlow makes a checked backup. It also makes a `daily-` backup once a day or at each quit, and keeps the newest 30 in `backups` beside the database. Exports go to `exports` in the profile. New schema changes add a migration; never edit one that has run.
+
+On Windows, the shared copy is in `mac-replica/tracker.db` inside the profile. Its `mac-replica/backups` folder holds checked copies of pending work and snapshots saved before using the Mac version. The Mac takes a checked backup before receiving Windows changes, at most once per ten minutes of incoming sync. Conflict backups are kept until the owner removes them. Use the restore script below to open any checked backup in a separate review workspace.
 
 Old backups may be in WAL mode. Open them read-only with SQLite's `immutable=1`, or a plain read can write `-wal` and `-shm` files beside them.
 

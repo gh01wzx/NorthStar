@@ -1,8 +1,11 @@
 import type { createWindowsClient } from './windows-client.ts';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { DEVICE_PORT, DEVICE_PROTOCOL, OPERATION_ID } from '../shared/devices.ts';
-import { localDay } from '../shared/calendar.ts';
+import { localDay, workspaceDate } from '../shared/calendar.ts';
+import { REPLICA_LIMIT } from '../database/windows-replica.ts';
+import { createReplicaClient, createReplicaHost } from './windows-replication.ts';
+import { writeAppleProfile } from './apple-profile.ts';
 import { createDeviceAccess, deviceDatabaseIdentity } from './device-access.ts';
 import { WriteBusy } from './device-repository.ts';
 import type { BrowserAddress } from './browser-address.ts';
@@ -58,6 +61,7 @@ export async function startWorkspaceServer(options: {
   dataDirectory: string; clock?: () => Date; workspaceLabel?: string | null; github?: GitHubService;
   onShutdown?: (stage: ShutdownStage) => void;
   onInterfaceReady?: () => void;
+  shareApple?: (item: { urls?: string[]; filePaths?: string[] }) => void;
   appVersion?: string;
   desktop?: DesktopHooks & NoteHooks;
   // Notes for AI apps live here, apart from the data.
@@ -75,30 +79,41 @@ export async function startWorkspaceServer(options: {
   windowsClient?: Awaited<ReturnType<typeof createWindowsClient>>;
   listen?: typeof listenLocal;
 }): Promise<LocalServer> {
-  const store = await openWorkspaceStore(join(options.dataDirectory, 'tracker.db'), options.clock);
   const profileDirectory = options.profileDirectory ?? join(options.dataDirectory, '..');
+  const mainStore = await openWorkspaceStore(join(options.dataDirectory, 'tracker.db'), options.clock);
+  const clock = options.clock ?? (() => new Date());
+  const windowsClient = options.windowsClient;
+  let mirror: typeof mainStore | undefined;
+  let replica: ReturnType<typeof createReplicaClient> | undefined;
+  let linkChanging = false;
+  if (windowsClient) {
+    try {
+      mirror = await openWorkspaceStore(join(profileDirectory, 'mac-replica', 'tracker.db'), () => workspaceDate(clock(), replica?.timeZone() ?? ''), true);
+      replica = createReplicaClient(mirror, windowsClient);
+    } catch (failure) { mirror?.close(); mainStore.close(); throw failure; }
+  }
   // Daily backups stay with the data; exports go to the profile folder.
-  const care = createDataCare(store, { data: options.dataDirectory, exports: join(profileDirectory, 'exports') }, options.desktop, options.clock);
-  care.schedule();
-  const aiFolder = createAiFolder(store.insights, { read: store.careSettings, save: change => {
-    const saved = store.careSettings();
-    store.saveCareSettings({ ...(saved && typeof saved === 'object' ? saved : {}), ...change });
-  } }, options.desktop?.chooseFolder, options.desktop?.reveal, options.clock, store.projectTables);
+  const care = createDataCare(mainStore, { data: options.dataDirectory, exports: join(profileDirectory, 'exports') }, options.desktop, options.clock);
+  const standalone = () => !windowsClient?.status().configured && !windowsClient?.status().disconnected;
+  care.schedule(standalone);
+  const aiFolder = createAiFolder(mainStore.insights, { read: mainStore.careSettings, save: change => {
+    const saved = mainStore.careSettings();
+    mainStore.saveCareSettings({ ...(saved && typeof saved === 'object' ? saved : {}), ...change });
+  } }, options.desktop?.chooseFolder, options.desktop?.reveal, options.clock, mainStore.projectTables);
   const trace = (stage: ShutdownStage) => { options.onShutdown?.(stage); };
-  const access = options.deviceSharing && createDeviceAccess(profileDirectory, deviceDatabaseIdentity(options.dataDirectory),
+  const databaseIdentity = deviceDatabaseIdentity(options.dataDirectory);
+  const access = options.deviceSharing && createDeviceAccess(profileDirectory, databaseIdentity,
     options.deviceSharing.port, options.deviceSharing.networks, options.deviceSharing.certificate, options.deviceSharing.browserAddress);
   const epoch = randomUUID();
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const deviceStatus = () => ({ protocol: DEVICE_PROTOCOL, epoch, revision: store.devices.revision(), timeZone,
-    today: localDay(options.clock?.() ?? new Date()) });
-  const taskApi = store.tasks;
-  const notes = createNotes(options.notesDirectory ?? join(profileDirectory, 'notes'), store.split, options.desktop, options.clock);
+  const replicaHost = access && createReplicaHost(mainStore, createHash('sha256').update(databaseIdentity).digest('hex'), timeZone);
+  const notes = createNotes(options.notesDirectory ?? join(profileDirectory, 'notes'), mainStore.split, options.desktop, options.clock);
   void notes.tidy();
-  const publications = createPublicationService(store.publications, store.projects, store.projectTransaction, options.github?.issues);
-  const linkedWork = createLinkedWorkService(store.linkedWork, store.projectRepository, store.projectTransaction, options.github?.issues);
-  const beside = () => ({ planned: store.planned(), later: store.later(), habits: store.ticketHabits.links(), habitChoices: store.ticketHabits.choices(), ...store.personas.view() });
-  const projectView = (id?: string) => ({ ...store.projects.view(id), ...beside() });
-  const projectActions = () => { const personal = beside(); return store.projects.actions().map(view => ({ ...view, ...personal })); };
+  const publications = createPublicationService(mainStore.publications, mainStore.projects, mainStore.projectTransaction, options.github?.issues);
+  const linkedWorkService = (store: typeof mainStore, github?: GitHubService) =>
+    createLinkedWorkService(store.linkedWork, store.projectRepository, store.projectTransaction, github?.issues);
+  const mainLinkedWork = linkedWorkService(mainStore, options.github);
+  const mirrorLinkedWork = mirror && linkedWorkService(mirror);
   let ready = false;
   let projectRequests = 0;
   async function handle(request: IncomingMessage, response: ServerResponse, upstream: string, remote = false) {
@@ -112,31 +127,68 @@ export async function startWorkspaceServer(options: {
       if (remote) response.setHeader('Referrer-Policy', 'no-referrer');
       const resource = request.url ?? '';
       const method = request.method;
-      const windowsClient = !remote ? options.windowsClient : undefined;
-      if (windowsClient && (resource === '/api/windows-link' || /^\/api\/windows-link\/(?:find|start|confirm|cancel|disconnect)$/.test(resource))) {
+      if (!remote && windowsClient && replica && (resource === '/api/windows-link' || /^\/api\/windows-link\/(?:find|start|confirm|cancel|disconnect|sync|use-mac|show-backups)$/.test(resource))) {
         if (method === 'GET' && resource === '/api/windows-link') sendJson(response, 200, windowsClient.status());
+        else if (method === 'GET' && resource === '/api/windows-link/sync') sendJson(response, 200, replica.status());
         else if (method === 'POST' && resource !== '/api/windows-link') {
-          sendJson(response, 200, await windowsClient.pair(resource.split('/').at(-1)!, await readJson(request, origin, 1024)));
+          const input = await readJson(request, origin, 1024);
+          const action = resource.split('/').at(-1)!;
+          if (action === 'sync' || action === 'use-mac') {
+            if (linkChanging || !windowsClient.status().configured) throw new HttpError(409, 'Connect to Mac');
+            if (action === 'use-mac' && (requestFields(input).confirm !== true || !['conflict', 'different'].includes(replica.status().phase))) {
+              throw new HttpError(409, 'Review the Windows copy before using the Mac data.');
+            }
+            await replica.sync(action === 'use-mac');
+            sendJson(response, 200, replica.status());
+          } else if (action === 'show-backups') {
+            if (!replica.ready()) throw new HttpError(409, 'Waiting for the first copy from the Mac.');
+            const backup = await mirror!.replicaBackup('windows-copy');
+            options.desktop?.reveal?.(backup.path);
+            sendJson(response, 200, { opened: true });
+          } else {
+            if (linkChanging) throw new HttpError(409, 'Wait for the current Windows connection step.');
+            linkChanging = true;
+            try {
+              await replica.close();
+              const reply = await windowsClient.pair(action, input);
+              if (action === 'confirm') void replica.sync();
+              sendJson(response, 200, reply);
+            } finally { linkChanging = false; }
+          }
         } else throw new HttpError(404, 'Not found');
         return;
       }
-      const link = windowsClient?.status();
+      const link = !remote ? windowsClient?.status() : undefined;
       const localRequest = resource === '/api/runtime/ready' || method === 'GET' && assets.has(resource);
-      if (windowsClient && link?.configured && !localRequest) {
-        const meta = method === 'GET' && (resource === '/api/device-session' || resource === '/api/device-status'
-          || resource.startsWith('/api/device-receipts/') && OPERATION_ID.test(resource.slice('/api/device-receipts/'.length)));
-        if (!meta && !sharedRoute(method, resource)) throw new HttpError(403, 'This action is available on the Mac only.');
-        const data = method === 'POST' ? await readJson(request, origin, 262144) : undefined;
-        const headers: Record<string, string> = {};
-        for (const name of ['x-focusflow-operation', 'x-focusflow-epoch']) {
-          const value = request.headers[name];
-          if (typeof value === 'string') headers[name] = value;
-        }
-        const forwarded = await windowsClient.forward(resource, data, headers);
-        sendJson(response, forwarded.status, forwarded.body); return;
+      const onMirror = !!link?.configured && !localRequest;
+      if (onMirror) {
+        if (!sharedRoute(method, resource)) throw new HttpError(403, 'This action is available on the Mac only.');
+        if (!replica?.ready()) throw new HttpError(503, 'Waiting for the first copy from the Mac.');
       }
       if (link?.disconnected && !localRequest) {
         throw new HttpError(401, 'Connect to Mac');
+      }
+      const store = onMirror ? mirror! : mainStore;
+      const linkedWork = onMirror ? mirrorLinkedWork! : mainLinkedWork;
+      const taskApi = store.tasks;
+      const beside = () => ({ planned: store.planned(), later: store.later(), habits: store.ticketHabits.links(), habitChoices: store.ticketHabits.choices(), ...store.personas.view() });
+      const projectView = (id?: string) => ({ ...store.projects.view(id), ...beside() });
+      const projectActions = () => { const personal = beside(); return store.projects.actions().map(view => ({ ...view, ...personal })); };
+      if (replicaHost && remote && resource.startsWith('/api/windows-replica')) {
+        const authorize = () => {
+          if (origin !== upstream || access!.originFor(request, upstream) !== origin || access!.device(request)?.kind !== 'windows') {
+            throw new HttpError(401, 'Pair Windows again on the Mac.');
+          }
+        };
+        authorize();
+        const known = /^\/api\/windows-replica\/(-|[a-f0-9]{64})$/.exec(resource)?.[1];
+        if (method === 'GET' && known) sendJson(response, 200, replicaHost.read(known));
+        else if (method === 'POST' && resource === '/api/windows-replica') {
+          const input = await readJson(request, origin, REPLICA_LIMIT);
+          authorize();
+          sendJson(response, 200, await replicaHost.push(input, authorize));
+        } else throw new HttpError(404, 'Not found');
+        return;
       }
       if (access && resource.startsWith('/api/windows-pair/')) {
         if (remote && origin !== upstream) throw new HttpError(403, 'This action is available on the Mac only.');
@@ -177,7 +229,7 @@ export async function startWorkspaceServer(options: {
       const actor = remote ? access!.device(request)?.id : 'desktop';
       if (remote && method === 'POST' && resource === '/api/device-browser-pair') {
         const input = await readJson(request, origin, 1024);
-        if (origin === upstream || access!.originFor(request, upstream) !== origin) throw new HttpError(403, 'Ask the Mac for a new browser link.');
+        if (!access!.isBrowserOrigin(origin) || access!.originFor(request, upstream) !== origin) throw new HttpError(403, 'Ask the Mac for a new browser link.');
         access!.pairBrowser(input, response);
         sendJson(response, 200, { paired: true });
         return;
@@ -192,7 +244,7 @@ export async function startWorkspaceServer(options: {
         if (!deviceResource && !sharedRoute(method, resource)) throw new HttpError(403, 'This action is available on the Mac only.');
       }
       if (method === 'GET' && resource === '/api/device-status') {
-        sendJson(response, 200, deviceStatus()); return;
+        sendJson(response, 200, { protocol: DEVICE_PROTOCOL, epoch, revision: store.devices.revision(), timeZone, today: localDay(clock()) }); return;
       }
       if (method === 'GET' && resource.startsWith('/api/device-receipts/')) {
         const id = resource.slice('/api/device-receipts/'.length);
@@ -202,9 +254,25 @@ export async function startWorkspaceServer(options: {
       if (!remote && access && resource === '/api/device-settings' && method === 'GET') {
         sendJson(response, 200, access.status()); return;
       }
-      if (!remote && access && method === 'POST' && /^\/api\/device-settings(?:\/(?:revoke|browser-link|browser-refresh))?$/.test(resource)) {
+      if (!remote && access && method === 'POST' && /^\/api\/device-settings(?:\/(?:revoke|browser-link|browser-refresh|browser-profile))?$/.test(resource)) {
         const input = await readJson(request, origin, 1024);
-        const reply = resource.endsWith('/browser-link') ? access.browserLink() : resource.endsWith('/browser-refresh') ? access.refreshBrowser()
+        let reply: unknown;
+        if (resource.endsWith('/browser-link')) {
+          const state = access.status();
+          if (!state.enabled) {
+            const { address } = requestFields(input);
+            const active = await access.configure({ enabled: true, address: address || state.networks[0]?.address }, openSharing);
+            if (!active.enabled) throw new HttpError(409, active.error || 'Enable device sharing first.');
+          }
+          const invitation = access.browserLink();
+          options.shareApple?.({ urls: [invitation.link] });
+          reply = invitation;
+        } else if (resource.endsWith('/browser-profile')) {
+          if (!options.shareApple) throw new HttpError(409, 'Share the certificate from the Mac desktop app.');
+          const path = await writeAppleProfile(profileDirectory, access.publicCertificate());
+          options.shareApple({ filePaths: [path] });
+          reply = { shared: true };
+        } else reply = resource.endsWith('/browser-refresh') ? access.refreshBrowser()
           : resource.endsWith('/revoke') ? access.revoke(input) : await access.configure(input, openSharing);
         sendJson(response, 200, reply);
         return;
@@ -311,7 +379,7 @@ export async function startWorkspaceServer(options: {
             const attributes = (windowsClient ? ' data-windows-client="true"' : '')
               + (link?.disconnected ? ' data-windows-disconnected="true"' : '')
               + (!remote && access ? ' data-device-host="true"' : '')
-              + (remote && origin !== upstream ? ' data-browser-address="true"' : '')
+              + (remote && access!.isBrowserOrigin(origin) ? ' data-browser-address="true"' : '')
               + (remote || link?.configured ? ' data-remote="true"' : '');
             content = content.replace('<html lang="en">', '<html lang="en"' + attributes + '>');
           }
@@ -557,22 +625,28 @@ export async function startWorkspaceServer(options: {
   const listen = options.listen ?? listenLocal;
   const openSharing = (binding: SecureBinding) => listen((request, response, origin) => handle(request, response, origin, true),
     () => {}, undefined, [options.deviceSharing?.port ?? DEVICE_PORT], binding);
-  const local = await listen(handle, () => { trace('database:begin'); store.close(); trace('database:end'); }, async () => {
+  const runReplica = () => { if (!linkChanging && windowsClient?.status().configured) void replica?.sync(); };
+  const local = await listen(handle, () => { trace('database:begin'); mirror?.close(); mainStore.close(); trace('database:end'); }, async () => {
     trace('transport:stopped');
     const results = await Promise.allSettled([
-      care.close(),
+      care.close(standalone()),
       aiFolder.close(),
       publications.close(),
+      replica?.close(true),
       (async () => { trace('github:begin'); await options.github?.close(); trace('github:end'); })(),
     ]);
     trace('handlers:draining');
     if (results.some(result => result.status === 'rejected')) throw new Error('OWNED_REQUEST_SHUTDOWN_FAILED');
   }, options.ports);
   await access?.start(openSharing);
+  const syncTimer = replica && setInterval(runReplica, 5000);
+  syncTimer?.unref();
+  runReplica();
   let closing: Promise<void> | undefined;
   return { origin: local.origin, close() {
     return closing ??= (async () => {
       trace('transport:begin');
+      clearInterval(syncTimer);
       try { await access?.close(); } finally { await local.close(); }
       trace('workspace:closed');
     })();

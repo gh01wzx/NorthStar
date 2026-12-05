@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { deviceSettings, macWindowsPair, makeBrowserLink, refreshBrowserAddress, revokeDevice } from '../../src/client/devices.ts';
+import { deviceSettings, macWindowsPair, makeBrowserLink, refreshBrowserAddress, revokeDevice, shareBrowserProfile } from '../../src/client/devices.ts';
 import type { DeviceSettings as State, WindowsPairStatus } from '../../src/shared/devices.ts';
 import { t } from './locale.ts';
 
@@ -53,6 +53,28 @@ export function DeviceSettings() {
     <h3>{t('Device sharing')}</h3>
     <p className="group-note">{t('Connect your devices to the same Wi-Fi or local network as this Mac.')}</p>
     {state && <>
+      <h3>{t('iPhone and iPad')}</h3>
+      <div className="actions">
+        <button type="button" className="primary" disabled={busy || !state.enabled && !state.networks.length} onClick={() => void run(async () => {
+          setInvitation(await makeBrowserLink(address)); read(await deviceSettings());
+        })}>{t('Connect an iPhone or iPad')}</button>
+      </div>
+      {!!state.browserOrigin && <p><code className="device-address">{state.browserOrigin}</code></p>}
+      {invitation && <>
+        <p>{t('Open this link in Safari. It works once and expires in five minutes.')}</p>
+        <p><code className="device-address">{invitation.link}</code></p>
+        <button type="button" className="secondary-button" disabled={busy} onClick={() => void run(async () => {
+          await navigator.clipboard.writeText(invitation.link); setMessage('Address copied.');
+        })}>{t('Copy link')}</button>
+      </>}
+      {state.enabled && state.browserNeedsTrust && <details>
+        <summary>{t('First time on this device?')}</summary>
+        <p>{t('AirDrop this certificate from your own Mac. Install the profile in Settings, then turn on trust in General, About, Certificate Trust Settings. Open a fresh invitation in Safari.')}</p>
+        <button type="button" className="secondary-button" disabled={busy} onClick={() => void run(async () => {
+          await shareBrowserProfile();
+        })}>{t('Share certificate with AirDrop')}</button>
+      </details>}
+      <h3>{t('Windows')}</h3>
       <div className="actions">
         <button type="button" className="primary" disabled={busy || (!state.enabled && !address)} onClick={() => void run(async () => {
           setWindows(await macWindowsPair('open', { address })); read(await deviceSettings());
@@ -74,7 +96,9 @@ export function DeviceSettings() {
           <p>{t('Mac local network address')} <code>{state.address}</code></p>
         </>}
       </section>}
-      <form className="step-form" onSubmit={event => {
+      <details>
+        <summary>{t('Network settings')}</summary>
+        <form className="step-form" onSubmit={event => {
         event.preventDefault();
         void run(async () => { read(await deviceSettings({ address, enabled: true })); setInvitation(undefined); });
       }}>
@@ -90,21 +114,10 @@ export function DeviceSettings() {
             read(await deviceSettings({ enabled: false })); setInvitation(undefined);
           })}>{t('Stop sharing and remove devices')}</button>}
         </div>
-      </form>
+        </form>
+        {state.browserError && <p role="alert">{t(state.browserError)}</p>}
+      </details>
       {state.enabled && <>
-        <h3>{t('iPhone and iPad')}</h3>
-        {state.browserOrigin ? <>
-          <p><code className="device-address">{state.browserOrigin}</code></p>
-          {invitation ? <>
-            <p>{t('Open this link in Safari. It works once and expires in five minutes.')}</p>
-            <p><code className="device-address">{invitation.link}</code></p>
-            <button type="button" className="secondary-button" disabled={busy} onClick={() => void run(async () => {
-              await navigator.clipboard.writeText(invitation.link); setMessage('Address copied.');
-            })}>{t('Copy link')}</button>
-          </> : <button type="button" className="secondary-button" disabled={busy} onClick={() => void run(async () => {
-            setInvitation(await makeBrowserLink());
-          })}>{t('Create first-time link')}</button>}
-        </> : <p role={state.browserError ? 'alert' : undefined}>{t(state.browserError || 'Set up the Mac browser address first.')}</p>}
         <h3>{t('Paired devices')}</h3>
         {state.devices.length === 0 ? <p>{t('No devices paired.')}</p> : <ul className="device-list">
           {state.devices.map(device => <li key={device.id}><span>{device.name === 'Browser' ? t('Browser') : device.name}</span>

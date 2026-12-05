@@ -1,6 +1,7 @@
 import { DEVICE_PROTOCOL, OPERATION_ID } from '../../src/shared/devices.ts';
-import type { DeviceStatus } from '../../src/shared/devices.ts';
+import type { DeviceStatus, WindowsReplicationStatus } from '../../src/shared/devices.ts';
 import { sharedRoute } from '../../src/shared/device-routes.ts';
+import { localDay } from '../../src/shared/calendar.ts';
 
 export const deviceRefresh = 'focusflow-device-refresh';
 export const remoteWorkspace = () => typeof document !== 'undefined' && document.documentElement.dataset.remote === 'true';
@@ -21,9 +22,17 @@ let reachable = true;
 type Operation = { id: string; epoch: string };
 const unresolved = new Map<string, Operation & { body: RequestInit['body'] }>();
 
-export const workspaceToday = () => state?.today;
+let replicaZone = '';
+let replicaRevision: number | undefined;
+export function updateReplicaCalendar(status: WindowsReplicationStatus) {
+  const changed = replicaZone !== status.timeZone || replicaRevision !== status.revision;
+  replicaZone = status.timeZone;
+  replicaRevision = status.revision;
+  if (changed && status.ready) window.dispatchEvent(new Event(deviceRefresh));
+}
+export const workspaceToday = () => replicaZone ? localDay(new Date(), replicaZone) : state?.today;
 export function workspaceClock(date = new Date()) {
-  return new Intl.DateTimeFormat('en-GB', { timeZone: state?.timeZone, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).format(date);
+  return new Intl.DateTimeFormat('en-GB', { timeZone: replicaZone || state?.timeZone, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).format(date);
 }
 
 function pendingIds(): string[] {
@@ -75,6 +84,7 @@ export async function sendWorkspaceRequest(transport: typeof fetch, path: string
   if (typeof window === 'undefined' || transport !== globalThis.fetch || init.method !== 'POST' || !sharedRoute('POST', path)) {
     return transport(path, init);
   }
+  if (document.documentElement.dataset.windowsClient === 'true') return transport(path, init);
   if (!state && !remoteWorkspace()) return transport(path, init);
   if (!state || !reachable) throw new Error(connectionError);
   // Keep an unanswered request stable during this page session. A reload only checks receipts.

@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { localDay } from '../shared/calendar.ts';
+import { calendarOffset, calendarTimeZone, localDay } from '../shared/calendar.ts';
 import { identityKey, outcomeOf } from '../shared/habits.ts';
 import type { PlanVersion } from '../shared/insights.ts';
 import type { ActivityEntry, Outcome, Reward, ScoringRule } from '../shared/personal.ts';
@@ -127,7 +127,7 @@ export function createPersonalRepository(db: DatabaseSync) {
     insert(entry: ActivityEntry, now: Date) {
       db.prepare('INSERT INTO personal_entries(id,kind,subject,title,day,logged_at,time_zone,offset_minutes,minutes,rate,amount,reference,unit,started_at,ended_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
         .run(entry.id, entry.kind, entry.subject, entry.title, entry.day, entry.loggedAt,
-          Intl.DateTimeFormat().resolvedOptions().timeZone, now.getTimezoneOffset(), entry.minutes, entry.rate, entry.amount, entry.reference, entry.unit ?? 'minutes', entry.startedAt ?? null, entry.endedAt ?? null);
+          calendarTimeZone(now), calendarOffset(now), entry.minutes, entry.rate, entry.amount, entry.reference, entry.unit ?? 'minutes', entry.startedAt ?? null, entry.endedAt ?? null);
     },
     moveActivity(entry: ActivityEntry, day: string, subject: string, operation: string) {
       db.prepare('UPDATE personal_entries SET day=?,subject=? WHERE id=? OR reference=?').run(day, subject, entry.id, entry.id);
