@@ -209,21 +209,26 @@ Add `--review NAME` to the launcher to open a separate workspace. A new name sta
 
 ## Share this Mac workspace
 
-The Mac desktop app can share one workspace with your iPhone, iPad and Windows browser on your private Tailscale network. All four use the Mac's tasks, habits, points, reviews, projects and active timer. The Mac's local calendar decides which day an activity belongs to.
+Use the FocusFlow desktop app on the Mac and Safari on iPhone or iPad, or Edge on Windows. Connect them to the same Wi-Fi or local network. The Mac keeps the tasks, habits, points, reviews, projects and active timer. It also decides which day an activity belongs to.
 
-### Set up the host and pair browsers
+### Turn on sharing on the Mac
 
-1. Update the Mac checkout to a build that includes device sharing. Start FocusFlow with the Mac launcher. In **Settings > Data**, confirm the actual data folder and export a data file. If Windows has separate records, export those there first. Use the Windows browser for shared work after pairing.
-2. Sign in to Tailscale on the four devices with the same account. Use your private network's access rules to limit who can reach the Mac. On the Mac, enable MagicDNS and HTTPS certificates as described in [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve). Run this in Terminal:
+1. Start FocusFlow on the Mac. In **Settings > Data**, confirm the actual data folder and export a data file. If Windows has separate records, export them on Windows first.
+2. Open **Settings > Device sharing**. Choose the Mac's private IPv4 address on the network you want to use and select **Enable sharing**. If the list is empty, join Wi-Fi and use **Check network again**. If macOS asks whether FocusFlow can receive local connections, allow them for this setup.
+3. Copy the HTTPS address shown in FocusFlow, including `:42871`. Use the address as shown. The Mac creates a certificate for that address on its own.
 
-   ~~~sh
-   tailscale serve --bg 42871
-   ~~~
+### Trust the Mac once on each device
 
-   Use the CLI for your installed [Mac Tailscale variant](https://tailscale.com/docs/reference/tailscale-cli). This setup uses a private Serve address on its default HTTPS port. Check the address with `tailscale serve status`. Keep Funnel and router port forwarding off.
-3. In FocusFlow on the Mac, open **Settings > Device sharing**. Enter the full `https://...ts.net` address from Serve and the Tailscale login name. Choose **Enable sharing**, then **Make a pairing code**. Each code works once for five minutes.
-4. On iPhone and iPad, open the private address in Safari. To use a home screen icon, choose **Share > Add to Home Screen**, then open the icon and pair from there. A browser tab and a home screen app can keep separate website data. On Windows, open the address in Edge and bookmark it. Give each device a recognizable name. Make a fresh Mac code for each browser.
-5. On the Mac, **Remove access** signs one browser out. **Stop sharing and remove devices** shuts down the shared entrance and clears its sessions. A paired browser keeps access for up to 90 days. Close FocusFlow's Mac window to keep the app in the menu bar. Leave the Mac awake and connected. **Start at login** can reopen the host after you sign in.
+- **iPhone or iPad.** On the Mac, choose **Save iPhone and iPad profile**. Send the resulting `.mobileconfig` file directly to each device using AirDrop. In iOS or iPadOS, open **Settings > Profile Downloaded** and install the **FocusFlow Local Network** profile. If needed, look under **General > VPN & Device Management**. Then go to **Settings > General > About > Certificate Trust Settings** and turn on full trust for the **FocusFlow Local Network** certificate. See [Apple's trust instructions](https://support.apple.com/102390).
+- **Windows.** Choose **Save Windows certificate** on the Mac. Transfer the resulting `.cer` file to Windows, for example with a USB drive. Open it, select **Install Certificate**, choose **Current User**, and choose **Place all certificates in the following store > Trusted Root Certification Authorities**. Finish the import and reopen Edge.
+
+Install the file you exported from your own Mac. The certificate's private key stays in the Mac profile. If a browser shows a certificate error, check that you installed the file from that Mac and used the exact HTTPS address. For Apple devices, check that full trust is on.
+
+### Pair each browser
+
+1. After trusting the certificate, scan the code shown on the Mac with the iPhone or iPad camera, or open the copied address in Safari or Edge. To use an iPhone or iPad home screen icon, choose **Share > Add to Home Screen** in Safari, then open the icon and pair from there. A browser tab and a home screen app can keep separate website data.
+2. On the Mac, select **Make a pairing code**. On the other device, enter a name and the eight-digit code, then select **Pair device**. Each code works once for five minutes. Make a new code for each browser.
+3. On the Mac, **Remove access** signs one browser out. **Stop sharing and remove devices** closes the local listener and clears its sessions. A paired browser keeps access for up to 90 days.
 
 ### Everyday use and recovery
 
@@ -231,5 +236,6 @@ The Mac desktop app can share one workspace with your iPhone, iPad and Windows b
 - Start a timer on any device and stop it on another. FocusFlow saves the timer and the result in the Mac database. If the host date changes during a timer, cancel it and record the activity separately with the date you intend. Review prompts and folded views are per browser. Language and startup workspace are shared. Other display and sound choices can be set on each paired browser.
 - If a task note, step result, week note or project background changed while being edited elsewhere, compare the saved text with your draft before saving. Keep the editor open during a connection loss. If a reply was lost, FocusFlow checks whether the Mac accepted the request. A browser can only save while it can reach the Mac.
 - Use the Mac desktop for backup, restore, folder choices, AI apps, GitHub sign-in and publication. Notifications come from the Mac. The web app runs in Safari on iOS and iPadOS 16.4 or later, or a current Windows browser.
-- If the Mac sleeps, shuts down or is away from its network, the other devices wait for it. Test screen off, sleep, resume and sign-in separately. For use away from home, verify the phone on cellular with the Tailscale connection active.
+- Keep the Mac awake and connected to the same local network. Closing the FocusFlow window leaves the app in the menu bar. **Start at login** can reopen it after sign-in. A guest Wi-Fi network may block device-to-device access.
+- If the Mac gets a new local address, use **Check network again**, choose the new address, enable sharing and pair again using the new HTTPS address. The certificate you trusted stays the same on that Mac profile. You can remove it in Apple profile settings or from the Windows current user's trusted roots when you no longer use it.
 - The active database should be in a local folder outside iCloud Drive or OneDrive. Keep a checked Mac backup outside the host as well. A Windows export preserves separate Windows history. Restoring a file replaces one workspace, so reconcile any separate Windows records before recording them in the Mac workspace. After restoring or moving the Mac database, verify its path and balance before enabling sharing and pairing again.

@@ -20,7 +20,11 @@ import { ProjectInputError, ProjectNotFoundError } from '../projects/validation.
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { listenLocal } from '../http/local-server.ts';
-import type { LocalServer } from '../http/local-server.ts';
+import type { SharingNetwork } from './device-network.ts';
+import { appleCertificateProfile } from './device-certificate.ts';
+import type { CertificateTarget } from '../shared/devices.ts';
+import type { SharingCertificate } from './device-certificate.ts';
+import type { LocalServer, SecureBinding } from '../http/local-server.ts';
 import { HttpError, readJson, secureRequest, sendJson } from '../http/request.ts';
 import { openWorkspaceStore } from './store.ts';
 import { CareInputError, createDataCare } from './care.ts';
@@ -61,7 +65,12 @@ export async function startWorkspaceServer(options: {
   ports?: readonly number[];
   // The profile folder for exports. It holds the data folder unless the data was moved.
   profileDirectory?: string;
-  deviceSharing?: { port?: number };
+  deviceSharing?: {
+    port?: number;
+    networks?: () => SharingNetwork[];
+    certificate?: (profile: string, address: string) => Promise<SharingCertificate>;
+    saveCertificate?: (target: CertificateTarget, certificate: Buffer) => Promise<boolean>;
+  };
   listen?: typeof listenLocal;
 }): Promise<LocalServer> {
   const store = await openWorkspaceStore(join(options.dataDirectory, 'tracker.db'), options.clock);
@@ -74,7 +83,8 @@ export async function startWorkspaceServer(options: {
     store.saveCareSettings({ ...(saved && typeof saved === 'object' ? saved : {}), ...change });
   } }, options.desktop?.chooseFolder, options.desktop?.reveal, options.clock, store.projectTables);
   const trace = (stage: ShutdownStage) => { options.onShutdown?.(stage); };
-  const access = options.deviceSharing && createDeviceAccess(profileDirectory, deviceDatabaseIdentity(options.dataDirectory), options.deviceSharing.port);
+  const access = options.deviceSharing && createDeviceAccess(profileDirectory, deviceDatabaseIdentity(options.dataDirectory),
+    options.deviceSharing.port, options.deviceSharing.networks, options.deviceSharing.certificate);
   const epoch = randomUUID();
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const deviceStatus = () => ({ protocol: DEVICE_PROTOCOL, epoch, revision: store.devices.revision(), timeZone,
@@ -92,10 +102,11 @@ export async function startWorkspaceServer(options: {
   async function handle(request: IncomingMessage, response: ServerResponse, upstream: string, remote = false) {
     let projectRequest = false;
     try {
-      if (!remote && (request.headers.forwarded || request.headers['x-forwarded-host'] || request.headers['x-forwarded-for']
-        || request.headers['x-forwarded-proto'] || request.headers['tailscale-user-login'])) throw new HttpError(403, 'Use the desktop window for host settings.');
+      if (Object.keys(request.headers).some(name => name === 'forwarded' || name.startsWith('x-forwarded-'))) {
+        throw new HttpError(403, 'Open FocusFlow directly on its local address.');
+      }
       const origin = remote ? access!.originFor(request, upstream) : upstream;
-      secureRequest(request, response, origin, remote ? upstream : undefined);
+      secureRequest(request, response, origin);
       const resource = request.url ?? '';
       const method = request.method;
       const actor = remote ? access!.device(request)?.id : 'desktop';
@@ -125,6 +136,13 @@ export async function startWorkspaceServer(options: {
       }
       if (!remote && resource === '/api/device-settings' && method === 'GET') {
         sendJson(response, 200, access?.status() ?? { available: false }); return;
+      }
+      if (!remote && access && method === 'POST' && resource === '/api/device-settings/certificate') {
+        const { target } = requestFields(await readJson(request, origin, 1024));
+        if (target !== 'apple' && target !== 'windows') throw new HttpError(400, 'Choose a device type.');
+        const certificate = access.publicCertificate();
+        const saved = await options.deviceSharing?.saveCertificate?.(target, target === 'apple' ? appleCertificateProfile(certificate) : certificate);
+        sendJson(response, 200, { saved: saved ?? false }); return;
       }
       if (!remote && access && method === 'POST' && /^\/api\/device-settings(?:\/(?:code|revoke))?$/.test(resource)) {
         const input = await readJson(request, origin, 1024);
@@ -467,8 +485,8 @@ export async function startWorkspaceServer(options: {
     }
   }
   const listen = options.listen ?? listenLocal;
-  const openSharing = () => listen((request, response, origin) => handle(request, response, origin, true),
-    () => {}, undefined, [options.deviceSharing?.port ?? DEVICE_PORT], true);
+  const openSharing = (binding: SecureBinding) => listen((request, response, origin) => handle(request, response, origin, true),
+    () => {}, undefined, [options.deviceSharing?.port ?? DEVICE_PORT], binding);
   const local = await listen(handle, () => { trace('database:begin'); store.close(); trace('database:end'); }, async () => {
     trace('transport:stopped');
     const results = await Promise.allSettled([

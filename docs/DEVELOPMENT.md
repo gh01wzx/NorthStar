@@ -71,7 +71,7 @@ Use a separate checkout and run `FOCUSFLOW_REVIEW_SHARE=1 ./Start-FocusFlow.comm
 
 On two paired browsers, save the same note from both and confirm the second editor keeps its draft and shows the Mac's text. Start a timed habit on the phone, then stop it from two devices and check that one activity is recorded. In the Mac and iPad, check points, reviews and a task linked to a project. Check that a revoked browser is sent back to pairing. With the Mac offline, verify the shared browser indicates the failure and can reconnect. Try a small phone screen, iPad split view, the on-screen keyboard and the home screen icon. Record the commit, OS and browser for each result.
 
-`npm run test:source` checks the two listeners with a simulated proxy and throwaway SQLite data. A working private network and on-device behavior require separate verification.
+`npm run test:source` checks the two listeners with simulated requests and throwaway SQLite data. On macOS it also generates a local certificate, checks the Apple profile and runs a TLS handshake over in-memory streams. A working Wi-Fi network and on-device certificate trust require separate verification.
 
 ## Backup and recovery
 

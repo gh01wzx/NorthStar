@@ -11,12 +11,16 @@ export interface DeviceStatus {
   today: string;
 }
 
+export type CertificateTarget = 'apple' | 'windows';
+
 export interface DeviceSettings {
   available: boolean;
   enabled: boolean;
+  configured: boolean;
   origin: string;
-  login: string;
-  port: number;
+  address: string;
+  networks: { name: string; address: string }[];
+  fingerprint: string;
   error: string;
   devices: { id: string; name: string; expiresAt: number }[];
 }

@@ -1,6 +1,6 @@
 # FocusFlow
 
-FocusFlow is a desktop app for Windows and macOS. It keeps your tasks, habits and projects on your own computer. Local use needs no account. [Share from a Mac](docs/USAGE.md#share-this-mac-workspace) to use the same workspace from an iPhone, iPad or Windows browser over private HTTPS.
+FocusFlow is a desktop app for Windows and macOS. It keeps your tasks, habits and projects on your own computer. Local use needs no account. [Share from a Mac](docs/USAGE.md#share-this-mac-workspace) to use the same workspace from an iPhone, iPad or Windows browser over HTTPS on your local network.
 
 - **Personal** shows what to do today: tasks, habits, points and rewards. Reviews show what you did by week, month and year.
 - **Projects** starts with eight questions that set the direction. Then it shows one small step at a time and keeps a record of the project, called the book.

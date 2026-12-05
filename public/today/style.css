@@ -881,3 +881,6 @@ html[data-remote] body {
   html[data-remote] :is(.sheet, .project-dialog) { max-height: min(90dvh, calc(100dvh - 16px - env(safe-area-inset-bottom))); }
   html[data-remote] :is(.primary, .secondary-button) { min-height: 44px; }
 }
+
+.device-address { overflow-wrap: anywhere; }
+.device-qr { display: block; width: 165px; height: 165px; image-rendering: pixelated; }

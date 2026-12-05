@@ -40,7 +40,9 @@ FocusFlow runs three parts on the host computer: a React interface, a local HTTP
 
 ## Shared workspace
 
-An optional, fixed loopback port serves the Mac's existing workspace store through Tailscale Serve. It checks the configured HTTPS origin and trusted Tailscale login, then a revocable device session. The desktop listener rejects forwarded requests. The shared route list permits ordinary data use. Administration and external actions stay on the desktop, and the shared project settings response omits the host folder.
+An optional HTTPS listener binds to one private IPv4 address selected on the Mac. It checks that the peer belongs to that interface's subnet and that the browser uses the exact address and port. Forwarded requests are refused. A revocable session protects the shared application routes. Administration, certificate export and external actions stay on the loopback desktop listener. Shared project settings omit the host folder.
+
+FocusFlow uses the Mac's built-in OpenSSL tool to create a certificate authority in the profile and sign a server certificate for the selected address. The root key stays in a private profile folder. Only the public certificate or an Apple profile containing it can be exported. The server certificate is made again when the listener opens. A change of address clears the browser sessions and keeps the same root certificate. Older proxy settings require explicit setup again.
 
 Pairing codes expire and can only be used once. Session digests live in the Mac profile outside the database. They are bound to the identity of the database file. Restores and file moves require the owner to verify the data and pair again.
 
