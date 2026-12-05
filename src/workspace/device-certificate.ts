@@ -1,4 +1,4 @@
-import { createHash, X509Certificate, randomBytes } from 'node:crypto';
+import { X509Certificate, randomBytes } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -63,35 +63,4 @@ export async function sharingCertificate(profile: string, address: string): Prom
     if (!server.checkIP(address) || !server.verify(publicRoot.publicKey)) throw new Error('INVALID_SHARING_LEAF');
     return { key, cert, publicCertificate: publicRoot.raw, fingerprint: publicRoot.fingerprint256 };
   } finally { await rm(scratch, { recursive: true, force: true }); }
-}
-
-// The profile carries only the public root. Apple presents the installation and trust prompts.
-export function appleCertificateProfile(publicCertificate: Buffer): Buffer {
-  function id(purpose: string) {
-    const bytes = createHash('sha256').update(purpose).update(publicCertificate).digest().subarray(0, 16);
-    bytes[6] = (bytes[6]! & 0x0f) | 0x80;
-    bytes[8] = (bytes[8]! & 0x3f) | 0x80;
-    const hex = bytes.toString('hex');
-    return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-').toUpperCase();
-  }
-  const certificateId = id('certificate'), profileId = id('profile');
-  return Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>PayloadType</key><string>Configuration</string>
-  <key>PayloadVersion</key><integer>1</integer>
-  <key>PayloadIdentifier</key><string>focusflow.local.${profileId}</string>
-  <key>PayloadUUID</key><string>${profileId}</string>
-  <key>PayloadDisplayName</key><string>FocusFlow Local Network</string>
-  <key>PayloadContent</key><array><dict>
-    <key>PayloadType</key><string>com.apple.security.root</string>
-    <key>PayloadVersion</key><integer>1</integer>
-    <key>PayloadIdentifier</key><string>focusflow.local.${profileId}.certificate</string>
-    <key>PayloadUUID</key><string>${certificateId}</string>
-    <key>PayloadDisplayName</key><string>FocusFlow Local Network Certificate</string>
-    <key>PayloadCertificateFileName</key><string>FocusFlow-Local-Network.cer</string>
-    <key>PayloadContent</key><data>${publicCertificate.toString('base64')}</data>
-  </dict></array>
-</dict></plist>
-`);
 }

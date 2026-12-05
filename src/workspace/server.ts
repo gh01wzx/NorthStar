@@ -4,6 +4,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { DEVICE_PORT, DEVICE_PROTOCOL, OPERATION_ID } from '../shared/devices.ts';
 import { localDay } from '../shared/calendar.ts';
 import { createDeviceAccess, deviceDatabaseIdentity } from './device-access.ts';
+import { WriteBusy } from './device-repository.ts';
+import type { BrowserAddress } from './browser-address.ts';
 import { sharedRoute } from '../shared/device-routes.ts';
 import { isInterface } from '../shared/interface.ts';
 import { git, GitFailure } from '../projects/git.ts';
@@ -22,8 +24,6 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { listenLocal } from '../http/local-server.ts';
 import type { SharingNetwork } from './device-network.ts';
-import { appleCertificateProfile } from './device-certificate.ts';
-import type { CertificateTarget } from '../shared/devices.ts';
 import type { SharingCertificate } from './device-certificate.ts';
 import type { LocalServer, SecureBinding } from '../http/local-server.ts';
 import { HttpError, readJson, secureRequest, sendJson } from '../http/request.ts';
@@ -70,7 +70,7 @@ export async function startWorkspaceServer(options: {
     port?: number;
     networks?: () => SharingNetwork[];
     certificate?: (profile: string, address: string) => Promise<SharingCertificate>;
-    saveCertificate?: (target: CertificateTarget, certificate: Buffer) => Promise<boolean>;
+    browserAddress?: (profile: string) => BrowserAddress | undefined;
   };
   windowsClient?: Awaited<ReturnType<typeof createWindowsClient>>;
   listen?: typeof listenLocal;
@@ -86,7 +86,7 @@ export async function startWorkspaceServer(options: {
   } }, options.desktop?.chooseFolder, options.desktop?.reveal, options.clock, store.projectTables);
   const trace = (stage: ShutdownStage) => { options.onShutdown?.(stage); };
   const access = options.deviceSharing && createDeviceAccess(profileDirectory, deviceDatabaseIdentity(options.dataDirectory),
-    options.deviceSharing.port, options.deviceSharing.networks, options.deviceSharing.certificate);
+    options.deviceSharing.port, options.deviceSharing.networks, options.deviceSharing.certificate, options.deviceSharing.browserAddress);
   const epoch = randomUUID();
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const deviceStatus = () => ({ protocol: DEVICE_PROTOCOL, epoch, revision: store.devices.revision(), timeZone,
@@ -109,6 +109,7 @@ export async function startWorkspaceServer(options: {
       }
       const origin = remote ? access!.originFor(request, upstream) : upstream;
       secureRequest(request, response, origin);
+      if (remote) response.setHeader('Referrer-Policy', 'no-referrer');
       const resource = request.url ?? '';
       const method = request.method;
       const windowsClient = !remote ? options.windowsClient : undefined;
@@ -132,7 +133,11 @@ export async function startWorkspaceServer(options: {
         const forwarded = await windowsClient.forward(resource, data, headers);
         sendJson(response, forwarded.status, forwarded.body); return;
       }
+      if (windowsClient?.status().disconnected && resource !== '/api/runtime/ready' && !(method === 'GET' && assets.has(resource))) {
+        throw new HttpError(401, 'Connect to Mac');
+      }
       if (access && resource.startsWith('/api/windows-pair/')) {
+        if (remote && origin !== upstream) throw new HttpError(403, 'This action is available on the Mac only.');
         const action = resource.slice('/api/windows-pair/'.length);
         if (remote && method === 'GET' && action === 'certificate') {
           access.windows.requireOpen();
@@ -168,10 +173,10 @@ export async function startWorkspaceServer(options: {
         throw new HttpError(404, 'Not found');
       }
       const actor = remote ? access!.device(request)?.id : 'desktop';
-      if (remote && method === 'POST' && resource === '/api/device-pair') {
+      if (remote && method === 'POST' && resource === '/api/device-browser-pair') {
         const input = await readJson(request, origin, 1024);
-        access!.originFor(request, upstream);
-        access!.pair(input, response);
+        if (origin === upstream || access!.originFor(request, upstream) !== origin) throw new HttpError(403, 'Ask the Mac for a new browser link.');
+        access!.pairBrowser(input, response);
         sendJson(response, 200, { paired: true });
         return;
       }
@@ -195,16 +200,11 @@ export async function startWorkspaceServer(options: {
       if (!remote && resource === '/api/device-settings' && method === 'GET') {
         sendJson(response, 200, access?.status() ?? { available: false }); return;
       }
-      if (!remote && access && method === 'POST' && resource === '/api/device-settings/certificate') {
-        const { target } = requestFields(await readJson(request, origin, 1024));
-        if (target !== 'apple' && target !== 'windows') throw new HttpError(400, 'Choose a device type.');
-        const certificate = access.publicCertificate();
-        const saved = await options.deviceSharing?.saveCertificate?.(target, target === 'apple' ? appleCertificateProfile(certificate) : certificate);
-        sendJson(response, 200, { saved: saved ?? false }); return;
-      }
-      if (!remote && access && method === 'POST' && /^\/api\/device-settings(?:\/(?:code|revoke))?$/.test(resource)) {
+      if (!remote && access && method === 'POST' && /^\/api\/device-settings(?:\/(?:revoke|browser-link|browser-refresh))?$/.test(resource)) {
         const input = await readJson(request, origin, 1024);
-        sendJson(response, 200, resource.endsWith('/code') ? access.code() : resource.endsWith('/revoke') ? access.revoke(input) : await access.configure(input, openSharing));
+        const reply = resource.endsWith('/browser-link') ? access.browserLink() : resource.endsWith('/browser-refresh') ? access.refreshBrowser()
+          : resource.endsWith('/revoke') ? access.revoke(input) : await access.configure(input, openSharing);
+        sendJson(response, 200, reply);
         return;
       }
       function write(input: unknown, operation: () => unknown, status = 200) {
@@ -217,9 +217,11 @@ export async function startWorkspaceServer(options: {
         };
         const id = request.headers['x-focusflow-operation'];
         let reply: ReturnType<typeof make>;
-        if (method !== 'POST' || !sharedRoute(method, resource) || (!remote && typeof id !== 'string')) reply = make();
+        if (method !== 'POST' || !sharedRoute(method, resource)) reply = make();
+        else if (!remote && typeof id !== 'string') reply = store.devices.commit(make);
         else {
           if (remote && access!.device(request)?.id !== actor) throw new HttpError(401, 'Pair this device on the Mac.');
+          if (remote && access!.originFor(request, upstream) !== origin) throw new HttpError(403, 'Invalid origin');
           if (typeof id !== 'string') throw new HttpError(400, 'Refresh FocusFlow before saving.');
           reply = store.devices.write(actor!, id, resource, input, request.headers['x-focusflow-epoch'] === epoch, make);
         }
@@ -305,6 +307,8 @@ export async function startWorkspaceServer(options: {
         if (resource === '/') {
           if (remote || windowsClient) {
             const attributes = (windowsClient ? ' data-windows-client="true"' : '')
+              + (windowsClient?.status().disconnected ? ' data-windows-disconnected="true"' : '')
+              + (remote && origin !== upstream ? ' data-browser-address="true"' : '')
               + (remote || windowsClient?.status().configured ? ' data-remote="true"' : '');
             content = content.replace('<html lang="en">', '<html lang="en"' + attributes + '>');
           }
@@ -541,6 +545,7 @@ export async function startWorkspaceServer(options: {
       sendJson(response, status, {
         error: known ? error.message : 'Could not save local data. Check disk space and try again.',
         ...(error instanceof EditConflict ? { current: error.current } : {}),
+        ...(error instanceof WriteBusy ? { retry: true } : {}),
       });
     } finally {
       if (projectRequest) projectRequests--;

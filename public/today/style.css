@@ -883,6 +883,5 @@ html[data-remote] body {
 }
 
 .device-address { overflow-wrap: anywhere; }
-.device-qr { display: block; width: 165px; height: 165px; image-rendering: pixelated; }
 
 .device-match { font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; }

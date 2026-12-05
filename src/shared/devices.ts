@@ -11,13 +11,14 @@ export interface DeviceStatus {
   today: string;
 }
 
-export type CertificateTarget = 'apple' | 'windows';
-
 export interface DeviceSettings {
   available: boolean;
   enabled: boolean;
   configured: boolean;
   origin: string;
+  browserOrigin: string;
+  browserError: string;
+  browserLinkPending: boolean;
   address: string;
   networks: { name: string; address: string }[];
   fingerprint: string;
@@ -41,5 +42,7 @@ export interface WindowsPairStatus {
 
 export interface WindowsLinkStatus {
   configured: boolean;
+  disconnected: boolean;
+  address: string;
   code: string;
 }

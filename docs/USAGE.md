@@ -214,29 +214,27 @@ Connect your devices to the same Wi-Fi or local network. The Mac keeps the tasks
 ### Connect the Windows desktop app
 
 1. Open FocusFlow on the Mac. Go to **Settings > Device sharing > Connect a Windows PC**. If you see several local addresses, choose the one on the shared network. If macOS asks about local network access, allow it.
-2. Open FocusFlow on Windows. Choose **Connect to Mac > Find my Mac**. If the Mac does not appear, expand **Enter the Mac address** and type the local address shown on the Mac.
-3. Compare the number shown on both screens. If it matches, choose **Allow** on the Mac and **Numbers match** on Windows. If it differs, cancel on both computers and start a new request on the Mac.
+2. On Windows, open **Settings > Device sharing > Connect to Mac**. FocusFlow looks for the Mac right away. If it does not appear, use **Enter the Mac address** with the local address shown on the Mac.
+3. Compare the number on both screens. If it matches, choose **Allow** on the Mac and **Numbers match** on Windows. Otherwise, cancel and start a new request.
 
-Windows saves the Mac's verified identity inside FocusFlow and opens the Mac workspace on later starts. A lost connection leaves the Mac workspace selected. **Manage Mac connection > Return to this PC's data** reopens the original Windows workspace. **Remove access** on the Mac ends a Windows connection. If the Mac's address changes or a link expires, pair again. The Windows desktop app handles certificate trust for this connection.
+Windows opens the Mac workspace and checks for changes automatically. **Sync now** checks immediately. **Disconnect** clears the link and leaves Windows on a connection screen. The old Windows data stays in its original folder. **Remove access** on the Mac can end a connection, including one that was disconnected while the Mac was unreachable.
 
-### Turn on browser sharing on the Mac
+### Open on iPhone or iPad
 
-1. Start FocusFlow on the Mac. In **Settings > Data**, confirm the actual data folder and export a data file. If Windows has separate records, export them on Windows first.
-2. Open **Settings > Device sharing**. Choose the Mac's private IPv4 address on the network you want to use and select **Enable sharing**. If the list is empty, join Wi-Fi and use **Check network again**. If macOS asks whether FocusFlow can receive local connections, allow them for this setup.
-3. Open **Browser setup and address** and copy the HTTPS address shown in FocusFlow, including `:42871`. Use the address as shown. The Mac creates a certificate for that address on its own.
+After the Mac address is set up, open **Settings > Device sharing > iPhone and iPad** on the Mac. Choose **Create first-time link**, copy it and open it in Safari on the device. Use a new link for each device. Each link works once for five minutes. After that, open or bookmark the regular address in the same browser. Browser access lasts up to 90 days. **Remove access** ends a paired session from the Mac.
 
-### Trust the Mac once on each device
+#### Set up the Mac browser address once
 
-- **iPhone or iPad.** On the Mac, choose **Save iPhone and iPad profile**. Send the resulting `.mobileconfig` file directly to each device using AirDrop. In iOS or iPadOS, open **Settings > Profile Downloaded** and install the **FocusFlow Local Network** profile. If needed, look under **General > VPN & Device Management**. Then go to **Settings > General > About > Certificate Trust Settings** and turn on full trust for the **FocusFlow Local Network** certificate. See [Apple's trust instructions](https://support.apple.com/102390).
-- **Windows.** Choose **Save Windows certificate** on the Mac. Transfer the resulting `.cer` file to Windows, for example with a USB drive. Open it, select **Install Certificate**, choose **Current User**, and choose **Place all certificates in the following store > Trusted Root Certification Authorities**. Finish the import and reopen Edge.
+1. Use a domain you own, such as `focus.example.com`. On your local DNS server, make its IPv4 record resolve to the Mac address shown in **Device sharing**. Use a DHCP reservation if you can. Keep port `42871` on the local network, with no port forwarding.
+2. Get a publicly trusted HTTPS certificate for that hostname. DNS validation can work without exposing the Mac to the internet. Keep the PEM certificate chain and private key on the Mac. FocusFlow reads the certificate and key in the `browser-https` folder within the current [profile](DEVELOPMENT.md#data-paths). For an everyday Mac install, that folder is usually `~/Documents/tools data/FocusFlow/desktop/browser-https`.
 
-Install the file you exported from your own Mac. The certificate's private key stays in the Mac profile. If a browser shows a certificate error, check that you installed the file from that Mac and used the exact HTTPS address. For Apple devices, check that full trust is on.
+   | File | Contents |
+   | --- | --- |
+   | `hostname.txt` | The hostname alone, such as `focus.example.com` |
+   | `fullchain.pem` | The leaf certificate followed by the intermediate certificates |
+   | `privkey.pem` | The matching unencrypted private key, readable only by your Mac user |
 
-### Pair each browser
-
-1. After trusting the certificate, scan the code shown on the Mac with the iPhone or iPad camera, or open the copied address in Safari or Edge. To use an iPhone or iPad home screen icon, choose **Share > Add to Home Screen** in Safari, then open the icon and pair from there. A browser tab and a home screen app can keep separate website data.
-2. On the Mac, select **Make a pairing code**. On the other device, enter a name and the eight-digit code, then select **Pair device**. Each code works once for five minutes. Make a new code for each browser.
-3. On the Mac, **Remove access** signs one browser out. **Stop sharing and remove devices** closes the local listener and clears its sessions. A paired browser keeps access for up to 90 days.
+3. On the Mac, open **Device sharing**, choose the local IPv4 address and select **Enable sharing**. Use **Check network again** after adding or renewing the files. The address appears under **iPhone and iPad**. The address includes `:42871`. Each device must use a network that resolves the hostname to your Mac.
 
 ### Everyday use and recovery
 
@@ -245,5 +243,5 @@ Install the file you exported from your own Mac. The certificate's private key s
 - If a task note, step result, week note or project background changed while being edited elsewhere, compare the saved text with your draft before saving. Keep the editor open during a connection loss. If a reply was lost, FocusFlow checks whether the Mac accepted the request. A browser can only save while it can reach the Mac.
 - Use the Mac desktop for backup, restore, folder choices, AI apps, GitHub sign-in and publication. Notifications come from the Mac. The web app runs in Safari on iOS and iPadOS 16.4 or later, or a current Windows browser.
 - Keep the Mac awake and connected to the same local network. Closing the FocusFlow window leaves the app in the menu bar. **Start at login** can reopen it after sign-in. A guest Wi-Fi network may block device-to-device access.
-- If the Mac gets a new local address, use **Check network again**, choose the new address, enable sharing and pair again using the new HTTPS address. The certificate you trusted stays the same on that Mac profile. You can remove it in Apple profile settings or from the Windows current user's trusted roots when you no longer use it.
-- The active database should be in a local folder outside iCloud Drive or OneDrive. Keep a checked Mac backup outside the host as well. A Windows export preserves separate Windows history. Restoring a file replaces one workspace, so reconcile any separate Windows records before recording them in the Mac workspace. After restoring or moving the Mac database, verify its path and balance before enabling sharing and pairing again.
+- If the Mac gets a new local address, update the local DNS record. Use **Check network again**, choose the new address, enable sharing and pair again.
+- The active database should be in a local folder outside iCloud Drive or OneDrive. Keep a checked Mac backup outside the host as well. Restoring a file replaces one workspace. After restoring or moving the Mac database, verify its path and balance before enabling sharing and pairing again.

@@ -5,6 +5,8 @@ import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
+import { createSecureContext } from 'node:tls';
+import { DatabaseSync } from 'node:sqlite';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { listenLocal, LocalHandler } from '../src/http/local-server.ts';
 import type { DeviceSettings, DeviceStatus, WorkspaceTimer } from '../src/shared/devices.ts';
@@ -13,9 +15,13 @@ import type { PersonalView } from '../src/shared/personal.ts';
 import type { ProjectView } from '../src/shared/projects.ts';
 import type { ProjectSettings } from '../src/shared/project-settings.ts';
 import { startWorkspaceServer } from '../src/workspace/server.ts';
+import { openDatabase } from '../src/database/connection.ts';
+import { createDeviceRepository, WriteBusy } from '../src/workspace/device-repository.ts';
+import { createWindowsClient } from '../src/workspace/windows-client.ts';
 
 const address = '192.168.232.10', port = 42871;
 const origin = 'https://' + address + ':' + port, today = '2026-12-05';
+const browserHost = 'focus.example.com', browserOrigin = `https://${browserHost}:${port}`;
 const firstNetwork = { name: 'en0', address, netmask: '255.255.255.0' };
 const publicCertificate = Buffer.from('Public certificate for dispatcher tests');
 const operation = () => Date.now() + '.' + randomUUID();
@@ -33,14 +39,16 @@ function simulatedTransport() {
     handlers.set(address, handler);
     return { origin: address, async close() { handlers.delete(address); await cancel?.(); dispose(); } };
   };
-  async function send(url: string, init: RequestInit = {}, socket?: { remoteAddress?: string; encrypted?: boolean; localAddress?: string }) {
-    const path = new URL(url), handler = handlers.get(path.origin);
+  async function send(url: string, init: RequestInit = {}, socket?: { remoteAddress?: string; encrypted?: boolean; localAddress?: string; servername?: string | false }) {
+    const path = new URL(url), upstream = path.origin === browserOrigin ? origin : path.origin;
+    const handler = handlers.get(upstream);
     if (!handler) throw new Error('Listener is closed');
     const headers = new Headers(init.headers);
     if (!headers.has('host')) headers.set('Host', path.host);
     const raw = Object.assign(Readable.from(init.body ? [Buffer.from(String(init.body))] : []), {
       url: path.pathname + path.search, method: init.method ?? 'GET', headers: Object.fromEntries(headers),
-      socket: path.protocol === 'https:' ? { remoteAddress: '192.168.232.45', encrypted: true, localAddress: path.hostname, ...socket }
+      socket: path.protocol === 'https:' ? { remoteAddress: '192.168.232.45', encrypted: true,
+        localAddress: new URL(upstream).hostname, servername: path.origin === browserOrigin ? browserHost : false, ...socket }
         : { remoteAddress: '127.0.0.1', ...socket },
     });
     const responseHeaders = new Headers();
@@ -55,7 +63,7 @@ function simulatedTransport() {
       },
       end(value?: string) { body = value; this.writableEnded = true; },
     };
-    await handler(raw as unknown as IncomingMessage, reply as unknown as ServerResponse, path.origin);
+    await handler(raw as unknown as IncomingMessage, reply as unknown as ServerResponse, upstream);
     return new Response(body, { status, headers: responseHeaders });
   }
   return { listen, send };
@@ -67,12 +75,11 @@ async function fixture(context: { after(fn: () => Promise<void>): void }) {
   const dataDirectory = join(root, 'data');
   let now = new Date(today + 'T12:00:00');
   let networks = [firstNetwork];
-  const exported: { target: string; data: Buffer }[] = [];
   const options = { dataDirectory, profileDirectory: root, clock: () => now, deviceSharing: {
     port, networks: () => networks,
     certificate: async () => ({ key: Buffer.from('Test key'), cert: Buffer.from('Test leaf'),
       publicCertificate, fingerprint: 'Test fingerprint' }),
-    saveCertificate: async (target: string, data: Buffer) => { exported.push({ target, data }); return true; },
+    browserAddress: () => ({ hostname: browserHost, tls: createSecureContext() }),
   }, listen };
   let app = await startWorkspaceServer(options);
   context.after(async () => { await app.close(); await rm(root, { recursive: true, force: true }); });
@@ -87,19 +94,21 @@ async function fixture(context: { after(fn: () => Promise<void>): void }) {
     assert.equal((await json<DeviceSettings>(response)).enabled, true);
   }
   async function pair(name: string) {
-    const { code } = await json<{ code: string }>(local('/api/device-settings/code', {}));
-    const response = await remote('/api/device-pair', '', { code, name });
+    const { link } = await json<{ link: string }>(local('/api/device-settings/browser-link', {}));
+    assert.equal(new URL(link).origin, browserOrigin);
+    const input = { secret: new URLSearchParams(new URL(link).hash.slice(1)).get('pair'), name };
+    const response = await send(browserOrigin + '/api/device-browser-pair', post(input, browserOrigin));
     assert.equal(response.status, 200);
     const header = response.headers.get('Set-Cookie');
     assert.match(header ?? '', /__Host-focusflow-device=.*; Path=\/; Secure; HttpOnly; SameSite=Strict/);
-    assert.equal((await remote('/api/device-pair', '', { code, name })).status, 429);
+    assert.equal((await send(browserOrigin + '/api/device-browser-pair', post(input, browserOrigin))).status, 403);
     return header!.split(';')[0]!;
   }
   const epoch = async (cookie: string) => (await json<DeviceStatus>(remote('/api/device-status', cookie))).epoch;
   const submit = (cookie: string, version: string, path: string, input: unknown, id = operation()) =>
     remote(path, cookie, input, { 'X-FocusFlow-Epoch': version, 'X-FocusFlow-Operation': id });
   return { root, dataDirectory, local, remote, send, enable, pair, epoch, submit,
-    exported, setNetworks: (next: typeof networks) => { networks = next; },
+    setNetworks: (next: typeof networks) => { networks = next; },
     setTime: (next: Date) => { now = next; },
     restart: async (before?: () => Promise<void>) => { await app.close(); await before?.(); app = await startWorkspaceServer(options); } };
 }
@@ -119,9 +128,15 @@ test('sharing starts closed, checks TLS, local subnet and origin, and revokes on
   assert.equal((await f.remote('/api/device-session', '', undefined, { Host: 'outside.example' })).status, 403);
   assert.equal((await f.remote('/api/device-session', '', undefined, { Origin: 'https://outside.example' })).status, 403);
   assert.equal((await f.remote('/api/tasks')).status, 401);
-  const { code } = await json<{ code: string }>(f.local('/api/device-settings/code', {}));
-  for (let i = 0; i < 5; i++) assert.equal((await f.remote('/api/device-pair', '', { code: 'wrong', name: 'Tests' })).status, 403);
-  assert.equal((await f.remote('/api/device-pair', '', { code, name: 'Tests' })).status, 429);
+  assert.equal((await f.send(browserOrigin + '/api/device-session', {}, { servername: 'wrong.example.com' })).status, 403);
+  assert.equal((await f.send(browserOrigin + '/api/device-session', {}, { remoteAddress: '203.0.113.4' })).status, 403);
+  assert.equal((await f.send(browserOrigin + '/api/windows-pair/certificate')).status, 403);
+  const { link } = await json<{ link: string }>(f.local('/api/device-settings/browser-link', {}));
+  const input = { secret: new URLSearchParams(new URL(link).hash.slice(1)).get('pair'), name: 'Tests' };
+  assert.equal((await f.remote('/api/device-browser-pair', '', input)).status, 403);
+  assert.equal((await f.send(browserOrigin + '/api/device-browser-pair', post(input, 'https://outside.example'))).status, 403);
+  assert.equal((await f.send(browserOrigin + '/api/device-browser-pair', post({ ...input, secret: 'invalid' }, browserOrigin))).status, 403);
+  assert.equal((await f.send(browserOrigin + '/api/device-session')).headers.get('Referrer-Policy'), 'no-referrer');
   const phone = await f.pair('Phone'), tablet = await f.pair('Tablet');
   for (const path of ['/api/care', '/api/device-settings', '/api/notes/paste', '/api/ai-folder', '/api/reminders']) {
     assert.equal((await f.remote(path, phone)).status, 403, path);
@@ -132,13 +147,7 @@ test('sharing starts closed, checks TLS, local subnet and origin, and revokes on
   assert.equal((await f.remote('/api/tasks', phone, {}, { Origin: 'https://outside.example' })).status, 403);
   assert.equal((await f.remote('/api/tasks', phone, {})).status, 400);
   assert.equal((await f.remote('/api/device-settings/certificate', tablet, { target: 'windows' })).status, 403);
-  assert.equal((await f.local('/api/device-settings/certificate', { target: 'other' })).status, 400);
-  assert.deepEqual(await json(f.local('/api/device-settings/certificate', { target: 'windows' })), { saved: true });
-  assert.deepEqual(await json(f.local('/api/device-settings/certificate', { target: 'apple' })), { saved: true });
-  assert.deepEqual(f.exported[0], { target: 'windows', data: publicCertificate });
-  assert.equal(f.exported[1]?.target, 'apple');
-  assert.ok(f.exported[1]?.data.toString().includes('<string>com.apple.security.root</string>'));
-  assert.ok(f.exported[1]?.data.toString().includes('<data>' + publicCertificate.toString('base64') + '</data>'));
+  assert.equal((await f.local('/api/device-settings/certificate', { target: 'apple' })).status, 404);
   const state = await json<DeviceSettings>(f.local('/api/device-settings'));
   assert.equal(state.devices.length, 2);
   const saved = await readFile(join(f.root, 'devices.json'), 'utf8');
@@ -151,6 +160,56 @@ test('sharing starts closed, checks TLS, local subnet and origin, and revokes on
   assert.equal((await f.remote('/api/tasks', phone)).status, 401);
   assert.equal((await f.local('/api/device-settings', { enabled: false })).status, 200);
   await assert.rejects(f.send(origin + '/api/tasks'));
+});
+
+test('a shared write rolls back on failure, waits for the database lock, and can replay its receipt', async context => {
+  const root = await mkdtemp(join(tmpdir(), 'focusflow-device-write-'));
+  const path = join(root, 'tracker.db');
+  const db = await openDatabase(path), other = new DatabaseSync(path);
+  context.after(async () => { other.close(); db.close(); await rm(root, { recursive: true, force: true }); });
+  db.exec('CREATE TABLE test_values (value TEXT); PRAGMA busy_timeout=0;');
+  const add = db.prepare('INSERT INTO test_values VALUES (?)');
+  const values = db.prepare('SELECT value FROM test_values');
+  const repository = createDeviceRepository(db);
+  const id = operation();
+  const write = (handler: () => { status: number; body: unknown }, fresh = true) => repository.write('phone', id, '/api/tasks', {}, fresh, handler);
+  assert.deepEqual(write(() => {
+    add.run('part of a failed write');
+    return { status: 409, body: { error: 'Conflict' } };
+  }), { status: 409, body: { error: 'Conflict' } });
+  assert.deepEqual(values.all(), []);
+  assert.equal(repository.received('phone', id), false);
+  assert.throws(() => repository.commit(() => {
+    add.run('part of a desktop write');
+    throw new Error('Failed');
+  }), /Failed/);
+  assert.deepEqual(values.all(), []);
+  other.exec('BEGIN IMMEDIATE');
+  try { assert.throws(() => write(() => assert.fail('Must not start writes while locked')), WriteBusy); }
+  finally { other.exec('ROLLBACK'); }
+  const success = write(() => { add.run('saved once'); return { status: 201, body: { saved: true } }; });
+  assert.deepEqual(write(() => assert.fail('Must not repeat a saved write'), false), success);
+  assert.deepEqual(values.all().map(row => row.value), ['saved once']);
+});
+
+test('Windows disconnect keeps old local data on disk without falling back to it', async context => {
+  const root = await mkdtemp(join(tmpdir(), 'focusflow-device-windows-'));
+  const dataDirectory = join(root, 'data');
+  const { listen, send } = simulatedTransport();
+  let saved: unknown;
+  const client = await createWindowsClient({ exists: () => false, load: async () => saved, save: async value => { saved = value; } });
+  const app = await startWorkspaceServer({ dataDirectory, listen, windowsClient: client });
+  context.after(async () => { await app.close(); await rm(root, { recursive: true, force: true }); });
+  const local = (path: string, input?: unknown) => send(app.origin + path, input === undefined ? {} : post(input, app.origin));
+  const { today } = await json<DeviceStatus>(local('/api/device-status'));
+  assert.equal((await local('/api/tasks', { title: 'Windows fixture', plannedDate: today, frequency: 'none' })).status, 201);
+  assert.equal((await local('/api/windows-link/disconnect', {})).status, 200);
+  assert.equal((await local('/api/tasks')).status, 401);
+  assert.equal((await local('/api/windows-link')).status, 200);
+  await app.close();
+  const standalone = await startWorkspaceServer({ dataDirectory, listen });
+  try { assert.deepEqual((await json<TaskView>(send(standalone.origin + '/api/tasks'))).due.map(task => task.title), ['Windows fixture']); }
+  finally { await standalone.close(); }
 });
 
 test('four callers share tasks, results, points and one timer across lost replies', async context => {

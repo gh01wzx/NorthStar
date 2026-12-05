@@ -20,7 +20,7 @@ function allowedDependency(from: string, to: string, typeOnly: boolean): boolean
   if (from.startsWith('public/')) {
     // The renderer uses React and Motion. Only device setup can draw a QR code.
     return to.startsWith('public/') || to.startsWith('src/shared/') || to.startsWith('src/client/')
-      || /^react(?:-dom)?(?:\/|$)/.test(to) || to === 'motion/react' || (from === 'public/workspace/DeviceSettings.tsx' && to === 'qrcode-generator');
+      || /^react(?:-dom)?(?:\/|$)/.test(to) || to === 'motion/react';
   }
   for (const layer of ['http', 'database']) {
     if (from.startsWith(`src/${layer}/`) && to.startsWith('src/')) {

@@ -1,6 +1,6 @@
 import { createWindowsPair } from './windows-pair.ts';
 import { advertiseWindows } from './windows-discovery.ts';
-import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
@@ -12,6 +12,7 @@ import type { SharingNetwork } from './device-network.ts';
 import { sharingCertificate } from './device-certificate.ts';
 import type { SharingCertificate } from './device-certificate.ts';
 import { DEVICE_PORT, type DeviceSettings } from '../shared/devices.ts';
+import { readBrowserAddress, type BrowserAddress } from './browser-address.ts';
 
 const COOKIE = '__Host-focusflow-device';
 const SESSION_TIME = 90 * 24 * 60 * 60_000;
@@ -40,7 +41,7 @@ export function deviceDatabaseIdentity(directory: string) {
 }
 
 export function createDeviceAccess(profile: string, database: string, port = DEVICE_PORT,
-  networks: () => SharingNetwork[] = sharingNetworks, currentCertificate = sharingCertificate) {
+  networks: () => SharingNetwork[] = sharingNetworks, currentCertificate = sharingCertificate, browserAddress = readBrowserAddress) {
   const path = join(profile, 'devices.json');
   let config = blank, error = '', listener: LocalServer | undefined, stopping = false;
   let certificate: SharingCertificate | undefined;
@@ -62,9 +63,11 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
     return state;
   }
   const origin = () => config.address ? `https://${config.address}:${port}` : '';
+  const browserOrigin = () => browser ? `https://${browser.hostname}:${port}` : '';
   const networkFor = (address: string) => privateAddress(address) ? networks().find(network => network.address === address) : undefined;
   let queue = Promise.resolve();
-  let pairing: { digest: string; remaining: number; expiresAt: number } | undefined;
+  let browser: BrowserAddress | undefined, browserError = '';
+  let invitation: { digest: string; expiresAt: number } | undefined;
   if (existsSync(path)) {
     try {
       const value = own(JSON.parse(readFileSync(path, 'utf8')));
@@ -100,6 +103,8 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
     const attached = available.some(network => network.address === config.address);
     return {
       available: true, configured: config.enabled, enabled: config.enabled && !!listener && attached, origin: origin(), address: config.address,
+      browserOrigin: config.enabled && listener && attached ? browserOrigin() : '', browserError,
+      browserLinkPending: !!invitation && invitation.expiresAt > Date.now(),
       networks: available.map(({ name, address }) => ({ name, address })), fingerprint: certificate?.fingerprint ?? '',
       error: error || (config.enabled && !attached ? 'This Mac has a different local network address. Choose the current address and enable sharing again.' : ''),
       devices: config.devices.filter(device => device.expiresAt > Date.now()).map(({ id, name, expiresAt }) => ({ id, name, expiresAt })),
@@ -113,9 +118,23 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
         error = 'Could not prepare the FocusFlow network certificate.';
         return status();
       }
-      try { listener = await host({ address: config.address, tls: { key: certificate.key, cert: certificate.cert } }); }
+      refreshBrowser();
+      try { listener = await host({ address: config.address, tls: { key: certificate.key, cert: certificate.cert,
+        SNICallback: (name, callback) => callback(null, name.toLowerCase() === browser?.hostname ? browser.tls : undefined) } }); }
       catch { error = 'The device sharing port is in use or could not open.'; }
     }
+    return status();
+  }
+
+  function refreshBrowser() {
+    const previous = browser?.hostname;
+    browserError = '';
+    try { browser = browserAddress(profile); }
+    catch {
+      browser = undefined;
+      browserError = 'Check the Mac browser address and its HTTPS certificate.';
+    }
+    if (previous !== browser?.hostname) invitation = undefined;
     return status();
   }
 
@@ -125,7 +144,7 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
       if (stopping) throw new HttpError(503, 'The host is closing.');
       if (value.enabled === false) {
         if (config.address) save({ ...config, enabled: false, devices: [] });
-        pairing = undefined; stopWindows();
+        invitation = undefined; stopWindows();
         await listener?.close();
         listener = undefined;
         certificate = undefined;
@@ -142,7 +161,7 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
         certificate = undefined;
       }
       save({ address, enabled: true, database, devices: keep ? config.devices : [] });
-      if (!keep) { pairing = undefined; stopWindows(); }
+      if (!keep) { invitation = undefined; stopWindows(); }
       error = '';
       return start(host);
     });
@@ -155,13 +174,6 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
     return certificate.publicCertificate;
   }
 
-  function code() {
-    if (!status().enabled) throw new HttpError(409, 'Enable device sharing first.');
-    const code = String(randomInt(100_000_000)).padStart(8, '0');
-    pairing = { digest: hash(code), expiresAt: Date.now() + PAIR_TIME, remaining: 5 };
-    return { code, expiresAt: pairing.expiresAt };
-  }
-
   function revoke(input: unknown) {
     const id = own(input).id;
     if (typeof id !== 'string') throw new HttpError(400, 'Choose a paired device.');
@@ -170,13 +182,14 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
   }
 
   function originFor(request: IncomingMessage, upstream: string) {
-    const expected = origin(), network = networkFor(config.address);
-    if (stopping || !config.enabled || !listener || !network || upstream !== expected
-      || (request.socket as TLSSocket).encrypted !== true || request.socket.localAddress !== config.address
+    const socket = request.socket as TLSSocket & { servername?: string | false };
+    const network = networkFor(config.address);
+    if (stopping || !config.enabled || !listener || !network || upstream !== origin()
+      || socket.encrypted !== true || request.socket.localAddress !== config.address
       || !onSharingNetwork(network, request.socket.remoteAddress ?? '')) {
       throw new HttpError(403, 'Connect to the same local network as the Mac.');
     }
-    return expected;
+    return browser && typeof socket.servername === 'string' && socket.servername.toLowerCase() === browser.hostname ? browserOrigin() : upstream;
   }
 
   function device(request: IncomingMessage) {
@@ -186,17 +199,26 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
     return config.enabled && !stopping ? config.devices.find(entry => entry.digest === digest && entry.expiresAt > Date.now()) : undefined;
   }
 
-  function pair(input: unknown, response: ServerResponse) {
-    const { code, name } = own(input);
-    if (!config.enabled || stopping || !pairing || pairing.expiresAt <= Date.now() || pairing.remaining <= 0) {
-      throw new HttpError(429, 'Ask the Mac for a new pairing code.');
+  function browserLink() {
+    const address = status().browserOrigin;
+    if (!address) throw new HttpError(409, 'Set up the Mac browser address first.');
+    const secret = randomBytes(32).toString('base64url');
+    invitation = { digest: hash(secret), expiresAt: Date.now() + PAIR_TIME };
+    return { link: `${address}/#pair=${secret}`, expiresAt: invitation.expiresAt };
+  }
+
+  function pairBrowser(input: unknown, response: ServerResponse) {
+    const { secret, name } = own(input);
+    if (!invitation || invitation.expiresAt <= Date.now() || typeof secret !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(secret)
+      || !timingSafeEqual(Buffer.from(hash(secret)), Buffer.from(invitation.digest))) {
+      throw new HttpError(403, 'Ask the Mac for a new browser link.');
     }
-    pairing.remaining--;
-    if (typeof code !== 'string' || !/^\d{8}$/.test(code)
-      || !timingSafeEqual(Buffer.from(hash(code)), Buffer.from(pairing.digest))) throw new HttpError(403, 'The pairing code is incorrect.');
-    if (typeof name !== 'string' || !name.trim() || name.length > 60) throw new HttpError(400, 'Enter a device name.');
-    const token = enroll(name);
-    pairing = undefined;
+    const token = enroll(typeof name === 'string' && name.trim() && name.length <= 60 ? name : 'Browser');
+    invitation = undefined;
+    setSession(response, token);
+  }
+
+  function setSession(response: ServerResponse, token: string) {
     response.setHeader('Set-Cookie', `${COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${SESSION_TIME / 1000}`);
   }
 
@@ -215,5 +237,6 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
     await listener?.close();
   }
 
-  return { start, configure, status, code, revoke, originFor, device, pair, publicCertificate, windows, openWindows, stopWindows, close };
+  return { start, configure, status, revoke, originFor, device, browserLink, pairBrowser, refreshBrowser,
+    publicCertificate, windows, openWindows, stopWindows, close };
 }
