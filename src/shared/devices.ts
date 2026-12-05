@@ -30,3 +30,16 @@ export interface WorkspaceTimer {
   taskId: string;
   startedAt: number;
 }
+
+export interface WindowsPairStatus {
+  open: boolean;
+  name: string;
+  code: string;
+  approved: boolean;
+  paired: boolean;
+}
+
+export interface WindowsLinkStatus {
+  configured: boolean;
+  code: string;
+}

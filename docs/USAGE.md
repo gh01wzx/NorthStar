@@ -209,13 +209,21 @@ Add `--review NAME` to the launcher to open a separate workspace. A new name sta
 
 ## Share this Mac workspace
 
-Use the FocusFlow desktop app on the Mac and Safari on iPhone or iPad, or Edge on Windows. Connect them to the same Wi-Fi or local network. The Mac keeps the tasks, habits, points, reviews, projects and active timer. It also decides which day an activity belongs to.
+Connect your devices to the same Wi-Fi or local network. The Mac keeps the tasks, habits, points, reviews, projects and active timer. It also decides which day an activity belongs to.
 
-### Turn on sharing on the Mac
+### Connect the Windows desktop app
+
+1. Open FocusFlow on the Mac. Go to **Settings > Device sharing > Connect a Windows PC**. If you see several local addresses, choose the one on the shared network. If macOS asks about local network access, allow it.
+2. Open FocusFlow on Windows. Choose **Connect to Mac > Find my Mac**. If the Mac does not appear, expand **Enter the Mac address** and type the local address shown on the Mac.
+3. Compare the number shown on both screens. If it matches, choose **Allow** on the Mac and **Numbers match** on Windows. If it differs, cancel on both computers and start a new request on the Mac.
+
+Windows saves the Mac's verified identity inside FocusFlow and opens the Mac workspace on later starts. A lost connection leaves the Mac workspace selected. **Manage Mac connection > Return to this PC's data** reopens the original Windows workspace. **Remove access** on the Mac ends a Windows connection. If the Mac's address changes or a link expires, pair again. The Windows desktop app handles certificate trust for this connection.
+
+### Turn on browser sharing on the Mac
 
 1. Start FocusFlow on the Mac. In **Settings > Data**, confirm the actual data folder and export a data file. If Windows has separate records, export them on Windows first.
 2. Open **Settings > Device sharing**. Choose the Mac's private IPv4 address on the network you want to use and select **Enable sharing**. If the list is empty, join Wi-Fi and use **Check network again**. If macOS asks whether FocusFlow can receive local connections, allow them for this setup.
-3. Copy the HTTPS address shown in FocusFlow, including `:42871`. Use the address as shown. The Mac creates a certificate for that address on its own.
+3. Open **Browser setup and address** and copy the HTTPS address shown in FocusFlow, including `:42871`. Use the address as shown. The Mac creates a certificate for that address on its own.
 
 ### Trust the Mac once on each device
 

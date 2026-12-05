@@ -1,3 +1,5 @@
+import { WindowsConnection, windowsWorkspace } from './WindowsConnection.tsx';
+import { reportInterfaceReady } from '../../src/client/build.ts';
 import { useEffect, useState, type ReactNode } from 'react';
 import { deviceSession, pairDevice } from '../../src/client/devices.ts';
 import { setWorkspaceSender } from '../../src/client/request.ts';
@@ -7,7 +9,7 @@ import { t } from './locale.ts';
 setWorkspaceSender(sendWorkspaceRequest);
 
 export function DeviceConnection({ children }: { children: ReactNode }) {
-  const remote = remoteWorkspace();
+  const remote = remoteWorkspace(), windows = windowsWorkspace();
   const [paired, setPaired] = useState(!remote);
   const [loading, setLoading] = useState(remote);
   const [offline, setOffline] = useState(false);
@@ -26,16 +28,24 @@ export function DeviceConnection({ children }: { children: ReactNode }) {
       setPaired(status === 'connected' || status === 'refresh');
       setOffline(status === 'offline');
       setRefresh(status === 'refresh');
-    } catch { setOffline(true); }
-    finally { setLoading(false); }
+    } catch (failure) {
+      if (windows && failure instanceof Error) setError(failure.message);
+      setOffline(true);
+    } finally { setLoading(false); }
   }
   useEffect(() => {
     if (remote) {
       if (navigator.language.toLowerCase().startsWith('zh')) document.documentElement.lang = 'zh-CN';
-      void navigator.serviceWorker?.register('/device-worker.js').catch(() => {});
+      if (windows) void reportInterfaceReady().catch(() => {});
+      else void navigator.serviceWorker?.register('/device-worker.js').catch(() => {});
       void connect();
     }
-  }, [remote]);
+  }, [remote, windows]);
+  useEffect(() => {
+    if (!windows || !remote || paired || !offline) return;
+    const interval = setInterval(() => { if (!document.hidden) void connect(); }, 5000);
+    return () => clearInterval(interval);
+  }, [windows, remote, paired, offline]);
   useEffect(() => {
     if (!paired) return;
     let active = true, running = false, first = true, wasOffline = false;
@@ -74,6 +84,15 @@ export function DeviceConnection({ children }: { children: ReactNode }) {
   const retry = <button type="button" className="secondary-button" onClick={() => {
     if (refresh) location.reload(); else void connect();
   }}>{t('Retry')}</button>;
+  if (remote && windows && !paired) return <>
+    <WindowsConnection linked />
+    <main className="pairing-card glass">
+      <h1>FocusFlow</h1>
+      <p role="status">{t(loading ? 'Connecting to the Mac.' : offline ? error || 'The Mac is unreachable. Check its connection and try again.'
+        : 'The Mac connection needs pairing again.')}</p>
+      {!loading && retry}
+    </main>
+  </>;
   if (remote && !paired) return <main className="pairing-card glass">
     <h1>FocusFlow</h1>
     {loading ? <p role="status">{t('Connecting to the Mac.')}</p> : offline ? <>
@@ -95,6 +114,7 @@ export function DeviceConnection({ children }: { children: ReactNode }) {
   </main>;
 
   return <>
+    {windows && <WindowsConnection linked={remote} />}
     {(offline || refresh || receipt.received > 0 || receipt.unconfirmed > 0) && <aside className="device-message" role="status">
       {refresh ? <>{t('FocusFlow changed on the Mac. Refresh this page before saving.')}{retry}</> : offline
         ? t('The Mac is unreachable. This page may show older data. Keep your draft open.')
