@@ -3,7 +3,12 @@ import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'n
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { HttpError } from '../http/request.ts';
-import type { LocalServer } from '../http/local-server.ts';
+import type { LocalServer, SecureBinding } from '../http/local-server.ts';
+import type { TLSSocket } from 'node:tls';
+import { onSharingNetwork, privateAddress, sharingNetworks } from './device-network.ts';
+import type { SharingNetwork } from './device-network.ts';
+import { sharingCertificate } from './device-certificate.ts';
+import type { SharingCertificate } from './device-certificate.ts';
 import { DEVICE_PORT, type DeviceSettings } from '../shared/devices.ts';
 
 const COOKIE = '__Host-focusflow-device';
@@ -12,14 +17,16 @@ const PAIR_TIME = 5 * 60_000;
 const MAX_DEVICES = 20;
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 type Device = DeviceSettings['devices'][number] & { digest: string };
-type Configuration = { origin: string; login: string; enabled: boolean; database: string; devices: Device[] };
-const blank: Configuration = { origin: '', login: '', enabled: false, database: '', devices: [] };
+type Configuration = { address: string; enabled: boolean; database: string; devices: Device[] };
+type OpenSharing = (binding: SecureBinding) => Promise<LocalServer>;
+const blank: Configuration = { address: '', enabled: false, database: '', devices: [] };
 const own = (value: unknown) => value && typeof value === 'object' ? value as Record<string, unknown> : {};
-const privateOrigin = (value: unknown) => typeof value === 'string' && /^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+\.ts\.net$/.test(value);
-const loginName = (value: unknown) => typeof value === 'string' && /^[^\s,\x00-\x1f\x7f]{1,200}$/.test(value);
 
 export function deviceSharingConfigured(profile: string) {
-  try { return own(JSON.parse(readFileSync(join(profile, 'devices.json'), 'utf8'))).enabled === true; }
+  try {
+    const value = own(JSON.parse(readFileSync(join(profile, 'devices.json'), 'utf8')));
+    return value.enabled === true && typeof value.address === 'string' && privateAddress(value.address);
+  }
   catch { return false; }
 }
 
@@ -30,25 +37,33 @@ export function deviceDatabaseIdentity(directory: string) {
   } catch { return ''; }
 }
 
-export function createDeviceAccess(profile: string, database: string, port = DEVICE_PORT) {
+export function createDeviceAccess(profile: string, database: string, port = DEVICE_PORT,
+  networks: () => SharingNetwork[] = sharingNetworks, currentCertificate = sharingCertificate) {
   const path = join(profile, 'devices.json');
   let config = blank, error = '', listener: LocalServer | undefined, stopping = false;
+  let certificate: SharingCertificate | undefined;
+  const origin = () => config.address ? `https://${config.address}:${port}` : '';
+  const networkFor = (address: string) => privateAddress(address) ? networks().find(network => network.address === address) : undefined;
   let queue = Promise.resolve();
   let pairing: { digest: string; remaining: number; expiresAt: number } | undefined;
   if (existsSync(path)) {
     try {
       const value = own(JSON.parse(readFileSync(path, 'utf8')));
-      if (!privateOrigin(value.origin) || !loginName(value.login) || typeof value.enabled !== 'boolean'
-        || typeof value.database !== 'string' || !Array.isArray(value.devices)) throw new Error();
-      const devices = value.devices.filter((item): item is Device => {
-        const d = own(item);
-        return typeof d.id === 'string' && typeof d.name === 'string' && typeof d.expiresAt === 'number'
-          && typeof d.digest === 'string' && /^[a-f0-9]{64}$/.test(d.digest);
-      });
-      config = { origin: String(value.origin), login: String(value.login), enabled: value.enabled, database: value.database, devices };
-      if (config.database !== database || !database) {
-        config = { ...config, enabled: false, devices: [] };
-        error = 'The host database changed. Check the data before enabling sharing again.';
+      if (typeof value.login === 'string' && typeof value.origin === 'string' && value.address === undefined) {
+        error = 'Choose a local network and pair your browsers again.';
+      } else {
+        if (typeof value.address !== 'string' || !privateAddress(value.address) || typeof value.enabled !== 'boolean'
+          || typeof value.database !== 'string' || !Array.isArray(value.devices)) throw new Error();
+        const devices = value.devices.filter((item): item is Device => {
+          const d = own(item);
+          return typeof d.id === 'string' && typeof d.name === 'string' && typeof d.expiresAt === 'number'
+            && typeof d.digest === 'string' && /^[a-f0-9]{64}$/.test(d.digest);
+        });
+        config = { address: value.address, enabled: value.enabled, database: value.database, devices };
+        if (config.database !== database || !database) {
+          config = { ...config, enabled: false, devices: [] };
+          error = 'The host database changed. Check the data before enabling sharing again.';
+        }
       }
     } catch { error = 'Could not read device sharing settings.'; }
   }
@@ -62,44 +77,63 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
   }
 
   function status(): DeviceSettings {
+    const available = networks().filter(network => privateAddress(network.address));
+    const attached = available.some(network => network.address === config.address);
     return {
-      available: true, enabled: config.enabled && !!listener, origin: config.origin, login: config.login, port, error,
+      available: true, configured: config.enabled, enabled: config.enabled && !!listener && attached, origin: origin(), address: config.address,
+      networks: available.map(({ name, address }) => ({ name, address })), fingerprint: certificate?.fingerprint ?? '',
+      error: error || (config.enabled && !attached ? 'This Mac has a different local network address. Choose the current address and enable sharing again.' : ''),
       devices: config.devices.filter(device => device.expiresAt > Date.now()).map(({ id, name, expiresAt }) => ({ id, name, expiresAt })),
     };
   }
 
-  async function start(host: () => Promise<LocalServer>) {
-    if (config.enabled && !listener && !stopping) {
-      try { listener = await host(); }
+  async function start(host: OpenSharing) {
+    if (config.enabled && !listener && !stopping && networkFor(config.address)) {
+      try { certificate = await currentCertificate(profile, config.address); }
+      catch {
+        error = 'Could not prepare the FocusFlow network certificate.';
+        return status();
+      }
+      try { listener = await host({ address: config.address, tls: { key: certificate.key, cert: certificate.cert } }); }
       catch { error = 'The device sharing port is in use or could not open.'; }
     }
     return status();
   }
 
-  function configure(input: unknown, host: () => Promise<LocalServer>) {
+  function configure(input: unknown, host: OpenSharing) {
     const value = own(input);
     const change = queue.then(async () => {
       if (stopping) throw new HttpError(503, 'The host is closing.');
       if (value.enabled === false) {
-        if (config.origin) save({ ...config, enabled: false, devices: [] });
+        if (config.address) save({ ...config, enabled: false, devices: [] });
         pairing = undefined;
         await listener?.close();
         listener = undefined;
+        certificate = undefined;
         error = '';
         return status();
       }
-      const origin = typeof value.origin === 'string' ? value.origin.trim().toLowerCase().replace(/\/$/, '') : '';
-      const login = typeof value.login === 'string' ? value.login.trim().toLowerCase() : '';
-      if (value.enabled !== true || !privateOrigin(origin) || !loginName(login)) throw new HttpError(400, 'Enter the Tailscale HTTPS address and account login.');
+      const address = typeof value.address === 'string' ? value.address.trim() : '';
+      if (value.enabled !== true || !networkFor(address)) throw new HttpError(400, "Choose an address from this Mac's local network.");
       if (!database) throw new HttpError(409, 'The host database is unavailable.');
-      const keep = config.enabled && origin === config.origin && login === config.login && config.database === database;
-      save({ origin, login, enabled: true, database, devices: keep ? config.devices : [] });
+      const keep = config.enabled && address === config.address && config.database === database;
+      if (!keep && listener) {
+        await listener.close();
+        listener = undefined;
+        certificate = undefined;
+      }
+      save({ address, enabled: true, database, devices: keep ? config.devices : [] });
       if (!keep) pairing = undefined;
       error = '';
       return start(host);
     });
     queue = change.then(() => {}, () => {});
     return change;
+  }
+
+  function publicCertificate() {
+    if (!certificate || !status().enabled) throw new HttpError(409, 'Enable device sharing first.');
+    return certificate.publicCertificate;
   }
 
   function code() {
@@ -117,16 +151,13 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
   }
 
   function originFor(request: IncomingMessage, upstream: string) {
-    const origin = config.origin;
-    const host = new URL(origin || 'https://invalid').host;
-    const header = request.headers;
-    if (stopping || !config.enabled || !listener || request.socket.remoteAddress !== '127.0.0.1'
-      || (header.host !== host && header.host !== new URL(upstream).host)
-      || header['x-forwarded-host'] !== host || header['x-forwarded-proto'] !== 'https'
-      || typeof header['tailscale-user-login'] !== 'string' || header['tailscale-user-login'].toLowerCase() !== config.login) {
-      throw new HttpError(403, 'Use the private FocusFlow address with the approved Tailscale account.');
+    const expected = origin(), network = networkFor(config.address);
+    if (stopping || !config.enabled || !listener || !network || upstream !== expected
+      || (request.socket as TLSSocket).encrypted !== true || request.socket.localAddress !== config.address
+      || !onSharingNetwork(network, request.socket.remoteAddress ?? '')) {
+      throw new HttpError(403, 'Connect to the same local network as the Mac.');
     }
-    return origin;
+    return expected;
   }
 
   function device(request: IncomingMessage) {
@@ -159,5 +190,5 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
     await listener?.close();
   }
 
-  return { start, configure, status, code, revoke, originFor, device, pair, close };
+  return { start, configure, status, code, revoke, originFor, device, pair, publicCertificate, close };
 }

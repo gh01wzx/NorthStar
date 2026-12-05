@@ -100,7 +100,7 @@ export async function sendWorkspaceRequest(transport: typeof fetch, path: string
     window.dispatchEvent(new Event('focusflow-connection-lost'));
     throw new Error(connectionError);
   }
-  // A proxy error can arrive after the Mac has committed the write.
+  // A transport error can arrive after the Mac has committed the write.
   if (response.status >= 500) {
     reachable = false;
     window.dispatchEvent(new Event('focusflow-connection-lost'));

@@ -30,11 +30,11 @@ export function sendJson(response: ServerResponse, status: number, body: unknown
   response.end(json);
 }
 
-export function secureRequest(request: IncomingMessage, response: ServerResponse, origin: string, upstream?: string): void {
+export function secureRequest(request: IncomingMessage, response: ServerResponse, origin: string): void {
   response.setHeader('Cache-Control', 'no-store');
   response.setHeader('X-Content-Type-Options', 'nosniff');
   response.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'");
-  if (request.headers.host !== new URL(origin).host && (!upstream || request.headers.host !== new URL(upstream).host)) throw new HttpError(403, 'Invalid host');
+  if (request.headers.host !== new URL(origin).host) throw new HttpError(403, 'Invalid host');
   if (request.headers.origin && request.headers.origin !== origin) throw new HttpError(403, 'Invalid origin');
 }
 

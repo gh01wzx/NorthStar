@@ -1,6 +1,8 @@
 import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { Socket } from 'node:net';
+import { createServer as createSecureServer } from 'node:https';
+import type { ServerOptions } from 'node:https';
 
 export interface LocalServer {
   origin: string;
@@ -12,7 +14,7 @@ const REFUSED = new Set([1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6
 const ANY = Array<number>(20).fill(0);
 
 // The first wanted port that is free, or any other. Zero asks the system for one.
-async function listen(server: Server, wanted: readonly number[], fixed: boolean): Promise<number> {
+async function listen(server: Server, wanted: readonly number[], host: string, fixed: boolean): Promise<number> {
   let last: unknown;
   for (const port of [...wanted.filter(value => !REFUSED.has(value)), ...(fixed ? [] : ANY)]) {
     try {
@@ -21,7 +23,7 @@ async function listen(server: Server, wanted: readonly number[], fixed: boolean)
         function ready() { server.off('error', failed); resolve(); }
         server.once('error', failed);
         server.once('listening', ready);
-        server.listen(port, '127.0.0.1');
+        server.listen(port, host);
       });
     } catch (error) {
       last = error;
@@ -36,16 +38,21 @@ async function listen(server: Server, wanted: readonly number[], fixed: boolean)
   throw last;
 }
 
+export interface SecureBinding {
+  address: string;
+  tls: Pick<ServerOptions, 'key' | 'cert'>;
+}
+
 export type LocalHandler = (request: IncomingMessage, response: ServerResponse, origin: string) => Promise<void>;
 
 // The browser keeps small state per address, so a caller that should find it again wants its own ports.
-export async function listenLocal(handler: LocalHandler, dispose: () => void, cancelOwned?: () => Promise<void>, wanted: readonly number[] = [], fixed = false): Promise<LocalServer> {
+export async function listenLocal(handler: LocalHandler, dispose: () => void, cancelOwned?: () => Promise<void>, wanted: readonly number[] = [], binding?: SecureBinding): Promise<LocalServer> {
   let origin = '';
   let stopping = false;
   let closing: Promise<void> | undefined;
   const sockets = new Set<Socket>();
   const handlers = new Set<Promise<void>>();
-  const server = createServer((request, response) => {
+  function handle(request: IncomingMessage, response: ServerResponse) {
     if (stopping) { response.writeHead(503, { Connection: 'close' }); response.end(); return; }
     const pending = Promise.resolve().then(() => {
       if (!response.destroyed) return handler(request, response, origin);
@@ -53,13 +60,17 @@ export async function listenLocal(handler: LocalHandler, dispose: () => void, ca
     }).catch(() => { response.destroy(); });
     handlers.add(pending);
     void pending.then(() => { handlers.delete(pending); });
-  });
+  }
+  const server = binding
+    ? createSecureServer({ ...binding.tls, minVersion: 'TLSv1.2', headersTimeout: 10_000, requestTimeout: 20_000 }, handle)
+    : createServer(handle);
   server.on('connection', socket => {
     sockets.add(socket);
     socket.once('close', () => { sockets.delete(socket); });
   });
   try {
-    origin = `http://127.0.0.1:${await listen(server, wanted, fixed)}`;
+    const host = binding?.address ?? '127.0.0.1';
+    origin = `${binding ? 'https' : 'http'}://${host}:${await listen(server, wanted, host, !!binding)}`;
   } catch (error) {
     dispose();
     throw error;

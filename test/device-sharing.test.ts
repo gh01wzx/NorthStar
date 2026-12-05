@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, rename, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -14,31 +14,34 @@ import type { ProjectView } from '../src/shared/projects.ts';
 import type { ProjectSettings } from '../src/shared/project-settings.ts';
 import { startWorkspaceServer } from '../src/workspace/server.ts';
 
-const origin = 'https://host.owner.ts.net', login = 'owner@example.test', today = '2026-12-05';
+const address = '192.168.232.10', port = 42871;
+const origin = 'https://' + address + ':' + port, today = '2026-12-05';
+const firstNetwork = { name: 'en0', address, netmask: '255.255.255.0' };
+const publicCertificate = Buffer.from('Public certificate for dispatcher tests');
 const operation = () => Date.now() + '.' + randomUUID();
 const post = (value: unknown, from: string) => ({
   method: 'POST', headers: { Origin: from, 'Content-Type': 'application/json' }, body: JSON.stringify(value),
 });
 const json = async <T>(response: Response | Promise<Response>) => await (await response).json() as T;
-const forwarded = { 'X-Forwarded-Proto': 'https', 'X-Forwarded-Host': new URL(origin).host, 'Tailscale-User-Login': login };
 
 // Run the real dispatcher, database and access checks with in-process HTTP messages.
 function simulatedTransport() {
   const handlers = new Map<string, LocalHandler>();
-  const listen: typeof listenLocal = async (handler, dispose, cancel, ports) => {
-    const address = 'http://127.0.0.1:' + (ports?.[0] ?? 20000);
+  const listen: typeof listenLocal = async (handler, dispose, cancel, ports, binding) => {
+    const address = binding ? 'https://' + binding.address + ':' + ports?.[0] : 'http://127.0.0.1:' + (ports?.[0] ?? 20000);
     assert.ok(!handlers.has(address));
     handlers.set(address, handler);
     return { origin: address, async close() { handlers.delete(address); await cancel?.(); dispose(); } };
   };
-  async function send(url: string, init: RequestInit = {}) {
+  async function send(url: string, init: RequestInit = {}, socket?: { remoteAddress?: string; encrypted?: boolean; localAddress?: string }) {
     const path = new URL(url), handler = handlers.get(path.origin);
     if (!handler) throw new Error('Listener is closed');
     const headers = new Headers(init.headers);
     if (!headers.has('host')) headers.set('Host', path.host);
     const raw = Object.assign(Readable.from(init.body ? [Buffer.from(String(init.body))] : []), {
       url: path.pathname + path.search, method: init.method ?? 'GET', headers: Object.fromEntries(headers),
-      socket: { remoteAddress: '127.0.0.1' },
+      socket: path.protocol === 'https:' ? { remoteAddress: '192.168.232.45', encrypted: true, localAddress: path.hostname, ...socket }
+        : { remoteAddress: '127.0.0.1', ...socket },
     });
     const responseHeaders = new Headers();
     let status = 200, body: string | undefined;
@@ -60,21 +63,26 @@ function simulatedTransport() {
 
 async function fixture(context: { after(fn: () => Promise<void>): void }) {
   const root = await mkdtemp(join(tmpdir(), 'focusflow-device-test-'));
-  const port = 42871;
   const { listen, send } = simulatedTransport();
   const dataDirectory = join(root, 'data');
   let now = new Date(today + 'T12:00:00');
-  const options = { dataDirectory, profileDirectory: root, clock: () => now, deviceSharing: { port }, listen };
+  let networks = [firstNetwork];
+  const exported: { target: string; data: Buffer }[] = [];
+  const options = { dataDirectory, profileDirectory: root, clock: () => now, deviceSharing: {
+    port, networks: () => networks,
+    certificate: async () => ({ key: Buffer.from('Test key'), cert: Buffer.from('Test leaf'),
+      publicCertificate, fingerprint: 'Test fingerprint' }),
+    saveCertificate: async (target: string, data: Buffer) => { exported.push({ target, data }); return true; },
+  }, listen };
   let app = await startWorkspaceServer(options);
   context.after(async () => { await app.close(); await rm(root, { recursive: true, force: true }); });
   const local = (path: string, value?: unknown) => send(app.origin + path, value === undefined ? {} : post(value, app.origin));
-  const proxy = 'http://127.0.0.1:' + port;
   const remote = (path: string, cookie = '', input?: unknown, headers: Record<string, string> = {}) => {
     const request = input === undefined ? { headers: {} } : post(input, origin);
-    return send(proxy + path, { ...request, headers: { ...forwarded, ...request.headers, ...(cookie ? { Cookie: cookie } : {}), ...headers } });
+    return send(origin + path, { ...request, headers: { ...request.headers, ...(cookie ? { Cookie: cookie } : {}), ...headers } });
   };
   async function enable() {
-    const response = await local('/api/device-settings', { origin, login, enabled: true });
+    const response = await local('/api/device-settings', { address, enabled: true });
     assert.equal(response.status, 200);
     assert.equal((await json<DeviceSettings>(response)).enabled, true);
   }
@@ -90,17 +98,25 @@ async function fixture(context: { after(fn: () => Promise<void>): void }) {
   const epoch = async (cookie: string) => (await json<DeviceStatus>(remote('/api/device-status', cookie))).epoch;
   const submit = (cookie: string, version: string, path: string, input: unknown, id = operation()) =>
     remote(path, cookie, input, { 'X-FocusFlow-Epoch': version, 'X-FocusFlow-Operation': id });
-  return { root, dataDirectory, local, remote, proxy, send, enable, pair, epoch, submit,
+  return { root, dataDirectory, local, remote, send, enable, pair, epoch, submit,
+    exported, setNetworks: (next: typeof networks) => { networks = next; },
     setTime: (next: Date) => { now = next; },
     restart: async (before?: () => Promise<void>) => { await app.close(); await before?.(); app = await startWorkspaceServer(options); } };
 }
 
-test('sharing starts closed, checks proxy identity and origin, and revokes one device', async context => {
+test('sharing starts closed, checks TLS, local subnet and origin, and revokes one device', async context => {
   const f = await fixture(context);
-  await assert.rejects(f.send(f.proxy + '/api/tasks'));
+  await assert.rejects(f.send(origin + '/api/tasks'));
+  assert.equal((await f.local('/api/device-settings', { address: '0.0.0.0', enabled: true })).status, 400);
+  assert.equal((await f.local('/api/device-settings', { address: '192.168.232.99', enabled: true })).status, 400);
   await f.enable();
-  assert.equal((await f.send(f.proxy + '/api/device-session')).status, 403);
-  assert.equal((await f.remote('/api/device-session', '', undefined, { 'Tailscale-User-Login': 'someone@example.test' })).status, 403);
+  assert.equal((await f.send(origin + '/api/device-session')).status, 200);
+  assert.equal((await f.send(origin + '/api/device-session', {}, { encrypted: false })).status, 403);
+  assert.equal((await f.send(origin + '/api/device-session', {}, { remoteAddress: '192.168.233.45' })).status, 403);
+  assert.equal((await f.send(origin + '/api/device-session', {}, { remoteAddress: '203.0.113.4' })).status, 403);
+  assert.equal((await f.send(origin + '/api/device-session', {}, { localAddress: '127.0.0.1' })).status, 403);
+  assert.equal((await f.remote('/api/device-session', '', undefined, { 'X-Forwarded-For': '192.168.232.45' })).status, 403);
+  assert.equal((await f.remote('/api/device-session', '', undefined, { Host: 'outside.example' })).status, 403);
   assert.equal((await f.remote('/api/device-session', '', undefined, { Origin: 'https://outside.example' })).status, 403);
   assert.equal((await f.remote('/api/tasks')).status, 401);
   const { code } = await json<{ code: string }>(f.local('/api/device-settings/code', {}));
@@ -115,6 +131,14 @@ test('sharing starts closed, checks proxy identity and origin, and revokes one d
   }
   assert.equal((await f.remote('/api/tasks', phone, {}, { Origin: 'https://outside.example' })).status, 403);
   assert.equal((await f.remote('/api/tasks', phone, {})).status, 400);
+  assert.equal((await f.remote('/api/device-settings/certificate', tablet, { target: 'windows' })).status, 403);
+  assert.equal((await f.local('/api/device-settings/certificate', { target: 'other' })).status, 400);
+  assert.deepEqual(await json(f.local('/api/device-settings/certificate', { target: 'windows' })), { saved: true });
+  assert.deepEqual(await json(f.local('/api/device-settings/certificate', { target: 'apple' })), { saved: true });
+  assert.deepEqual(f.exported[0], { target: 'windows', data: publicCertificate });
+  assert.equal(f.exported[1]?.target, 'apple');
+  assert.ok(f.exported[1]?.data.toString().includes('<string>com.apple.security.root</string>'));
+  assert.ok(f.exported[1]?.data.toString().includes('<data>' + publicCertificate.toString('base64') + '</data>'));
   const state = await json<DeviceSettings>(f.local('/api/device-settings'));
   assert.equal(state.devices.length, 2);
   const saved = await readFile(join(f.root, 'devices.json'), 'utf8');
@@ -126,7 +150,7 @@ test('sharing starts closed, checks proxy identity and origin, and revokes one d
   assert.equal((await f.remote('/api/tasks', tablet)).status, 200);
   assert.equal((await f.remote('/api/tasks', phone)).status, 401);
   assert.equal((await f.local('/api/device-settings', { enabled: false })).status, 200);
-  await assert.rejects(f.send(f.proxy + '/api/tasks'));
+  await assert.rejects(f.send(origin + '/api/tasks'));
 });
 
 test('four callers share tasks, results, points and one timer across lost replies', async context => {
@@ -225,10 +249,34 @@ test('replacement of the host database shuts sharing down and old sessions canno
   const status = await json<DeviceSettings>(f.local('/api/device-settings'));
   assert.equal(status.enabled, false);
   assert.match(status.error, /database changed/);
-  await assert.rejects(f.send(f.proxy + '/api/tasks'));
+  await assert.rejects(f.send(origin + '/api/tasks'));
   await f.enable();
   assert.equal((await f.remote('/api/tasks', phone)).status, 401);
   const paired = await f.pair('Phone again');
   assert.notEqual(await f.epoch(paired), id);
   assert.equal((await f.submit(paired, id, '/api/tasks', { title: 'Old change', plannedDate: today, frequency: 'none' })).status, 409);
+});
+
+
+test('old proxy settings require opt-in and a changed LAN address requires a new browser pairing', async context => {
+  const f = await fixture(context);
+  await f.restart(async () => {
+    await writeFile(join(f.root, 'devices.json'), JSON.stringify({ origin: 'https://old.example.ts.net',
+      login: 'old@example.test', enabled: true, database: 'previous', devices: [] }));
+  });
+  const before = await json<DeviceSettings>(f.local('/api/device-settings'));
+  assert.equal(before.enabled, false);
+  assert.match(before.error, /pair your browsers again/);
+  await assert.rejects(f.send(origin + '/api/tasks'));
+  await f.enable();
+  const oldCookie = await f.pair('Phone');
+  const newAddress = '192.168.232.11';
+  f.setNetworks([{ ...firstNetwork, address: newAddress }]);
+  assert.equal((await f.remote('/api/tasks', oldCookie)).status, 403);
+  assert.equal((await json<DeviceSettings>(f.local('/api/device-settings'))).enabled, false);
+  const configured = await json<DeviceSettings>(f.local('/api/device-settings', { enabled: true, address: newAddress }));
+  assert.equal(configured.origin, 'https://' + newAddress + ':' + port);
+  assert.deepEqual(configured.devices, []);
+  await assert.rejects(f.send(origin + '/api/tasks'));
+  assert.equal((await f.send(configured.origin + '/api/tasks', { headers: { Cookie: oldCookie } })).status, 401);
 });
