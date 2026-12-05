@@ -2,17 +2,16 @@ import { X509Certificate } from 'node:crypto';
 import { Agent, request } from 'node:https';
 import { hostname } from 'node:os';
 import { HttpError } from '../http/request.ts';
-import { DEVICE_PORT } from '../shared/devices.ts';
+import { DEVICE_COOKIE, DEVICE_PORT, type WindowsLinkStatus } from '../shared/devices.ts';
 import { privateAddress } from './device-network.ts';
 import { findWindowsHosts, nearbyAddress } from './windows-discovery.ts';
 import { matchingNumber, pairingCommitment, pairingSecret } from './windows-pair.ts';
 
-const cookieName = '__Host-focusflow-device';
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const HEX = /^[a-f0-9]{64}$/;
 type Link = { address: string; root: string; token: string };
 type Disconnected = { disconnected: true };
-type Pending = Omit<Link, 'token'> & { id: string; nonce: string; code: string; until: number };
+type Pending = Omit<Link, 'token'> & { id: string; nonce: string; until: number };
 type Reply = { status: number; body: unknown };
 const object = (input: unknown) => input && typeof input === 'object' ? input as Record<string, unknown> : {};
 
@@ -32,7 +31,7 @@ export function macRequest(address: string, path: string, input: unknown, root?:
   }
   const origin = `https://${address}:${port}`, body = input === undefined ? undefined : JSON.stringify(input);
   const headers = { ...extra, ...(body ? { Origin: origin, 'Content-Type': 'application/json', 'Content-Length': String(Buffer.byteLength(body)) } : {}),
-    ...(token ? { Cookie: cookieName + '=' + token } : {}) };
+    ...(token ? { Cookie: DEVICE_COOKIE + '=' + token } : {}) };
   const agent = new Agent({ proxyEnv: {} });
   return new Promise<Reply>((resolve, reject) => {
     const outgoing = request(origin + path, { method: body === undefined ? 'GET' : 'POST', headers, agent,
@@ -78,7 +77,7 @@ export async function createWindowsClient(storage: WindowsLinkStorage, nearby = 
     } catch { /* A saved link remains selected until the owner explicitly switches workspaces. */ }
   }
 
-  const status = () => ({ configured, disconnected, address: link?.address ?? '', code: pending && Date.now() < pending.until ? pending.code : '' });
+  const status = (): WindowsLinkStatus => ({ configured, disconnected, address: link?.address ?? '' });
   async function call(address: string, path: string, data: unknown, root?: string, token?: string, headers?: Record<string, string>) {
     if (!nearby(address)) throw new HttpError(503, 'Connect to the same local network as the Mac.');
     try { return await contact(address, path, data, root, token, headers); }
@@ -119,8 +118,8 @@ export async function createWindowsClient(storage: WindowsLinkStorage, nearby = 
           throw new HttpError(400, 'Invalid Windows pairing request.');
         }
         valueOf(await call(address, '/api/windows-pair/show', { id, nonce }, root));
-        pending = { address, root, id, nonce, code: matchingNumber(fingerprint, id, nonce, challenge), until: Date.now() + 115_000 };
-        return status();
+        pending = { address, root, id, nonce, until: Date.now() + 115_000 };
+        return { code: matchingNumber(fingerprint, id, nonce, challenge) };
       }
       if (action === 'confirm') {
         if (!pending || Date.now() >= pending.until) throw new HttpError(409, 'On the Mac, open Connect a Windows PC first.');

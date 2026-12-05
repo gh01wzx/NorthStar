@@ -11,15 +11,14 @@ import { onSharingNetwork, privateAddress, sharingNetworks } from './device-netw
 import type { SharingNetwork } from './device-network.ts';
 import { sharingCertificate } from './device-certificate.ts';
 import type { SharingCertificate } from './device-certificate.ts';
-import { DEVICE_PORT, type DeviceSettings } from '../shared/devices.ts';
+import { DEVICE_COOKIE, DEVICE_PORT, type DeviceSettings } from '../shared/devices.ts';
 import { readBrowserAddress, type BrowserAddress } from './browser-address.ts';
 
-const COOKIE = '__Host-focusflow-device';
 const SESSION_TIME = 90 * 24 * 60 * 60_000;
 const PAIR_TIME = 5 * 60_000;
 const MAX_DEVICES = 20;
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
-type Device = DeviceSettings['devices'][number] & { digest: string };
+type Device = DeviceSettings['devices'][number] & { digest: string; expiresAt: number };
 type Configuration = { address: string; enabled: boolean; database: string; devices: Device[] };
 type OpenSharing = (binding: SecureBinding) => Promise<LocalServer>;
 const blank: Configuration = { address: '', enabled: false, database: '', devices: [] };
@@ -102,12 +101,12 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
     const available = networks().filter(network => privateAddress(network.address));
     const attached = available.some(network => network.address === config.address);
     return {
-      available: true, configured: config.enabled, enabled: config.enabled && !!listener && attached, origin: origin(), address: config.address,
+      configured: config.enabled, enabled: config.enabled && !!listener && attached, address: config.address,
       browserOrigin: config.enabled && listener && attached ? browserOrigin() : '', browserError,
       browserLinkPending: !!invitation && invitation.expiresAt > Date.now(),
-      networks: available.map(({ name, address }) => ({ name, address })), fingerprint: certificate?.fingerprint ?? '',
+      networks: available.map(({ name, address }) => ({ name, address })),
       error: error || (config.enabled && !attached ? 'This Mac has a different local network address. Choose the current address and enable sharing again.' : ''),
-      devices: config.devices.filter(device => device.expiresAt > Date.now()).map(({ id, name, expiresAt }) => ({ id, name, expiresAt })),
+      devices: config.devices.filter(device => device.expiresAt > Date.now()).map(({ id, name }) => ({ id, name })),
     };
   }
 
@@ -174,6 +173,11 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
     return certificate.publicCertificate;
   }
 
+  function beginWindows(input: unknown) {
+    if (!certificate) throw new HttpError(409, 'Enable device sharing first.');
+    return windows.begin(input, certificate.fingerprint);
+  }
+
   function revoke(input: unknown) {
     const id = own(input).id;
     if (typeof id !== 'string') throw new HttpError(400, 'Choose a paired device.');
@@ -193,7 +197,7 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
   }
 
   function device(request: IncomingMessage) {
-    const token = request.headers.cookie?.split(';').map(value => value.trim()).find(value => value.startsWith(COOKIE + '='))?.slice(COOKIE.length + 1);
+    const token = request.headers.cookie?.split(';').map(value => value.trim()).find(value => value.startsWith(DEVICE_COOKIE + '='))?.slice(DEVICE_COOKIE.length + 1);
     if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return undefined;
     const digest = hash(token);
     return config.enabled && !stopping ? config.devices.find(entry => entry.digest === digest && entry.expiresAt > Date.now()) : undefined;
@@ -215,11 +219,7 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
     }
     const token = enroll(typeof name === 'string' && name.trim() && name.length <= 60 ? name : 'Browser');
     invitation = undefined;
-    setSession(response, token);
-  }
-
-  function setSession(response: ServerResponse, token: string) {
-    response.setHeader('Set-Cookie', `${COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${SESSION_TIME / 1000}`);
+    response.setHeader('Set-Cookie', `${DEVICE_COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${SESSION_TIME / 1000}`);
   }
 
   function enroll(name: string) {
@@ -238,5 +238,5 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
   }
 
   return { start, configure, status, revoke, originFor, device, browserLink, pairBrowser, refreshBrowser,
-    publicCertificate, windows, openWindows, stopWindows, close };
+    publicCertificate, windows, openWindows, beginWindows, stopWindows, close };
 }

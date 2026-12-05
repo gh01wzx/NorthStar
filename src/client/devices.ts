@@ -16,5 +16,6 @@ export const macWindowsPair = async (action: 'status' | 'open' | 'allow' | 'canc
   await request('windows-pair/' + action, input) as WindowsPairStatus;
 
 export const findMacs = async () => await request('windows-link/find', {}) as { addresses: string[] };
-export const windowsLink = async (action?: 'start' | 'confirm' | 'cancel' | 'disconnect', input?: unknown) =>
-  await request('windows-link' + (action ? '/' + action : ''), action ? input ?? {} : undefined) as WindowsLinkStatus;
+export const windowsLink = async () => await request('windows-link') as WindowsLinkStatus;
+export const startWindowsLink = async (address: string) => await request('windows-link/start', { address }) as { code: string };
+export const finishWindowsLink = (action: 'confirm' | 'cancel' | 'disconnect') => request('windows-link/' + action, {});

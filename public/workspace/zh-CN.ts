@@ -100,7 +100,6 @@ export const chinese: Record<string, string> = {
   "Could not update the timer.": "无法更新计时器。",
   "Activity saved.": "活动已保存。",
   "Dismiss": "关闭提示",
-  "Save settings": "保存设置",
   "The backup could not be saved. Check the data folder and try again.": "备份未能保存。请检查数据文件夹后重试。",
   "This file has incomplete FocusFlow data.": "这个文件中的 FocusFlow 数据不完整。",
   "Retry": "重试",

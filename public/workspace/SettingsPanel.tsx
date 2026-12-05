@@ -1,4 +1,4 @@
-import { DeviceSettings, useDeviceSettings } from './DeviceSettings.tsx';
+import { DeviceSettings } from './DeviceSettings.tsx';
 import { WindowsConnection, windowsWorkspace } from './WindowsConnection.tsx';
 import { remoteWorkspace } from './device-connection.ts';
 import { t } from './locale.ts';
@@ -66,9 +66,9 @@ function SettingsBody() {
   const [section, setSection] = useState<Section>('general');
   const [retrying, setRetrying] = useState(false);
   const care = useCare(!remoteWorkspace());
-  const devices = useDeviceSettings();
   const windows = windowsWorkspace();
-  const sections = allSections.filter(item => item.key === 'general' || (item.key === 'devices' ? devices || windows : !remoteWorkspace()));
+  const devices = windows || document.documentElement.dataset.deviceHost === 'true';
+  const sections = allSections.filter(item => item.key === 'general' || (item.key === 'devices' ? devices : !remoteWorkspace()));
   const readError = <>
     <p role="alert">{t("Could not read settings.")}</p>
     <button type="button" className="secondary-button" disabled={retrying} onClick={async () => {

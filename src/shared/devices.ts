@@ -1,5 +1,6 @@
 export const DEVICE_PORT = 42871;
 export const DEVICE_PROTOCOL = 1;
+export const DEVICE_COOKIE = '__Host-focusflow-device';
 export const OPERATION_WINDOW = 24 * 60 * 60_000;
 export const OPERATION_ID = /^(\d{13})\.[0-9a-f-]{36}$/;
 
@@ -12,18 +13,15 @@ export interface DeviceStatus {
 }
 
 export interface DeviceSettings {
-  available: boolean;
   enabled: boolean;
   configured: boolean;
-  origin: string;
   browserOrigin: string;
   browserError: string;
   browserLinkPending: boolean;
   address: string;
   networks: { name: string; address: string }[];
-  fingerprint: string;
   error: string;
-  devices: { id: string; name: string; expiresAt: number }[];
+  devices: { id: string; name: string }[];
 }
 
 export interface WorkspaceTimer {
@@ -44,5 +42,4 @@ export interface WindowsLinkStatus {
   configured: boolean;
   disconnected: boolean;
   address: string;
-  code: string;
 }

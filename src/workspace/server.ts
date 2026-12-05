@@ -120,7 +120,9 @@ export async function startWorkspaceServer(options: {
         } else throw new HttpError(404, 'Not found');
         return;
       }
-      if (windowsClient?.status().configured && resource !== '/api/runtime/ready' && !(method === 'GET' && assets.has(resource))) {
+      const link = windowsClient?.status();
+      const localRequest = resource === '/api/runtime/ready' || method === 'GET' && assets.has(resource);
+      if (windowsClient && link?.configured && !localRequest) {
         const meta = method === 'GET' && (resource === '/api/device-session' || resource === '/api/device-status'
           || resource.startsWith('/api/device-receipts/') && OPERATION_ID.test(resource.slice('/api/device-receipts/'.length)));
         if (!meta && !sharedRoute(method, resource)) throw new HttpError(403, 'This action is available on the Mac only.');
@@ -133,7 +135,7 @@ export async function startWorkspaceServer(options: {
         const forwarded = await windowsClient.forward(resource, data, headers);
         sendJson(response, forwarded.status, forwarded.body); return;
       }
-      if (windowsClient?.status().disconnected && resource !== '/api/runtime/ready' && !(method === 'GET' && assets.has(resource))) {
+      if (link?.disconnected && !localRequest) {
         throw new HttpError(401, 'Connect to Mac');
       }
       if (access && resource.startsWith('/api/windows-pair/')) {
@@ -153,7 +155,7 @@ export async function startWorkspaceServer(options: {
         if (remote && method === 'POST' && ['start', 'show', 'claim'].includes(action)) {
           const input = await readJson(request, origin, 1024);
           access.originFor(request, upstream);
-          const reply = action === 'start' ? access.windows.begin(input, access.status().fingerprint)
+          const reply = action === 'start' ? access.beginWindows(input)
             : action === 'show' ? access.windows.show(input) : access.windows.claim(input);
           sendJson(response, 200, reply); return;
         }
@@ -197,8 +199,8 @@ export async function startWorkspaceServer(options: {
         if (!OPERATION_ID.test(id)) throw new HttpError(400, 'Invalid save request.');
         sendJson(response, 200, { received: store.devices.received(actor!, id) }); return;
       }
-      if (!remote && resource === '/api/device-settings' && method === 'GET') {
-        sendJson(response, 200, access?.status() ?? { available: false }); return;
+      if (!remote && access && resource === '/api/device-settings' && method === 'GET') {
+        sendJson(response, 200, access.status()); return;
       }
       if (!remote && access && method === 'POST' && /^\/api\/device-settings(?:\/(?:revoke|browser-link|browser-refresh))?$/.test(resource)) {
         const input = await readJson(request, origin, 1024);
@@ -305,11 +307,12 @@ export async function startWorkspaceServer(options: {
         }
         let content = await readFile(new URL(`../../public/${name}`, import.meta.url), 'utf8');
         if (resource === '/') {
-          if (remote || windowsClient) {
+          if (remote || windowsClient || access) {
             const attributes = (windowsClient ? ' data-windows-client="true"' : '')
-              + (windowsClient?.status().disconnected ? ' data-windows-disconnected="true"' : '')
+              + (link?.disconnected ? ' data-windows-disconnected="true"' : '')
+              + (!remote && access ? ' data-device-host="true"' : '')
               + (remote && origin !== upstream ? ' data-browser-address="true"' : '')
-              + (remote || windowsClient?.status().configured ? ' data-remote="true"' : '');
+              + (remote || link?.configured ? ' data-remote="true"' : '');
             content = content.replace('<html lang="en">', '<html lang="en"' + attributes + '>');
           }
           const label = (options.workspaceLabel ?? '').replace(/[&<>"']/g, character => ({
