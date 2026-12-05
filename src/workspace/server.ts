@@ -1,3 +1,4 @@
+import type { createWindowsClient } from './windows-client.ts';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { DEVICE_PORT, DEVICE_PROTOCOL, OPERATION_ID } from '../shared/devices.ts';
@@ -71,6 +72,7 @@ export async function startWorkspaceServer(options: {
     certificate?: (profile: string, address: string) => Promise<SharingCertificate>;
     saveCertificate?: (target: CertificateTarget, certificate: Buffer) => Promise<boolean>;
   };
+  windowsClient?: Awaited<ReturnType<typeof createWindowsClient>>;
   listen?: typeof listenLocal;
 }): Promise<LocalServer> {
   const store = await openWorkspaceStore(join(options.dataDirectory, 'tracker.db'), options.clock);
@@ -109,6 +111,62 @@ export async function startWorkspaceServer(options: {
       secureRequest(request, response, origin);
       const resource = request.url ?? '';
       const method = request.method;
+      const windowsClient = !remote ? options.windowsClient : undefined;
+      if (windowsClient && (resource === '/api/windows-link' || /^\/api\/windows-link\/(?:find|start|confirm|cancel|disconnect)$/.test(resource))) {
+        if (method === 'GET' && resource === '/api/windows-link') sendJson(response, 200, windowsClient.status());
+        else if (method === 'POST' && resource !== '/api/windows-link') {
+          sendJson(response, 200, await windowsClient.pair(resource.split('/').at(-1)!, await readJson(request, origin, 1024)));
+        } else throw new HttpError(404, 'Not found');
+        return;
+      }
+      if (windowsClient?.status().configured && resource !== '/api/runtime/ready' && !(method === 'GET' && assets.has(resource))) {
+        const meta = method === 'GET' && (resource === '/api/device-session' || resource === '/api/device-status'
+          || resource.startsWith('/api/device-receipts/') && OPERATION_ID.test(resource.slice('/api/device-receipts/'.length)));
+        if (!meta && !sharedRoute(method, resource)) throw new HttpError(403, 'This action is available on the Mac only.');
+        const data = method === 'POST' ? await readJson(request, origin, 262144) : undefined;
+        const headers: Record<string, string> = {};
+        for (const name of ['x-focusflow-operation', 'x-focusflow-epoch']) {
+          const value = request.headers[name];
+          if (typeof value === 'string') headers[name] = value;
+        }
+        const forwarded = await windowsClient.forward(resource, data, headers);
+        sendJson(response, forwarded.status, forwarded.body); return;
+      }
+      if (access && resource.startsWith('/api/windows-pair/')) {
+        const action = resource.slice('/api/windows-pair/'.length);
+        if (remote && method === 'GET' && action === 'certificate') {
+          access.windows.requireOpen();
+          sendJson(response, 200, { root: access.publicCertificate().toString('base64') }); return;
+        }
+        if (remote && method === 'POST' && action === 'disconnect') {
+          await readJson(request, origin, 1024);
+          const device = access.device(request);
+          if (!device) throw new HttpError(401, 'Pair this device on the Mac.');
+          access.revoke({ id: device.id });
+          sendJson(response, 200, { disconnected: true }); return;
+        }
+        if (remote && method === 'POST' && ['start', 'show', 'claim'].includes(action)) {
+          const input = await readJson(request, origin, 1024);
+          access.originFor(request, upstream);
+          const reply = action === 'start' ? access.windows.begin(input, access.status().fingerprint)
+            : action === 'show' ? access.windows.show(input) : access.windows.claim(input);
+          sendJson(response, 200, reply); return;
+        }
+        if (!remote && method === 'GET' && action === 'status') {
+          sendJson(response, 200, access.windows.status()); return;
+        }
+        if (!remote && method === 'POST' && ['open', 'allow', 'cancel'].includes(action)) {
+          const input = await readJson(request, origin, 1024);
+          if (action === 'open' && !access.status().enabled) {
+            const { address } = requestFields(input);
+            const state = await access.configure({ enabled: true, address }, openSharing);
+            if (!state.enabled) throw new HttpError(409, state.error || 'Enable device sharing first.');
+          }
+          const reply = action === 'open' ? access.openWindows() : action === 'allow' ? access.windows.approve() : access.stopWindows();
+          sendJson(response, 200, reply); return;
+        }
+        throw new HttpError(404, 'Not found');
+      }
       const actor = remote ? access!.device(request)?.id : 'desktop';
       if (remote && method === 'POST' && resource === '/api/device-pair') {
         const input = await readJson(request, origin, 1024);
@@ -245,7 +303,11 @@ export async function startWorkspaceServer(options: {
         }
         let content = await readFile(new URL(`../../public/${name}`, import.meta.url), 'utf8');
         if (resource === '/') {
-          if (remote) content = content.replace('<html lang="en">', '<html lang="en" data-remote="true">');
+          if (remote || windowsClient) {
+            const attributes = (windowsClient ? ' data-windows-client="true"' : '')
+              + (remote || windowsClient?.status().configured ? ' data-remote="true"' : '');
+            content = content.replace('<html lang="en">', '<html lang="en"' + attributes + '>');
+          }
           const label = (options.workspaceLabel ?? '').replace(/[&<>"']/g, character => ({
             '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
           })[character]!);

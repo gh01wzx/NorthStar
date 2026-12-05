@@ -1,3 +1,5 @@
+import { createWindowsClient } from '../workspace/windows-client.ts';
+import { windowsLinkStorage } from './windows-link-storage.ts';
 import { writeFile } from 'node:fs/promises';
 import { deviceSharingConfigured } from '../workspace/device-access.ts';
 import { app, BrowserWindow, clipboard, dialog, Menu, nativeImage, safeStorage, shell } from 'electron';
@@ -127,8 +129,11 @@ async function startDesktop(): Promise<void> {
         const files = existsSync(keys) ? readdirSync(keys).filter(name => /^(?:deepseek|compatible|openai|claude|deepseek-api)\.bin$/.test(name)).map(name => join(keys, name)) : [];
         return [...files, join(profileDirectory, 'codex-profile')].filter(path => existsSync(path));
       };
+      const linkWindows = process.platform === 'win32' && !process.env.FOCUSFLOW_TEST_PROFILE
+        && (everyday || !!profile.workspaceLabel?.startsWith('Review '));
+      const windowsClient = linkWindows ? await createWindowsClient(windowsLinkStorage(profileDirectory)) : undefined;
       service = await startWorkspaceServer({ dataDirectory, profileDirectory, ports: profilePorts(profileDirectory), workspaceLabel: profile.workspaceLabel,
-        github, ...(sharing ? { deviceSharing: {
+        github, ...(windowsClient ? { windowsClient } : {}), ...(sharing ? { deviceSharing: {
           async saveCertificate(target, certificate) {
             const extension = target === 'apple' ? 'mobileconfig' : 'cer';
             const options = { title: 'Save FocusFlow network certificate',

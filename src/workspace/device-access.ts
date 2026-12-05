@@ -1,3 +1,5 @@
+import { createWindowsPair } from './windows-pair.ts';
+import { advertiseWindows } from './windows-discovery.ts';
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -42,6 +44,23 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
   const path = join(profile, 'devices.json');
   let config = blank, error = '', listener: LocalServer | undefined, stopping = false;
   let certificate: SharingCertificate | undefined;
+  const windows = createWindowsPair(enroll);
+  let stopAdvertising: (() => void) | undefined, endAdvertising: ReturnType<typeof setTimeout> | undefined;
+  function stopWindows() {
+    clearTimeout(endAdvertising);
+    stopAdvertising?.(); stopAdvertising = undefined;
+    return windows.close();
+  }
+  function openWindows() {
+    const network = networkFor(config.address);
+    if (!network || !status().enabled) throw new HttpError(409, 'Enable device sharing first.');
+    stopWindows();
+    const state = windows.arm();
+    stopAdvertising = advertiseWindows(network, () => windows.status().open && !windows.status().paired);
+    endAdvertising = setTimeout(stopWindows, 120_000);
+    endAdvertising.unref();
+    return state;
+  }
   const origin = () => config.address ? `https://${config.address}:${port}` : '';
   const networkFor = (address: string) => privateAddress(address) ? networks().find(network => network.address === address) : undefined;
   let queue = Promise.resolve();
@@ -106,7 +125,7 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
       if (stopping) throw new HttpError(503, 'The host is closing.');
       if (value.enabled === false) {
         if (config.address) save({ ...config, enabled: false, devices: [] });
-        pairing = undefined;
+        pairing = undefined; stopWindows();
         await listener?.close();
         listener = undefined;
         certificate = undefined;
@@ -123,7 +142,7 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
         certificate = undefined;
       }
       save({ address, enabled: true, database, devices: keep ? config.devices : [] });
-      if (!keep) pairing = undefined;
+      if (!keep) { pairing = undefined; stopWindows(); }
       error = '';
       return start(host);
     });
@@ -176,19 +195,25 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
     if (typeof code !== 'string' || !/^\d{8}$/.test(code)
       || !timingSafeEqual(Buffer.from(hash(code)), Buffer.from(pairing.digest))) throw new HttpError(403, 'The pairing code is incorrect.');
     if (typeof name !== 'string' || !name.trim() || name.length > 60) throw new HttpError(400, 'Enter a device name.');
+    const token = enroll(name);
+    pairing = undefined;
+    response.setHeader('Set-Cookie', `${COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${SESSION_TIME / 1000}`);
+  }
+
+  function enroll(name: string) {
     const devices = config.devices.filter(device => device.expiresAt > Date.now());
     if (devices.length >= MAX_DEVICES) throw new HttpError(409, 'Remove an unused device on the Mac.');
     const token = randomBytes(32).toString('base64url');
     save({ ...config, devices: [...devices, { id: randomUUID(), name: name.trim(), digest: hash(token), expiresAt: Date.now() + SESSION_TIME }] });
-    pairing = undefined;
-    response.setHeader('Set-Cookie', `${COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${SESSION_TIME / 1000}`);
+    return token;
   }
 
   async function close() {
     stopping = true;
     await queue;
+    stopWindows();
     await listener?.close();
   }
 
-  return { start, configure, status, code, revoke, originFor, device, pair, publicCertificate, close };
+  return { start, configure, status, code, revoke, originFor, device, pair, publicCertificate, windows, openWindows, stopWindows, close };
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import qrcode from 'qrcode-generator';
-import { deviceSettings, makePairingCode, revokeDevice, saveDeviceCertificate } from '../../src/client/devices.ts';
-import type { CertificateTarget, DeviceSettings as State } from '../../src/shared/devices.ts';
+import { deviceSettings, macWindowsPair, makePairingCode, revokeDevice, saveDeviceCertificate } from '../../src/client/devices.ts';
+import type { CertificateTarget, DeviceSettings as State, WindowsPairStatus } from '../../src/shared/devices.ts';
 import { remoteWorkspace } from './device-connection.ts';
 import { t } from './locale.ts';
 
@@ -38,6 +38,7 @@ export function DeviceSettings() {
   const [state, setState] = useState<State>();
   const [address, setAddress] = useState('');
   const [pairing, setPairing] = useState<{ code: string; expiresAt: number }>();
+  const [windows, setWindows] = useState<WindowsPairStatus>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -51,6 +52,8 @@ export function DeviceSettings() {
 
   useEffect(() => {
     void deviceSettings().then(read, () => setError('Could not read device sharing settings.'));
+    void macWindowsPair('status').then(setWindows, () => {});
+
   }, []);
   useEffect(() => {
     if (!pairing) return;
@@ -58,6 +61,16 @@ export function DeviceSettings() {
     const interval = setInterval(() => { void deviceSettings().then(read, () => {}); }, 3000);
     return () => { clearTimeout(id); clearInterval(interval); };
   }, [pairing]);
+
+  useEffect(() => {
+    if (!windows?.open) return;
+    const timer = setInterval(() => { void macWindowsPair('status').then(setWindows, () => {}); }, 800);
+    return () => clearInterval(timer);
+  }, [windows?.open]);
+
+  useEffect(() => {
+    if (windows?.paired) void deviceSettings().then(read, () => {});
+  }, [windows?.paired]);
 
   async function run(operation: () => Promise<void>) {
     setBusy(true); setError(''); setMessage('');
@@ -74,14 +87,35 @@ export function DeviceSettings() {
     <h3>{t('Device sharing')}</h3>
     <p className="group-note">{t('Connect your devices to the same Wi-Fi or local network as this Mac.')}</p>
     {state && <>
+      <div className="actions">
+        <button type="button" className="primary" disabled={busy || (!state.enabled && !address)} onClick={() => void run(async () => {
+          setWindows(await macWindowsPair('open', { address })); read(await deviceSettings());
+        })}>{t('Connect a Windows PC')}</button>
+        {windows?.open && <button type="button" className="secondary-button" disabled={busy} onClick={() => void run(async () => {
+          setWindows(await macWindowsPair('cancel', {}));
+        })}>{t(windows.paired ? 'Done' : 'Cancel')}</button>}
+      </div>
+      {windows?.open && <section aria-live="polite">
+        {windows.paired ? <p role="status">{t('Windows is connected.')}</p> : windows.code ? <>
+          <p>{t('Pairing request from {0}', windows.name)}</p>
+          <p className="device-match">{windows.code.slice(0, 4)} {windows.code.slice(4)}</p>
+          {windows.approved ? <p>{t('Finish confirming on Windows.')}</p>
+            : <><p>{t('Check that Windows shows this number before allowing access.')}</p>
+              <button type="button" className="primary" disabled={busy} onClick={() => void run(async () =>
+                setWindows(await macWindowsPair('allow', {})))}>{t('Allow')}</button></>}
+        </> : <>
+          <p>{t('Open FocusFlow on Windows and choose Connect to Mac, then Find my Mac.')}</p>
+          <p>{t('Mac local network address')} <code>{state.address}</code></p>
+        </>}
+      </section>}
       <form className="step-form" onSubmit={event => {
         event.preventDefault();
         void run(async () => { read(await deviceSettings({ address, enabled: true })); setPairing(undefined); });
       }}>
-        <label>{t('Mac local network address')}<select required value={address} disabled={busy} onChange={event => setAddress(event.target.value)}>
+        {state.networks.length > 1 && <label>{t('Mac local network address')}<select required value={address} disabled={busy} onChange={event => setAddress(event.target.value)}>
           <option value="">{t('Choose an address')}</option>
           {state.networks.map(network => <option key={network.name + network.address} value={network.address}>{network.address} ({network.name})</option>)}
-        </select></label>
+        </select></label>}
         {!state.networks.length && <p>{t('Connect this Mac to Wi-Fi, then check for local addresses again.')}</p>}
         <div className="actions">
           <button className="primary" disabled={busy || !address || state.enabled && state.address === address}>{t('Enable sharing')}</button>
@@ -92,22 +126,25 @@ export function DeviceSettings() {
         </div>
       </form>
       {state.enabled && <>
-        <p>{t('Install the certificate on each device the first time.')}</p>
-        <div className="actions">
-          <button type="button" className="secondary-button" disabled={busy} onClick={() => save('apple')}>{t('Save iPhone and iPad profile')}</button>
-          <button type="button" className="secondary-button" disabled={busy} onClick={() => save('windows')}>{t('Save Windows certificate')}</button>
-        </div>
-        <details><summary>{t('Certificate fingerprint')}</summary><code className="device-address">{state.fingerprint}</code></details>
-        <p>{t('Open this address on your other device: {0}', state.origin)}</p>
-        <AddressCode address={state.origin} />
-        <div className="actions">
-          <button type="button" className="secondary-button" disabled={busy} onClick={() => void run(async () => {
-            await navigator.clipboard.writeText(state.origin); setMessage('Address copied.');
-          })}>{t('Copy address')}</button>
-          <button type="button" className="secondary-button" disabled={busy} onClick={() =>
-            void run(async () => setPairing(await makePairingCode()))}>{t('Make a pairing code')}</button>
-        </div>
-        {pairing && <p role="status">{t('Pairing code: {0}. It works once and expires in five minutes.', pairing.code)}</p>}
+        <details>
+          <summary>{t('Browser setup and address')}</summary>
+          <p>{t('Install the certificate on each device the first time.')}</p>
+          <div className="actions">
+            <button type="button" className="secondary-button" disabled={busy} onClick={() => save('apple')}>{t('Save iPhone and iPad profile')}</button>
+            <button type="button" className="secondary-button" disabled={busy} onClick={() => save('windows')}>{t('Save Windows certificate')}</button>
+          </div>
+          <details><summary>{t('Certificate fingerprint')}</summary><code className="device-address">{state.fingerprint}</code></details>
+          <p>{t('Open this address on your other device: {0}', state.origin)}</p>
+          <AddressCode address={state.origin} />
+          <div className="actions">
+            <button type="button" className="secondary-button" disabled={busy} onClick={() => void run(async () => {
+              await navigator.clipboard.writeText(state.origin); setMessage('Address copied.');
+            })}>{t('Copy address')}</button>
+            <button type="button" className="secondary-button" disabled={busy} onClick={() =>
+              void run(async () => setPairing(await makePairingCode()))}>{t('Make a pairing code')}</button>
+          </div>
+          {pairing && <p role="status">{t('Pairing code: {0}. It works once and expires in five minutes.', pairing.code)}</p>}
+        </details>
         <h3>{t('Paired devices')}</h3>
         {state.devices.length === 0 ? <p>{t('No devices paired.')}</p> : <ul className="device-list">
           {state.devices.map(device => <li key={device.id}><span>{device.name}</span>
