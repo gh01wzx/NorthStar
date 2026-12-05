@@ -10,7 +10,29 @@ export function validDate(value: unknown): value is string {
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
-export function localDay(date: Date): string {
+const zones = new WeakMap<Date, string>();
+export function workspaceDate(date: Date, timeZone: string): Date {
+  if (!timeZone) return date;
+  const copy = new Date(date);
+  zones.set(copy, timeZone);
+  return copy;
+}
+export const calendarTimeZone = (date: Date) => zones.get(date) ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+export function calendarOffset(date: Date): number {
+  const timeZone = zones.get(date);
+  if (!timeZone) return date.getTimezoneOffset();
+  const zone = new Intl.DateTimeFormat('en', { timeZone, timeZoneName: 'longOffset' }).formatToParts(date)
+    .find(part => part.type === 'timeZoneName')?.value;
+  const offset = /^GMT([+-])(\d\d):(\d\d)$/.exec(zone ?? '');
+  return offset ? (offset[1] === '+' ? -1 : 1) * (Number(offset[2]) * 60 + Number(offset[3])) : 0;
+}
+
+export function localDay(date: Date, timeZone = zones.get(date)): string {
+  if (timeZone) {
+    const parts = new Intl.DateTimeFormat('en', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
+    const part = (type: string) => parts.find(value => value.type === type)!.value;
+    return part('year').padStart(4, '0') + '-' + part('month') + '-' + part('day');
+  }
   return `${date.getFullYear().toString().padStart(4, '0')}-${(date.getMonth() + 1).toString().padStart(2, '0')}-${date.getDate().toString().padStart(2, '0')}`;
 }
 

@@ -149,8 +149,8 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
   return {
     status,
     reminders: () => settings().reminders,
-    schedule() {
-      const run = () => { void serial(daily).catch(failedBackup); };
+    schedule(enabled = () => true) {
+      const run = () => { if (enabled()) void serial(daily).catch(failedBackup); };
       const first = setTimeout(run, 5000), hourly = setInterval(run, 3_600_000);
       first.unref?.(); hourly.unref?.();
       timers.push(first, hourly);
@@ -280,9 +280,9 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
       });
     },
     // In quit mode the data is backed up as the app closes, before the database closes.
-    async close() {
+    async close(backupOnQuit = true) {
       for (const timer of timers) clearTimeout(timer);
-      if (settings().backupMode === 'quit') await serial(backup).catch(failedBackup);
+      if (backupOnQuit && settings().backupMode === 'quit') await serial(backup).catch(failedBackup);
       await queue;
     },
   };

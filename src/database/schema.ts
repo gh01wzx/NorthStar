@@ -1,5 +1,5 @@
 export const APPLICATION_ID = 0x46464c57;
-export const SCHEMA_VERSION = 41;
+export const SCHEMA_VERSION = 42;
 // Schema 1 is an explicit synthetic prior product schema, not a historic release.
 export const MIGRATIONS = [
   { version: 1, sql: `PRAGMA application_id=${APPLICATION_ID};
@@ -403,5 +403,11 @@ export const MIGRATIONS = [
   CREATE TABLE workspace_timer (
     singleton INTEGER PRIMARY KEY CHECK(singleton=1), id TEXT NOT NULL, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
     started_at INTEGER NOT NULL, day TEXT NOT NULL
+  );` },
+  { version: 42, sql: `CREATE TABLE windows_replica (
+    singleton INTEGER PRIMARY KEY CHECK(singleton=1), state TEXT NOT NULL CHECK(json_valid(state))
+  );
+  CREATE TABLE windows_sync_receipts (
+    id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL
   );` },
 ] as const;

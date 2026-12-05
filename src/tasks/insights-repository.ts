@@ -3,7 +3,7 @@ import { localDay } from '../shared/calendar.ts';
 import type { Activity, InsightData, Log, Occurrence, PlanVersion } from '../shared/insights.ts';
 
 // SQL for the reviews: the saved records as they are, with each log net of its corrections.
-export function createInsightRepository(db: DatabaseSync) {
+export function createInsightRepository(db: DatabaseSync, dayOf = localDay) {
   const changes = db.prepare('SELECT total_changes() AS count');
   return {
     data(today: string): InsightData {
@@ -25,7 +25,7 @@ export function createInsightRepository(db: DatabaseSync) {
         FROM personal_plan_versions ORDER BY subject,day,saved_at,id`).all() as unknown as PlanVersion[];
       const tasksDone: Record<string, number> = {};
       for (const row of db.prepare("SELECT resolved_at AS at FROM visible_tasks WHERE recurrence_id IS NULL AND status='completed' AND resolved_at IS NOT NULL").all()) {
-        const day = localDay(new Date(String(row.at)));
+        const day = dayOf(new Date(String(row.at)));
         tasksDone[day] = (tasksDone[day] ?? 0) + 1;
       }
       return { today, activities, occurrences, logs, versions, tasksDone,

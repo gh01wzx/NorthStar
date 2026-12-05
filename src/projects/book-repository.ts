@@ -4,7 +4,7 @@ import type { Book, LogEntry } from '../shared/book.ts';
 import { localDay } from '../shared/calendar.ts';
 
 // SQL for the book of a project: the answers given before it began, the log, and the minutes it got.
-export function createBookRepository(db: DatabaseSync) {
+export function createBookRepository(db: DatabaseSync, dayOf = localDay) {
   const log = db.prepare('SELECT id,kind,ticket_id AS ticketId,milestone_id AS milestoneId,data_json AS data,created_at AS at FROM project_log WHERE project_id=? ORDER BY created_at,rowid');
   // What was logged for the habit of the book from the start until the end, and for a habit that carries a
   // step from the day the two were linked until the step was done. A record counts once. Only minutes are
@@ -43,7 +43,7 @@ export function createBookRepository(db: DatabaseSync) {
     minutes(projectId: string, until: string | null): { day: string; minutes: number }[] {
       const carried = logged.all(projectId, until) as { day: string; minutes: number }[];
       const noted = log.all(projectId).filter(row => row.kind === 'feeling').map(row => ({ at: String(row.at), minutes: (JSON.parse(String(row.data)) as { minutes: number | null }).minutes }))
-        .filter(item => item.minutes).map(item => ({ day: localDay(new Date(item.at)), minutes: item.minutes! }));
+        .filter(item => item.minutes).map(item => ({ day: dayOf(new Date(item.at)), minutes: item.minutes! }));
       return [...carried, ...noted];
     },
   };

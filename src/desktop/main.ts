@@ -1,7 +1,7 @@
 import { createWindowsClient } from '../workspace/windows-client.ts';
 import { windowsLinkStorage } from './windows-link-storage.ts';
 import { deviceSharingConfigured } from '../workspace/device-access.ts';
-import { app, BrowserWindow, clipboard, dialog, Menu, nativeImage, safeStorage, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, Menu, nativeImage, safeStorage, ShareMenu, shell } from 'electron';
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { startWorkspaceServer } from '../workspace/server.ts';
@@ -132,7 +132,8 @@ async function startDesktop(): Promise<void> {
         && (everyday || !!profile.workspaceLabel?.startsWith('Review '));
       const windowsClient = linkWindows ? await createWindowsClient(windowsLinkStorage(profileDirectory)) : undefined;
       service = await startWorkspaceServer({ dataDirectory, profileDirectory, ports: profilePorts(profileDirectory), workspaceLabel: profile.workspaceLabel,
-        github, ...(windowsClient ? { windowsClient } : {}), ...(sharing ? { deviceSharing: {} } : {}),
+        github, ...(windowsClient ? { windowsClient } : {}), ...(sharing ? { deviceSharing: {},
+          shareApple: item => { if (window) new ShareMenu(item).popup({ window }); } } : {}),
         notesDirectory: notesDirectory(root, profileDirectory, !!process.env.FOCUSFLOW_TEST_PROFILE), onShutdown: traceShutdown, onInterfaceReady: confirmReady, appVersion: app.getVersion(),
         desktop: {
           chooseFolder: () => pickFolder('FocusFlow backups'),
