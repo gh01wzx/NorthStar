@@ -1,31 +1,40 @@
-import { useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { findMacs, windowsLink } from '../../src/client/devices.ts';
 import { ProjectDialog } from '../projects/components/ProjectDialog.tsx';
 import { t } from './locale.ts';
 
 export const windowsWorkspace = () => typeof document !== 'undefined' && document.documentElement.dataset.windowsClient === 'true';
+export const disconnectedWindows = () => typeof document !== 'undefined' && document.documentElement.dataset.windowsDisconnected === 'true';
+export const WindowsConnectionStatus = createContext({
+  linked: false, offline: false, refresh: false, needsPairing: false, received: 0, unconfirmed: 0,
+  sync: async () => false,
+});
 
-export function WindowsConnection({ linked }: { linked: boolean }) {
+export function WindowsConnectionSettings() {
   const [open, setOpen] = useState(false);
-  return <aside className="device-message">
-    {linked && <span>{t('Mac workspace')}</span>}
-    <button id="windows-connection" type="button" className="secondary-button" onClick={() => setOpen(true)}>
-      {t(linked ? 'Manage Mac connection' : 'Connect to Mac')}
-    </button>
-    {open && <ConnectionDialog linked={linked} onClose={() => setOpen(false)} />}
-  </aside>;
+  return <>
+    <button id="workspace-settings" type="button" className="secondary-button" onClick={() => setOpen(true)}>{t('Settings')}</button>
+    {open && <ProjectDialog kind="settings" title={t('Settings')} locked={false} returnFocusId="workspace-settings" onClose={() => setOpen(false)}>
+      <div className="settings-pane"><WindowsConnection /></div>
+    </ProjectDialog>}
+  </>;
 }
 
-function ConnectionDialog({ linked, onClose }: { linked: boolean; onClose(): void }) {
+export function WindowsConnection() {
+  const { linked, offline, refresh, needsPairing, received, unconfirmed, sync } = useContext(WindowsConnectionStatus);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [host, setHost] = useState('');
   const [hosts, setHosts] = useState<string[]>([]);
   const [address, setAddress] = useState('');
   const [code, setCode] = useState('');
-  const [pairing, setPairing] = useState(!linked);
+  const [pairing, setPairing] = useState(false);
+
+  useEffect(() => { if (linked) void windowsLink().then(value => setHost(value.address), () => {}); }, [linked]);
 
   async function work(operation: () => Promise<void>) {
-    setBusy(true); setError('');
+    setBusy(true); setError(''); setMessage('');
     try { await operation(); }
     catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not pair this device.'); }
     finally { setBusy(false); }
@@ -40,16 +49,25 @@ function ConnectionDialog({ linked, onClose }: { linked: boolean; onClose(): voi
     if (result.addresses.length === 1) await select(result.addresses[0]!);
     if (result.addresses.length === 0) setError('No Mac found. Check Wi-Fi and open Connect a Windows PC on the Mac.');
   });
-  return <ProjectDialog kind="settings" title={t(linked ? 'Manage Mac connection' : 'Connect to Mac')}
-    locked={busy} returnFocusId="windows-connection" onClose={onClose}>
-    <section className="settings-section">
+  function startPairing() { setPairing(true); connect(); }
+  return <section className="settings-section">
+      <h3>{t('Device sharing')}</h3>
       {!pairing ? <>
-        <p>{t('This window uses the data on your Mac.')}</p>
-        <div className="actions">
-          <button type="button" className="secondary-button" disabled={busy} onClick={() => setPairing(true)}>{t('Pair again')}</button>
+        {host && <p>{t('Mac local network address')} <code>{host}</code></p>}
+        {linked && <p role="status">{t(refresh ? 'FocusFlow changed on the Mac. Refresh this page before saving.'
+          : needsPairing ? 'The Mac connection needs pairing again.'
+          : offline ? 'The Mac is unreachable. Check its connection and try again.' : 'Changes sync automatically with your Mac.')}</p>}
+        {linked && received > 0 && <p>{t('The Mac confirmed {0} earlier save(s).', received)}</p>}
+        {linked && unconfirmed > 0 && <p>{t('The Mac could not confirm {0} earlier save(s). Check the current data before trying again.', unconfirmed)}</p>}
+        <div className="actions">{linked ? <>
+          {needsPairing ? <button type="button" className="primary" disabled={busy} onClick={startPairing}>{t('Connect to Mac')}</button>
+            : <button type="button" className="primary" disabled={busy} onClick={() => void work(async () => {
+              if (await sync()) setMessage('Synced with your Mac.');
+            })}>{t('Sync now')}</button>}
           <button type="button" className="secondary-button" disabled={busy} onClick={() => void work(async () => {
             await windowsLink('disconnect'); location.reload();
-          })}>{t('Return to this PC’s data')}</button>
+          })}>{t('Disconnect')}</button>
+        </> : <button type="button" className="primary" disabled={busy} onClick={startPairing}>{t('Connect to Mac')}</button>}
         </div>
       </> : code ? <>
         <p>{t('Check that the Mac shows the same number. On the Mac, click Allow, then confirm here.')}</p>
@@ -59,12 +77,15 @@ function ConnectionDialog({ linked, onClose }: { linked: boolean; onClose(): voi
             await windowsLink('confirm'); location.reload();
           })}>{t('Numbers match')}</button>
           <button type="button" className="secondary-button" disabled={busy} onClick={() => void work(async () => {
-            await windowsLink('cancel'); setCode(''); setHosts([]);
+            await windowsLink('cancel'); setCode(''); setHosts([]); setPairing(false);
           })}>{t('Cancel')}</button>
         </div>
       </> : <>
         <p>{t('On the Mac, go to Settings, Device sharing, and choose Connect a Windows PC. Connect both computers to the same Wi-Fi.')}</p>
-        <button type="button" className="primary" disabled={busy} onClick={connect}>{t('Find my Mac')}</button>
+        <div className="actions">
+          <button type="button" className="primary" disabled={busy} onClick={connect}>{t('Find my Mac')}</button>
+          <button type="button" className="secondary-button" disabled={busy} onClick={() => { setPairing(false); setError(''); }}>{t('Cancel')}</button>
+        </div>
         {hosts.length > 1 && <ul className="device-list">{hosts.map(host => <li key={host}>
           <button type="button" className="secondary-button" disabled={busy} onClick={() => void work(() => select(host))}>{host}</button>
         </li>)}</ul>}
@@ -77,7 +98,7 @@ function ConnectionDialog({ linked, onClose }: { linked: boolean; onClose(): voi
         </details>
       </>}
       {busy && <p role="status">{t('Working on the connection.')}</p>}
+      {message && <p role="status">{t(message)}</p>}
       {error && <p role="alert">{t(error)}</p>}
-    </section>
-  </ProjectDialog>;
+    </section>;
 }

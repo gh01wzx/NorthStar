@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import { X509Certificate } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { duplexPair } from 'node:stream';
 import { connect, createSecureContext, TLSSocket } from 'node:tls';
 import test from 'node:test';
-import { appleCertificateProfile, sharingCertificate } from '../src/workspace/device-certificate.ts';
+import { sharingCertificate } from '../src/workspace/device-certificate.ts';
 import { onSharingNetwork, privateAddress } from '../src/workspace/device-network.ts';
 
 const mac = process.platform === 'darwin';
@@ -24,7 +23,7 @@ test('the shared listener accepts only peers in a selected private IPv4 network'
   assert.equal(privateAddress('172.32.0.1'), false);
 });
 
-test('macOS creates a reusable root and an IP-matched HTTPS certificate; only its public root is exported', { skip: !mac }, async context => {
+test('macOS creates a reusable root and an IP-matched HTTPS certificate; Windows pins the public root', { skip: !mac }, async context => {
   const directory = await mkdtemp(join(tmpdir(), 'focusflow-network-certificate-'));
   context.after(() => rm(directory, { recursive: true, force: true }));
   const material = await sharingCertificate(directory, address);
@@ -38,13 +37,6 @@ test('macOS creates a reusable root and an IP-matched HTTPS certificate; only it
   assert.ok(Date.parse(leaf.validTo) - Date.now() <= 365 * 86_400_000);
   assert.equal(material.fingerprint, root.fingerprint256);
   assert.equal((await stat(join(directory, 'device-certificate', 'authority', 'key.pem'))).mode & 0o777, 0o600);
-  const profile = appleCertificateProfile(material.publicCertificate);
-  const payloadType = execFileSync('/usr/bin/plutil', ['-extract', 'PayloadContent.0.PayloadType', 'raw', '-o', '-', '-'],
-    { input: profile, encoding: 'utf8' });
-  assert.equal(payloadType.trim(), 'com.apple.security.root');
-  assert.ok(profile.toString().includes(material.publicCertificate.toString('base64')));
-  assert.ok(!profile.toString().includes('PRIVATE KEY'));
-
   const moved = await sharingCertificate(directory, '192.168.20.31');
   assert.equal(moved.fingerprint, material.fingerprint);
   assert.equal(new X509Certificate(moved.cert).checkIP('192.168.20.31'), '192.168.20.31');

@@ -1,4 +1,5 @@
 import { DeviceSettings, useDeviceSettings } from './DeviceSettings.tsx';
+import { WindowsConnection, windowsWorkspace } from './WindowsConnection.tsx';
 import { remoteWorkspace } from './device-connection.ts';
 import { t } from './locale.ts';
 import { useContext, useEffect, useRef, useState } from 'react';
@@ -66,14 +67,15 @@ function SettingsBody() {
   const [retrying, setRetrying] = useState(false);
   const care = useCare(!remoteWorkspace());
   const devices = useDeviceSettings();
-  const sections = allSections.filter(item => item.key === 'general' || !remoteWorkspace() && (item.key !== 'devices' || devices));
-  if (context.readError) return <div className="settings-pane">
+  const windows = windowsWorkspace();
+  const sections = allSections.filter(item => item.key === 'general' || (item.key === 'devices' ? devices || windows : !remoteWorkspace()));
+  const readError = <>
     <p role="alert">{t("Could not read settings.")}</p>
     <button type="button" className="secondary-button" disabled={retrying} onClick={async () => {
       setRetrying(true);
       try { await context.reload(); } catch { /* The message stays. */ } finally { setRetrying(false); }
     }}>{t("Retry")}</button>
-  </div>;
+  </>;
   return <div className="settings-layout">
     <div className="settings-tabs" role="tablist" aria-label={t("Settings sections")} aria-orientation="vertical">
       {sections.map(item => <button key={item.key} type="button" role="tab" id={'settings-tab-' + item.key}
@@ -89,8 +91,9 @@ function SettingsBody() {
         }}>{t(item.label)}</button>)}
     </div>
     <div className="settings-pane" id="settings-pane" role="tabpanel" aria-labelledby={'settings-tab-' + section}>
-      {section === 'general' ? <GeneralSettings settings={context.settings} save={context.save} />
-        : section === 'reminders' ? <ReminderSettings care={care} /> : section === 'devices' ? <DeviceSettings /> : <><DataSettings care={care} /><AiFolderSettings /></>}
+      {section === 'general' ? context.readError ? readError : <GeneralSettings settings={context.settings} save={context.save} />
+        : section === 'reminders' ? <ReminderSettings care={care} /> : section === 'devices' ? windows ? <WindowsConnection /> : <DeviceSettings />
+          : <><DataSettings care={care} /><AiFolderSettings /></>}
     </div>
   </div>;
 }

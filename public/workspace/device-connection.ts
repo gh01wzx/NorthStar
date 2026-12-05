@@ -38,7 +38,7 @@ function remember(ids: string[]) {
   try { sessionStorage.setItem(pendingKey, JSON.stringify(ids.slice(-20))); } catch { /* Browser storage is optional. */ }
 }
 
-export async function readDeviceStatus(): Promise<'connected' | 'offline' | 'unpaired' | 'refresh'> {
+export async function readDeviceStatus(force = false): Promise<'connected' | 'offline' | 'unpaired' | 'refresh'> {
   try {
     const response = await timedFetch('/api/device-status', { cache: 'no-store' });
     if (response.status === 401) { state = undefined; reachable = false; return 'unpaired'; }
@@ -48,7 +48,7 @@ export async function readDeviceStatus(): Promise<'connected' | 'offline' | 'unp
     const changed = !state || !reachable || next.epoch !== state.epoch || next.revision !== state.revision || next.today !== state.today;
     state = next;
     reachable = true;
-    if (changed) window.dispatchEvent(new Event(deviceRefresh));
+    if (changed || force) window.dispatchEvent(new Event(deviceRefresh));
     return 'connected';
   } catch {
     reachable = false;
@@ -93,20 +93,31 @@ export async function sendWorkspaceRequest(transport: typeof fetch, path: string
   headers.set('X-FocusFlow-Operation', operation.id);
   headers.set('X-FocusFlow-Epoch', operation.epoch);
   const send = () => timedFetch(path, { ...init, headers, body: operation.body ?? null }, transport);
+  const isBusy = async (reply: Response) => reply.status === 503
+    && (await reply.clone().json().catch(() => null))?.retry === true;
   let response: Response;
-  try { response = await send().catch(send); }
+  let busy: boolean;
+  try {
+    response = await send().catch(send);
+    busy = await isBusy(response);
+    if (busy) {
+      await new Promise(resolve => setTimeout(resolve, 250));
+      response = await send();
+      busy = await isBusy(response);
+    }
+  }
   catch {
     reachable = false;
     window.dispatchEvent(new Event('focusflow-connection-lost'));
     throw new Error(connectionError);
   }
   // A transport error can arrive after the Mac has committed the write.
-  if (response.status >= 500) {
+  if (response.status >= 500 && !busy) {
     reachable = false;
     window.dispatchEvent(new Event('focusflow-connection-lost'));
     throw new Error(connectionError);
   }
-  if (response.status !== 401 && response.status !== 403) {
+  if (response.status !== 401 && response.status !== 403 && !busy) {
     unresolved.delete(key);
     remember(pendingIds().filter(id => id !== operation.id));
   }

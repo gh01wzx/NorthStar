@@ -40,15 +40,18 @@ test('Windows numbers depend on the identity and both contributions', () => {
   assert.notEqual(code, matchingNumber(root, id, nonce, 'd'.repeat(64)));
 });
 
-test('a Windows app with an unreadable saved link keeps the Mac workspace selected until an explicit switch', async () => {
-  const edits: unknown[] = [];
-  const client = await createWindowsClient({
+test('disconnect replaces the unreadable Windows link with a persistent disconnected state', async () => {
+  let saved: unknown;
+  const storage = {
     exists: () => true,
-    async load() { throw new Error('Windows key is not available'); },
-    async save(value) { edits.push(value); },
-  });
-  assert.deepEqual(client.status(), { configured: true, code: '' });
+    async load() { if (!saved) throw new Error('Windows key is not available'); return saved; },
+    async save(value: unknown) { saved = value; },
+  };
+  const client = await createWindowsClient(storage);
+  assert.deepEqual(client.status(), { configured: true, disconnected: false, address: '', code: '' });
   await assert.rejects(() => client.forward('/api/tasks', undefined, {}), /Pair this device/);
-  assert.deepEqual(await client.pair('disconnect', {}), { configured: false, code: '' });
-  assert.deepEqual(edits, [null]);
+  const disconnected = { configured: false, disconnected: true, address: '', code: '' };
+  assert.deepEqual(await client.pair('disconnect', {}), disconnected);
+  assert.deepEqual(saved, { disconnected: true });
+  assert.deepEqual((await createWindowsClient(storage)).status(), disconnected);
 });

@@ -1,6 +1,5 @@
 import { createWindowsClient } from '../workspace/windows-client.ts';
 import { windowsLinkStorage } from './windows-link-storage.ts';
-import { writeFile } from 'node:fs/promises';
 import { deviceSharingConfigured } from '../workspace/device-access.ts';
 import { app, BrowserWindow, clipboard, dialog, Menu, nativeImage, safeStorage, shell } from 'electron';
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
@@ -133,18 +132,8 @@ async function startDesktop(): Promise<void> {
         && (everyday || !!profile.workspaceLabel?.startsWith('Review '));
       const windowsClient = linkWindows ? await createWindowsClient(windowsLinkStorage(profileDirectory)) : undefined;
       service = await startWorkspaceServer({ dataDirectory, profileDirectory, ports: profilePorts(profileDirectory), workspaceLabel: profile.workspaceLabel,
-        github, ...(windowsClient ? { windowsClient } : {}), ...(sharing ? { deviceSharing: {
-          async saveCertificate(target, certificate) {
-            const extension = target === 'apple' ? 'mobileconfig' : 'cer';
-            const options = { title: 'Save FocusFlow network certificate',
-              defaultPath: join(app.getPath('documents'), 'FocusFlow-Local-Network.' + extension),
-              filters: [{ name: 'FocusFlow network certificate', extensions: [extension] }] };
-            const result = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options);
-            if (result.canceled || !result.filePath) return false;
-            await writeFile(result.filePath, certificate);
-            return true;
-          },
-        } } : {}), notesDirectory: notesDirectory(root, profileDirectory, !!process.env.FOCUSFLOW_TEST_PROFILE), onShutdown: traceShutdown, onInterfaceReady: confirmReady, appVersion: app.getVersion(),
+        github, ...(windowsClient ? { windowsClient } : {}), ...(sharing ? { deviceSharing: {} } : {}),
+        notesDirectory: notesDirectory(root, profileDirectory, !!process.env.FOCUSFLOW_TEST_PROFILE), onShutdown: traceShutdown, onInterfaceReady: confirmReady, appVersion: app.getVersion(),
         desktop: {
           chooseFolder: () => pickFolder('FocusFlow backups'),
           async saveFile(name: string) {

@@ -40,7 +40,7 @@ async function listen(server: Server, wanted: readonly number[], host: string, f
 
 export interface SecureBinding {
   address: string;
-  tls: Pick<ServerOptions, 'key' | 'cert'>;
+  tls: Pick<ServerOptions, 'key' | 'cert' | 'SNICallback'>;
 }
 
 export type LocalHandler = (request: IncomingMessage, response: ServerResponse, origin: string) => Promise<void>;

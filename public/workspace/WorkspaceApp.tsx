@@ -1,5 +1,5 @@
 import { DeviceConnection } from './DeviceConnection.tsx';
-import { remoteWorkspace } from './device-connection.ts';
+import { deviceRefresh, remoteWorkspace } from './device-connection.ts';
 import { useEffect, useState } from 'react';
 import { interfaceSettings } from '../../src/client/interface.ts';
 import { createTaskClient } from '../../src/client/tasks.ts';
@@ -26,6 +26,9 @@ function apply(settings: InterfaceSettings) {
   document.documentElement.dataset.motion = settings.reducedMotion ? 'reduced' : 'system';
   document.documentElement.lang = settings.language;
   document.documentElement.dataset.size = settings.size;
+  if (remoteWorkspace()) {
+    try { localStorage.setItem('focusflow-device-language', settings.language); } catch { /* Apply it for this session. */ }
+  }
 }
 
 export function WorkspaceApp() {
@@ -50,6 +53,18 @@ function Workspace() {
       if (active) { setReadError(true); setWorkspace('personal'); }
     });
     return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    if (!remoteWorkspace()) return;
+    let active = true;
+    const refresh = () => void interfaceSettings().then(deviceDisplay).then(value => {
+      if (!active) return;
+      apply(value);
+      setSettings(value);
+      setReadError(false);
+    }).catch(() => {});
+    window.addEventListener(deviceRefresh, refresh);
+    return () => { active = false; window.removeEventListener(deviceRefresh, refresh); };
   }, []);
   async function reload() {
     const value = deviceDisplay(await interfaceSettings());
