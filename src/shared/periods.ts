@@ -29,7 +29,7 @@ export interface StatRow {
 }
 export interface Stats {
   first: string;
-  due: number; shown: number; minutes: number; days: number; comebacks: number; rows: StatRow[];
+  due: number; shown: number; minutes: number; days: number; tasksDone: number; comebacks: number; rows: StatRow[];
 }
 function barsOf(days: Map<string, number> | undefined, scope: Scope, [from, end]: Span): number[] {
   if (scope === 'all') return [];
@@ -59,8 +59,13 @@ export function stats(book: Book, scope: Scope, value: string): Stats {
       longest: runsOf(marks.map(mark => mark.outcome)).longest, bars: barsOf(amounts, scope, span) }];
   });
   const counted = rows.filter(row => row.habit);
+  let tasksDone = 0;
+  for (const [day, count] of Object.entries(book.data.tasksDone)) if (within({ day }) && count > 0) {
+    tasksDone += count;
+    active.add(day);
+  }
   return { first: firstDay(book), due: sum(counted.map(row => row.due)), shown: sum(counted.map(row => row.shown)),
-    minutes: sum(rows.map(row => row.unit === 'minutes' ? row.amount : 0)), days: active.size, comebacks, rows };
+    minutes: sum(rows.map(row => row.unit === 'minutes' ? row.amount : 0)), days: active.size, tasksDone, comebacks, rows };
 }
 
 // ---- Analysis ----

@@ -9,7 +9,7 @@ import type { LocalServer } from '../http/local-server.ts';
 import { MigrationError, NewerDatabaseError } from '../database/migrate.ts';
 import { SCHEMA_VERSION } from '../database/schema.ts';
 import { localDataDirectory, notesDirectory, prepareRoot, productName, productRoot, profilePorts, selectProfile } from '../runtime/profile.ts';
-import { dataLocationReady, readDataLocation, saveDataLocation } from '../runtime/location.ts';
+import { DataLocationError, dataLocationReady, readDataLocation, saveDataLocation } from '../runtime/location.ts';
 import { applyPendingImport } from '../database/data-file.ts';
 import type { CredentialCrypto } from '../github/vault.ts';
 import { createGitHubVault } from '../github/vault.ts';
@@ -86,17 +86,18 @@ async function startDesktop(): Promise<void> {
         }
       }
       // The everyday profile may keep its data in a folder chosen in Settings.
-      const everyday = !profile.workspaceLabel && !process.env.FOCUSFLOW_TEST_PROFILE;
+      const personal = !profile.workspaceLabel && !process.env.FOCUSFLOW_TEST_PROFILE;
       const defaultData = join(profileDirectory, 'data');
       let dataDirectory = defaultData;
-      const chosen = everyday ? readDataLocation(profileDirectory) : null;
+      let everyday = personal;
+      const chosen = personal ? readDataLocation(profileDirectory) : null;
       if (chosen && dataLocationReady(chosen)) dataDirectory = chosen;
       else if (chosen) {
-        const answer = dialog.showMessageBoxSync({ type: 'warning', title: 'FocusFlow', buttons: ['Quit', 'Open the default folder'],
+        const answer = dialog.showMessageBoxSync({ type: 'warning', title: 'FocusFlow', buttons: ['Quit', 'Open the default folder for now'],
           defaultId: 0, cancelId: 0, message: 'Your data folder cannot be reached.',
-          detail: `FocusFlow keeps your data in ${chosen}, but its database is not there now. If it is on a drive that is not connected, connect it and open FocusFlow again.\n\nThe default folder (${defaultData}) may have older data.` });
+          detail: `FocusFlow keeps your data in ${chosen}, but its database is not there now. Reconnect the drive and open FocusFlow again to resume using it.\n\nThe default folder (${defaultData}) may have older data. If you open it for now, device sharing is paused and edits stay in that folder.` });
         if (answer === 0) { app.exit(0); return; }
-        saveDataLocation(profileDirectory, null);
+        everyday = false;
       }
       // A data file imported in Settings takes the data's place now, before anything opens it.
       if (everyday) applyPendingImport(dataDirectory);
@@ -131,7 +132,8 @@ async function startDesktop(): Promise<void> {
       const linkWindows = process.platform === 'win32' && !process.env.FOCUSFLOW_TEST_PROFILE
         && (everyday || !!profile.workspaceLabel?.startsWith('Review '));
       const windowsClient = linkWindows ? await createWindowsClient(windowsLinkStorage(profileDirectory)) : undefined;
-      service = await startWorkspaceServer({ dataDirectory, profileDirectory, ports: profilePorts(profileDirectory), workspaceLabel: profile.workspaceLabel,
+      const workspaceLabel = personal && !everyday ? 'Temporary default folder' : profile.workspaceLabel;
+      service = await startWorkspaceServer({ dataDirectory, profileDirectory, ports: profilePorts(profileDirectory), workspaceLabel,
         github, ...(windowsClient ? { windowsClient } : {}), ...(sharing ? { deviceSharing: {},
           shareApple: item => { if (window) new ShareMenu(item).popup({ window }); } } : {}),
         notesDirectory: notesDirectory(root, profileDirectory, !!process.env.FOCUSFLOW_TEST_PROFILE), onShutdown: traceShutdown, onInterfaceReady: confirmReady, appVersion: app.getVersion(),
@@ -168,7 +170,7 @@ async function startDesktop(): Promise<void> {
             exist: () => savedKeys().length > 0,
             remove: () => { for (const path of savedKeys()) rmSync(path, { recursive: true, force: true }); },
           },
-          notify: (title, body) => tray?.notify(title, body),
+          notify: (title, body) => tray?.notify(title, body) ?? false,
           // Starting at login opens the everyday profile quietly in the tray or the menu bar. A Mac uses a
           // launch agent, because its login items cannot pass these arguments to a source run.
           ...(!profile.workspaceLabel && !process.env.FOCUSFLOW_TEST_PROFILE ? process.platform === 'win32' ? { loginItem: {
@@ -187,7 +189,7 @@ async function startDesktop(): Promise<void> {
         minHeight: 640,
         show: false,
         backgroundColor: '#f8f9f6',
-        title: profile.workspaceLabel ? `FocusFlow - ${profile.workspaceLabel} - Separate workspace` : 'FocusFlow',
+        title: workspaceLabel ? `FocusFlow - ${workspaceLabel} - Separate workspace` : 'FocusFlow',
         webPreferences: {
           nodeIntegration: false,
           contextIsolation: true,
@@ -219,13 +221,17 @@ async function startDesktop(): Promise<void> {
         reloads = reloads.filter(at => now - at < 60_000);
         if (reloads.length >= 3) return;
         reloads.push(now);
+        if (reloads.length === 3) {
+          dialog.showErrorBox('FocusFlow', 'The FocusFlow window keeps closing. Quit FocusFlow from its menu and open it again. Your saved data stays in its folder.');
+          return;
+        }
         void window.loadURL(origin).catch(() => {});
       });
       // Signing out or shutting down Windows quits instead of hiding to the tray.
       window.on('session-end', () => app.quit());
       // Automated previews close normally, so stopping a preview never leaves a hidden app.
       if (process.env.FOCUSFLOW_PREVIEW_READY !== '1') {
-        tray = keepInTray(window, { origin, title: profile.workspaceLabel ? `FocusFlow - ${profile.workspaceLabel}` : 'FocusFlow',
+        tray = keepInTray(window, { origin, title: workspaceLabel ? `FocusFlow - ${workspaceLabel}` : 'FocusFlow',
           onQuit: () => app.quit() });
       }
       // Clicking the Dock icon on a Mac brings the hidden window back.
@@ -243,6 +249,8 @@ async function startDesktop(): Promise<void> {
       ? 'This data belongs to a newer app version. Open that version, or restore a verified backup to a separate location before using an older version.'
       : error instanceof MigrationError
       ? 'The database upgrade failed and was rolled back. Keep the data directory and its backups. Use a compatible previous version or follow the recovery guide.'
+      : error instanceof DataLocationError
+      ? `FocusFlow stopped because it could not read its saved data location in ${error.path}. Keep this file and both data folders. Restore the saved location before opening FocusFlow again.`
       : error instanceof StartupFailure && error.code === 'WINDOW_LOAD_FAILED'
       ? 'The desktop window could not load the local interface. Keep your data and report this build. Run the single-attempt desktop diagnostic before another launch.'
       : error instanceof StartupFailure

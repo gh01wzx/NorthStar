@@ -1,7 +1,6 @@
 import { createDeviceRepository } from './device-repository.ts';
-import { createProjectSettings } from '../projects/settings.ts';
-import { createHash, randomUUID } from 'node:crypto';
-import { dirname, join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { dirname, isAbsolute, join } from 'node:path';
 import { createSnapshot } from '../database/backup.ts';
 import { exportPointRows, exportTables, exportTaskRows } from '../database/export.ts';
 import { recoverPlanVersions } from '../database/plan-recovery.ts';
@@ -10,27 +9,39 @@ import { createReplicaRepository } from '../database/windows-replica.ts';
 import { createPublicationRepository } from '../publication/repository.ts';
 import { createLinkedWorkRepository } from '../sync/repository.ts';
 import { createWorkspaceModel } from './model.ts';
+import { commandIds, occurrenceId } from '../shared/workspace-ids.ts';
+import { calendarTimeZone, workspaceDate } from '../shared/calendar.ts';
 
-// Catch-up can run on several devices. Keep existing stored IDs, and give any new
-// occurrence for the same stored rule and calendar day one identity.
-function occurrenceId(rule: string, day: string): string {
-  const id = createHash('sha256').update('FocusFlow occurrence v1:' + rule + ':' + day).digest('hex');
-  return id.slice(0, 8) + '-' + id.slice(8, 12) + '-8' + id.slice(13, 16) + '-a' + id.slice(17, 20) + '-' + id.slice(20, 32);
+export class WorkspaceSwitching extends Error {
+  constructor() { super('FocusFlow is switching data. Open it again before saving.'); }
 }
 
 export async function openWorkspaceStore(path: string, clock: () => Date = () => new Date(), replica = false) {
   const db = await openDatabase(path);
   try {
     if (!replica) recoverPlanVersions(db, join(dirname(path), 'backups'));
-    const model = createWorkspaceModel(db, clock, replica, randomUUID, occurrenceId);
+    let switching = false;
+    const checkAvailable = () => { if (switching) throw new WorkspaceSwitching(); };
+    let command: { time: Date; generate: () => string } | undefined;
+    const model = createWorkspaceModel(db, () => command?.time ?? clock(), replica, () => command?.generate() ?? randomUUID(), occurrenceId, checkAvailable, isAbsolute);
     return {
       ...model,
+      checkAvailable,
+      beginDataTransition() {
+        checkAvailable();
+        model.catchUp();
+        switching = true;
+        return () => { switching = false; };
+      },
       devices: createDeviceRepository(db),
       publications: createPublicationRepository(db),
       linkedWork: createLinkedWorkRepository(db),
-      projectSettings: createProjectSettings(db),
+      atCommand<T>(id: string, time: number, operation: () => T): T {
+        command = { time: workspaceDate(new Date(time), calendarTimeZone(clock())), generate: commandIds(id) };
+        try { return operation(); } finally { command = undefined; }
+      },
       snapshot(name?: string) {
-        model.catchUp();
+        if (name !== 'before-moving') model.catchUp();
         return createSnapshot(db, join(dirname(path), 'backups'), undefined, name);
       },
       replica: () => createReplicaRepository(db),
@@ -45,6 +56,7 @@ export async function openWorkspaceStore(path: string, clock: () => Date = () =>
         return row ? JSON.parse(String(row.value)) : null;
       },
       saveCareSettings(value: unknown) {
+        checkAvailable();
         db.prepare("INSERT INTO personal_preferences(key,value) VALUES('care',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(value));
       },
       close: () => db.close(),

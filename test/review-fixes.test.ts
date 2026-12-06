@@ -59,9 +59,9 @@ test('invalid or altered imports never displace existing data at staging or star
   });
   try {
     const chosen = await care.chooseImport();
-    const altered = new DatabaseSync(incoming);
+    const altered = new DatabaseSync(join(data, 'import-' + chosen!.confirmation + '.tmp'));
     altered.exec('DROP TABLE ideal_life'); altered.close();
-    await assert.rejects(care.importData({ file: chosen!.file }), /incomplete/);
+    await assert.rejects(care.importData({ confirmation: chosen!.confirmation }), /Choose the file again/);
     assert.equal((await readdir(data)).includes('tracker.db.import'), false);
     assert.equal(store.someday.list()[0]?.title, 'Keep this');
   } finally { await care.close(); store.close(); }
@@ -103,7 +103,7 @@ test('daily and quit backup failures remain visible after reopening care and cle
   } finally { t.mock.timers.reset(); await care.setPreferences({ backupMode: 'daily' }); await care.close(); store.close(); }
 });
 
-for (const frequency of ['daily', 'weekly'] as const) test(`${frequency} goal bonuses are not repeated after undo or correction`, async t => {
+for (const frequency of ['daily', 'weekly'] as const) test(`${frequency} goal bonuses follow the corrected amount without adding extra points`, async t => {
   const root = await folder(t);
   let now = new Date(2026, 10, 2, 9);
   const store = await openWorkspaceStore(join(root, 'tracker.db'), () => now);
@@ -117,11 +117,14 @@ for (const frequency of ['daily', 'weekly'] as const) test(`${frequency} goal bo
     const first = log(10);
     assert.equal(first.award, 1200);
     store.personal.mutate('reverse', { id: randomUUID(), subject: first.id });
+    assert.equal(store.personal.view().balance, 0);
     const second = log(10);
-    assert.equal(second.award, 1000);
+    assert.equal(second.award, 1200);
     store.personal.mutate('edit', { id: randomUUID(), subject: second.id, minutes: 1 });
-    assert.equal(log(9).award, 900);
-    assert.equal(store.personal.view().entries.filter(isGoalBonus).length, 1);
+    assert.equal(store.personal.view().balance, 100);
+    assert.equal(log(9).award, 1100);
+    const entries = store.personal.view().entries;
+    assert.equal(entries.filter(item => isGoalBonus(item) && !entries.some(reverse => reverse.kind === 'reverse' && reverse.reference === item.id)).length, 1);
     now = new Date(2026, 10, 3, 9);
     assert.equal(log(10).award, 1200, 'The next day can earn its own bonus.');
     const latest = store.personal.view().entries.find(entry => isGoalBonus(entry) && entry.day === localDay(now))!;

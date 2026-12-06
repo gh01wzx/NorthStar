@@ -55,13 +55,14 @@ export function keepInTray(window: BrowserWindow, options: { origin: string; tit
   // notification on a Mac. Clicking either opens the window.
   tray.on('balloon-click', show);
   const notify = (title: string, body: string) => {
-    if (tray.isDestroyed()) return;
+    if (tray.isDestroyed()) return false;
     if (process.platform === 'win32') tray.displayBalloon({ title, content: body });
     else if (Notification.isSupported()) {
       const note = new Notification({ title, body });
       note.on('click', show);
       note.show();
-    }
+    } else return false;
+    return true;
   };
   return { show, notify, destroy: () => { if (!tray.isDestroyed()) tray.destroy(); } };
 }

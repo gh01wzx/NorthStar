@@ -1,9 +1,8 @@
-import { isAbsolute } from 'node:path';
 import type { ProjectSettings } from '../shared/project-settings.ts';
 import { ProjectInputError } from './validation.ts';
 import type { createProjectSettingsRepository } from './settings-repository.ts';
 
-export function createSettingsService(repository: ReturnType<typeof createProjectSettingsRepository>) {
+export function createSettingsService(repository: ReturnType<typeof createProjectSettingsRepository>, validPath: (path: string) => boolean) {
   return {
     read: repository.read,
     save(id: string, input: unknown) {
@@ -18,7 +17,7 @@ export function createSettingsService(repository: ReturnType<typeof createProjec
       }
       const next: ProjectSettings = { revision: current.revision + 1, requirements: value('requirements', 12000),
         decisions: value('decisions', 6000), references: value('references', 2000), sourcePath: value('sourcePath', 2000) };
-      if (next.sourcePath && !isAbsolute(next.sourcePath)) throw new ProjectInputError('Use an absolute repository folder.');
+      if (next.sourcePath && !validPath(next.sourcePath)) throw new ProjectInputError('Use an absolute repository folder.');
       repository.save(id, next);
       return next;
     },

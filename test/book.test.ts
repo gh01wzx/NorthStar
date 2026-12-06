@@ -80,13 +80,13 @@ test('the answers are a draft until they are locked, and never change afterwards
   // What it will be, the way there and one way it may fail come first; the rest may stay open.
   assert.deepEqual(missingAnswers(emptyAnswers), ['want', 'path', 'deaths']);
   assert.deepEqual(missingAnswers(emptyAnswers, true), ['want', 'deaths']);
-  for (const lacking of [answers(), answers({ path, deaths: [] }), answers({ path, want: ' ' })]) assert.throws(() => store.books.save(project.id, { answers: lacking, lock: true }), /one way it may fail/);
+  for (const lacking of [answers(), answers({ path, deaths: [] }), answers({ path, want: ' ' })]) assert.throws(() => store.books.save(project.id, { answers: lacking, previous: view().book!.answers, lock: true }), /one way it may fail/);
   assert.throws(() => add({ kind: 'addition', data: { question: 'want', text: 'More' } }), /Nothing is locked/);
   at(new Date(2026, 10, 3, 10));
   store.books.save(project.id, { answers: answers({ path, guesses: [{ id: 'g', act: ' A first line that asks ', effect: 'people stay', sign: '30% to the end' }, { id: 'h', act: ' ', effect: '', sign: '' }],
     deaths: [{ id: 'flat', text: ' It is flat ' }, { id: 'none', text: ' ' }, { id: 'late', text: 'I begin late' }], personas: ['Writer'],
     holds: [{ persona: 'Writer ', traitId: null, text: ' One story each ', death: 'flat' }, { persona: '', traitId: null, text: 'At nine', death: 'gone' }, { persona: 'Writer', traitId: null, text: ' ', death: 'late' }],
-    life: 'yes', gain: ' an audience ', helps: 'a room of my own', losses: ['Two months', ' '], have: ['A desk'], lacks: [{ id: 'l', text: 'Stories', stepId: 'a' }, { id: 'm', text: 'A hall', stepId: 'x' }] }), lock: true });
+    life: 'yes', gain: ' an audience ', helps: 'a room of my own', losses: ['Two months', ' '], have: ['A desk'], lacks: [{ id: 'l', text: 'Stories', stepId: 'a' }, { id: 'm', text: 'A hall', stepId: 'x' }] }), previous: view().book!.answers, lock: true });
   const book = view().book!, writer = view().personas![0]!;
   assert.equal(book.startedAt, new Date(2026, 10, 2, 9).toISOString());
   assert.equal(book.lockedAt, new Date(2026, 10, 3, 10).toISOString());
@@ -111,6 +111,18 @@ test('the answers are a draft until they are locked, and never change afterwards
   assert.deepEqual(traits.map(trait => trait.text), ['One story each', 'Two spare days a week']);
   assert.deepEqual(guardsOf(view().book!.answers, view().log), [...locked, { rule: 'Two spare days a week', cause: 'I get ill', persona: 'writer', traitId: traits[1]!.id }]);
   assert.throws(() => store.books.remove(view().log[0]!.id), /record/);
+});
+
+test('draft editors can save different answers but a changed answer needs review', async t => {
+  const { store, project, view } = await fixture(t);
+  store.books.save(project.id, { answers: answers() });
+  const original = view().book!.answers;
+  store.books.save(project.id, { answers: { ...original, want: 'New goal' }, previous: original });
+  store.books.save(project.id, { answers: { ...original, losses: ['Time'] }, previous: original });
+  assert.equal(view().book!.answers.want, 'New goal');
+  assert.deepEqual(view().book!.answers.losses, ['Time']);
+  assert.throws(() => store.books.save(project.id, { answers: { ...original, want: 'Stale goal' }, previous: original }), /Another editor/);
+  assert.equal(view().book!.answers.want, 'New goal');
 });
 
 test('only answers and lines of the right shape are kept', async t => {
@@ -309,8 +321,9 @@ test('the book is saved over the local service', async t => {
   t.after(async () => { await server.close(); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
   const { origin } = server, client = createProjectClient((input, init) => fetch(new URL(String(input), origin), { ...init, headers: { ...init?.headers, Origin: origin } }));
   const id = (await client.addProject({ title: 'A talk', description: '' })).selectedProjectId!;
-  assert.equal((await client.saveBook(id, answers())).book!.lockedAt, null);
-  const started = await client.saveBook(id, answers({ path, personas: ['Writer'] }), true), stage = started.milestones[0]!;
+  const draft = await client.saveBook(id, answers());
+  assert.equal(draft.book!.lockedAt, null);
+  const started = await client.saveBook(id, answers({ path, personas: ['Writer'] }), true, draft.book!.answers), stage = started.milestones[0]!;
   assert.notEqual(started.book!.lockedAt, null);
   await assert.rejects(client.savePath(id, path), /already/);
   // The persona and the life belong to no single project.
@@ -355,9 +368,9 @@ test('answers of earlier forms are read, and stay as they were saved', async t =
     // A draft from before goes on in the new form: what is written now is not covered by the old fields.
     db.prepare('UPDATE project_books SET answers_json=?').run(JSON.stringify(first));
     assert.deepEqual(view().book!.answers, read);
-    store.books.save(project.id, { answers: { ...view().book!.answers, deaths: [{ id: 'x', text: 'Nobody comes' }], holds: [], habitIds: [], path } });
+    store.books.save(project.id, { answers: { ...view().book!.answers, deaths: [{ id: 'x', text: 'Nobody comes' }], holds: [], habitIds: [], path }, previous: view().book!.answers });
     assert.deepEqual([view().book!.answers.deaths, view().book!.answers.holds, view().book!.answers.habitIds, view().book!.answers.earlier], [[{ id: 'x', text: 'Nobody comes' }], [], [], read.earlier]);
-    store.books.save(project.id, { answers: view().book!.answers, lock: true });
+    store.books.save(project.id, { answers: view().book!.answers, previous: view().book!.answers, lock: true });
     db.prepare('UPDATE project_books SET answers_json=?').run(JSON.stringify(first));
     db.prepare("INSERT INTO project_log(id,project_id,kind,data_json,created_at) VALUES('n',?,'need','{\"text\":\"x\"}','2026-11-02T09:00:00.000Z')").run(project.id);
     // A crossing and a review of the form before stay readable.

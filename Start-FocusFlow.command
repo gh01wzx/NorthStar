@@ -29,7 +29,7 @@ fi
 stamp=node_modules/.focusflow-mac-dependencies
 expected=$(node -e 'const hash = require("node:crypto").createHash("sha256").update(require("node:fs").readFileSync("package-lock.json")).digest("hex"); console.log([process.platform, process.arch, hash].join("-"))')
 if [ "$(cat "$stamp" 2>/dev/null || true)" != "$expected" ] ||
-   ! node -e 'for (const name of ["typescript","electron","esbuild","react","react-dom","motion","@fontsource-variable/inter"]) require.resolve(name)' >/dev/null 2>&1; then
+   ! node -e 'for (const name of ["typescript","electron","esbuild","react","react-dom","motion","@fontsource-variable/inter","sql.js"]) require.resolve(name)' >/dev/null 2>&1; then
   npm ci --include=dev --include=optional --no-audit --no-fund
   printf '%s\n' "$expected" > "$stamp"
 fi

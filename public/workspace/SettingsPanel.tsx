@@ -20,6 +20,12 @@ const allSections: { key: Section; label: string }[] = [
 function GeneralSettings({ settings, save }: { settings: InterfaceSettings; save(value: InterfaceSettings): Promise<void> }) {
   const [draft, setDraft] = useState(settings);
   const [error, setError] = useState('');
+  const [build, setBuild] = useState<BuildInfo>();
+  useEffect(() => {
+    let active = true;
+    void readBuild().then(value => { if (active) setBuild(value); }, () => {});
+    return () => { active = false; };
+  }, []);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const pending = useRef<InterfaceSettings | null>(null);
   function flush() {
@@ -58,6 +64,7 @@ function GeneralSettings({ settings, save }: { settings: InterfaceSettings; save
       <label className="toggle-row"><input type="checkbox" checked={draft.reducedMotion} onChange={event => update({ reducedMotion: event.target.checked })} />{t("Reduce motion")}</label>
     </section>
     <p className="settings-saved">{t("Changes are saved as you make them.")}</p>
+    {build && <p className="group-note">{t('Build {0} ({1})', build.version, build.commit.slice(0, 8))}</p>}
     {error && <p role="alert">{t(error)}</p>}
   </>;
 }
@@ -111,3 +118,5 @@ export function SettingsPanel({ disabled }: { disabled: boolean }) {
     </ProjectDialog>}
   </>;
 }
+import { readBuild } from '../../src/client/build.ts';
+import type { BuildInfo } from '../../src/shared/build.ts';

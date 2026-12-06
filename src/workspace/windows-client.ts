@@ -10,7 +10,7 @@ import { matchingNumber, pairingCommitment, pairingSecret } from './windows-pair
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const HEX = /^[a-f0-9]{64}$/;
 type Link = { address: string; root: string; token: string };
-type Disconnected = { disconnected: true };
+type Disconnected = { disconnected: true; savedCopy?: true };
 type Pending = Omit<Link, 'token'> & { id: string; nonce: string; until: number };
 type Reply = { status: number; body: unknown };
 const object = (input: unknown) => input && typeof input === 'object' ? input as Record<string, unknown> : {};
@@ -64,12 +64,12 @@ export interface WindowsLinkStorage {
 
 export async function createWindowsClient(storage: WindowsLinkStorage, nearby = nearbyAddress,
   find = findWindowsHosts, contact = macRequest) {
-  let configured = storage.exists(), disconnected = false, link: Link | undefined, pending: Pending | undefined, searching = false;
+  let configured = storage.exists(), disconnected = false, savedCopy = false, link: Link | undefined, pending: Pending | undefined, searching = false;
   let nextDiscovery = 0;
   async function readLink() {
     try {
       const value = object(await storage.load());
-      if (value.disconnected === true) { configured = false; disconnected = true; }
+      if (value.disconnected === true) { configured = false; disconnected = true; savedCopy = value.savedCopy === true; }
       if (typeof value.address === 'string' && privateAddress(value.address) && typeof value.root === 'string'
         && typeof value.token === 'string' && TOKEN.test(value.token)) {
         certificate(value.root);
@@ -80,7 +80,7 @@ export async function createWindowsClient(storage: WindowsLinkStorage, nearby = 
 
   if (configured) await readLink();
 
-  const status = (): WindowsLinkStatus => ({ configured, disconnected, address: link?.address ?? '' });
+  const status = (): WindowsLinkStatus => ({ configured, disconnected, address: link?.address ?? '', ...(savedCopy ? { savedCopy: true } : {}) });
   async function call(address: string, path: string, data: unknown, root?: string, token?: string, headers?: Record<string, string>) {
     if (!nearby(address)) throw new HttpError(503, 'Connect to the same local network as the Mac.');
     try { return await contact(address, path, data, root, token, headers); }
@@ -99,9 +99,14 @@ export async function createWindowsClient(storage: WindowsLinkStorage, nearby = 
     try {
       if (action === 'find') return { addresses: await find() };
       if (action === 'cancel') { pending = undefined; return status(); }
+      if (action === 'open-copy' && disconnected) {
+        await storage.save({ disconnected: true, savedCopy: true });
+        savedCopy = true;
+        return status();
+      }
       if (action === 'disconnect') {
         const previous = link;
-        await storage.save({ disconnected: true }); configured = false; disconnected = true; pending = undefined; link = undefined;
+        await storage.save({ disconnected: true }); configured = false; disconnected = true; savedCopy = false; pending = undefined; link = undefined;
         if (previous) await call(previous.address, '/api/windows-pair/disconnect', {}, previous.root, previous.token).catch(() => {});
         return status();
       }
@@ -130,7 +135,7 @@ export async function createWindowsClient(storage: WindowsLinkStorage, nearby = 
         const { token } = valueOf(await call(address, '/api/windows-pair/claim', { id, nonce }, root));
         if (typeof token !== 'string' || !TOKEN.test(token)) throw new HttpError(400, 'Invalid Windows pairing request.');
         const next = { address, root, token };
-        await storage.save(next); link = next; configured = true; disconnected = false; pending = undefined;
+        await storage.save(next); link = next; configured = true; disconnected = false; savedCopy = false; pending = undefined;
         return status();
       }
       throw new HttpError(404, 'Not found');

@@ -1,4 +1,6 @@
-export {};
+import { offlineAssets } from '../../src/shared/offline-assets.ts';
+
+declare const FOCUSFLOW_OFFLINE_BUILD: string;
 
 interface LifetimeEvent { waitUntil(promise: Promise<unknown>): void }
 interface NavigationEvent {
@@ -11,17 +13,27 @@ const worker = self as unknown as {
   skipWaiting(): Promise<void>;
   clients: { claim(): Promise<void> };
 };
-const cacheName = 'focusflow-offline-v1';
+const cacheName = 'focusflow-browser-' + FOCUSFLOW_OFFLINE_BUILD;
+const assets = new Set<string>(offlineAssets);
 
 worker.addEventListener('install', event => {
-  event.waitUntil(caches.open(cacheName).then(cache => cache.add('/offline.html')).then(() => worker.skipWaiting()));
+  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(offlineAssets.map(path => new Request(path, { cache: 'reload' }))))
+    .then(() => worker.skipWaiting()));
 });
 worker.addEventListener('activate', event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('focusflow-offline-') && key !== cacheName)
-    .map(key => caches.delete(key)))).then(() => worker.clients.claim()));
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('focusflow-browser-') && key !== cacheName)
+    .slice(0, -1).map(key => caches.delete(key)))).then(() => worker.clients.claim()));
 });
 worker.addEventListener('fetch', event => {
-  if (event.request.mode !== 'navigate' || event.request.method !== 'GET') return;
-  const offline = async () => await caches.match('/offline.html', { cacheName }) ?? Response.error();
+  if (event.request.method !== 'GET') return;
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
+  if (assets.has(url.pathname) && !url.search) {
+    event.respondWith(caches.match(url.pathname, { cacheName }).then(cached => cached ?? fetch(event.request)));
+    return;
+  }
+  if (event.request.mode !== 'navigate' || url.pathname !== '/') return;
+  const offline = async () => await caches.match('/browser-shell.html', { cacheName })
+    ?? await caches.match('/offline.html', { cacheName }) ?? Response.error();
   event.respondWith(fetch(event.request).then(response => response.status >= 500 ? offline() : response, offline));
 });

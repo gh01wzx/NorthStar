@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import { findMacs, finishWindowsLink, showWindowsBackups, startWindowsLink, windowsLink } from '../../src/client/devices.ts';
+import { findMacs, finishWindowsLink, resolveWindowsNote, showWindowsBackups, startWindowsLink, windowsLink } from '../../src/client/devices.ts';
 import type { WindowsReplicationStatus } from '../../src/shared/devices.ts';
 import { ProjectDialog } from '../projects/components/ProjectDialog.tsx';
 import { t } from './locale.ts';
@@ -39,6 +39,7 @@ export function WindowsConnectionSettings() {
 
 export function WindowsConnection() {
   const { linked, status, sync } = useContext(WindowsConnectionStatus);
+  const savedCopy = document.documentElement.dataset.windowsCopy === 'true';
   const needsPairing = status?.phase === 'pair' || status?.phase === 'identity';
   const canResolve = status?.phase === 'conflict' || status?.phase === 'different';
   const [busy, setBusy] = useState(false);
@@ -73,13 +74,24 @@ export function WindowsConnection() {
   return <section className="settings-section">
       <h3>{t('Device sharing')}</h3>
       {!pairing ? <>
-        <p>{t(linked ? windowsStatusMessage(status) : 'No Mac connected.')}</p>
+        <p>{t(linked ? windowsStatusMessage(status) : savedCopy ? 'Using the saved Windows copy.' : 'No Mac connected.')}</p>
         {host && <details>
           <summary>{t('Mac local network address')}</summary>
           <p><code>{host}</code></p>
         </details>}
         {linked && !!status?.lastSync && <p>{t('Last confirmed sync {0}', new Date(status.lastSync).toLocaleString(document.documentElement.lang))}</p>}
         {linked && status?.pending && <p>{t('Windows has changes waiting to sync.')}</p>}
+        {linked && status?.notes?.map(note => <details key={note.key}>
+          <summary>{note.label}</summary>
+          <p>{t('Windows version')}</p><pre className="analysis">{note.windows}</pre>
+          <p>{t('Saved on the Mac')}</p><pre className="analysis">{note.mac}</pre>
+          <div className="actions">
+            <button type="button" disabled={busy} className="secondary-button"
+              onClick={() => void work(async () => { await resolveWindowsNote({ ...note, take: 'windows' }); await sync('sync'); })}>{t('Use the Windows note')}</button>
+            <button type="button" disabled={busy} className="secondary-button"
+              onClick={() => void work(async () => { await resolveWindowsNote({ ...note, take: 'mac' }); await sync('sync'); })}>{t('Use the Mac note')}</button>
+          </div>
+        </details>)}
         <div className="actions">{linked ? <>
           {needsPairing && <button type="button" className="secondary-button" disabled={busy} onClick={startPairing}>{t('Connect to Mac')}</button>}
           {!needsPairing && <button type="button" className="primary" disabled={busy} onClick={() => void work(async () => {
@@ -95,7 +107,13 @@ export function WindowsConnection() {
           <button type="button" className="secondary-button" disabled={busy} onClick={() => void work(async () => {
             await finishWindowsLink('disconnect'); location.reload();
           })}>{t('Disconnect')}</button>
-        </> : <button type="button" className="primary" disabled={busy} onClick={startPairing}>{t('Connect to Mac')}</button>}
+        </> : <>
+          <button type="button" className="primary" disabled={busy} onClick={startPairing}>{t('Connect to Mac')}</button>
+          {disconnectedWindows() && status?.ready && <button type="button" className="secondary-button" disabled={busy}
+            onClick={() => void work(async () => { await finishWindowsLink('open-copy'); location.reload(); })}>{t('Open saved copy')}</button>}
+          {(disconnectedWindows() || savedCopy) && (status?.ready || status?.pending) && <button type="button" className="secondary-button" disabled={busy}
+            onClick={() => void work(async () => { await showWindowsBackups(); })}>{t('Save a copy and show backups')}</button>}
+        </>}
         </div>
         {canResolve && replace && <>
           <p>{t('FocusFlow saves a checked backup of your Windows data before loading the Mac version. Pending changes stay in that backup.')}</p>

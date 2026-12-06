@@ -1,9 +1,9 @@
 import { remoteWorkspace } from '../../workspace/device-connection.ts';
 import { t } from '../../workspace/locale.ts';
 import { useState } from 'react';
-import { TICKET_STATUSES, TICKET_STATUS_LABELS } from '../../../src/shared/projects.ts';
+import { ticketEditBase, TICKET_STATUSES, TICKET_STATUS_LABELS } from '../../../src/shared/projects.ts';
 import type { GitHubRepository } from '../../../src/shared/github.ts';
-import type { ExecutionMode, ProjectTicket, ProjectView } from '../../../src/shared/projects.ts';
+import type { ExecutionMode, ProjectTicket, ProjectView, TicketEdit } from '../../../src/shared/projects.ts';
 import { isTicketBlocked } from '../../../src/shared/dependencies.ts';
 import { projectClient as client } from '../useProject.ts';
 import type { ProjectController } from '../useProject.ts';
@@ -19,9 +19,10 @@ const SIZES = [5, 15, 30, 60];
 // Everything about one step. Code and GitHub show only for a code step of a project about code.
 export function StepWindow({ view, step, state, coding, repository, onDone, onVisit, onClose }: {
   view: ProjectView; step: ProjectTicket; state: ProjectController; coding: boolean; repository: GitHubRepository | null;
-  onDone(): Promise<boolean>; onVisit(step: ProjectTicket): void; onClose(): void;
+  onDone(save: () => Promise<ProjectView>): Promise<boolean>; onVisit(step: ProjectTicket): void; onClose(): void;
 }) {
   const habit = view.habits?.[step.id];
+  const [previous] = useState(() => ticketEditBase(step, habit));
   const [title, setTitle] = useState(step.title);
   const [first, setFirst] = useState(step.firstStep);
   const [done, setDone] = useState(step.acceptanceCriteria);
@@ -34,22 +35,26 @@ export function StepWindow({ view, step, state, coding, repository, onDone, onVi
   const [deleting, setDeleting] = useState(false);
   const [locked, setLocked] = useState(false);
   const [editingLinks, setEditingLinks] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const published = !!step.coding?.issueNumber, cut = !!view.parts[step.id], code = coding && step.executionMode === 'codex';
   const choices = [...(view.habitChoices ?? []), ...(habit && !view.habitChoices?.some(item => item.id === habit.id) ? [habit] : [])];
   const chosen = choices.find(item => item.id === habitId);
   const size = Number(minutes) >= 1 && Number(minutes) <= 600 ? Math.round(Number(minutes)) : null;
-  async function save() {
-    const text = title.trim() !== step.title || first.trim() !== step.firstStep || done !== step.acceptanceCriteria || size !== step.minutes || note !== step.description || mode !== step.executionMode;
-    const goal = Number(target) >= 1 ? Math.round(Number(target)) : null;
-    const saves = [
-      ...(text && !published ? [() => client.editTicket(step.id, { title, description: note, acceptanceCriteria: done, firstStep: first, minutes: size, ...(coding ? { executionMode: mode } : {}) })] : []),
-      ...(reason.trim() !== step.blockReason ? [() => client.setBlocker(step.id, reason)] : []),
-      ...(habitId !== (habit?.id ?? '') || habitId && goal !== (habit?.target ?? null) ? [() => client.setHabit(step.id, habitId || null, habitId ? goal : null)] : []),
-    ];
-    for (const work of saves) if (!await state.run(work, 'Saved.')) return;
-    onClose();
+  const text = title.trim() !== previous.title || first.trim() !== previous.firstStep || done !== previous.acceptanceCriteria || size !== previous.minutes || note !== previous.description || mode !== previous.executionMode;
+  const goal = Number(target) >= 1 ? Math.round(Number(target)) : null;
+  const edits: TicketEdit = { previous,
+    ...(text && !published ? { details: { title, description: note, acceptanceCriteria: done, firstStep: first, minutes: size, ...(coding ? { executionMode: mode } : {}) } } : {}),
+    ...(reason.trim() !== previous.reason ? { blocker: { reason } } : {}),
+    ...(habitId !== (previous.habitId ?? '') || habitId && goal !== previous.target ? { habit: { habitId: habitId || null, target: habitId ? goal : null } } : {}),
+  };
+  const dirty = !!(edits.details || edits.blocker || edits.habit);
+  async function save(status?: 'done' | 'backlog') {
+    if (!status && !dirty) { onClose(); return; }
+    const work = () => client.saveStep(step.id, { ...edits, ...(status ? { status } : {}) });
+    const saved = status === 'done' ? await onDone(work) : await state.run(work, 'Saved.');
+    if (saved) onClose();
   }
-  return <ProjectDialog title={t("Step")} locked={state.busy || locked || editingLinks} onClose={onClose}>
+  return <ProjectDialog title={t("Step")} locked={state.busy || locked || editingLinks} onClose={() => dirty ? setLeaving(true) : onClose()}>
     <form className="step-form" onSubmit={event => { event.preventDefault(); void save(); }}>
       <label className="field">{t("What to do")}<input value={title} maxLength={300} required disabled={state.busy || published} onChange={event => setTitle(event.target.value)} /></label>
       <label className="field">{t("The very first move")}<input value={first} maxLength={500} disabled={state.busy || published} placeholder={t("So small that it needs no courage")} onChange={event => setFirst(event.target.value)} /></label>
@@ -70,14 +75,19 @@ export function StepWindow({ view, step, state, coding, repository, onDone, onVi
       {coding && !cut && <label className="field">{t("Work type")}<select value={mode} disabled={state.busy || published || step.status !== 'backlog'} onChange={event => setMode(event.target.value as ExecutionMode)}>
         <option value="manual">{t("Anything")}</option><option value="codex">{t("Code")}</option></select></label>}
       {state.error && <p role="alert" className="error">{t(state.error)}</p>}
+      {leaving && <div className="confirm-actions" role="group" aria-label={t('Unsaved step edits')}>
+        <span>{t('This step has unsaved edits.')}</span>
+        <button type="button" className="secondary-button" onClick={() => setLeaving(false)}>{t('Keep editing')}</button>
+        <button type="button" className="danger-button" onClick={onClose}>{t('Discard edits')}</button>
+      </div>}
       <div className="actions">
         {!published && (deleting ? <span className="confirm-actions" role="group" aria-label={t("Delete {0}?", step.title)}>
           <button type="button" className="secondary-button" onClick={() => setDeleting(false)}>{t("Keep")}</button>
           <button type="button" className="danger-button" disabled={state.busy} onClick={() => void state.run(() => client.removeTicket(step.id), 'Step deleted.').then(saved => { if (saved) onClose(); })}>{t("Delete")}</button>
         </span> : <button type="button" className="secondary-button delete" disabled={state.busy} onClick={() => setDeleting(true)}>{t("Delete")}</button>)}
         {!cut && !published && (step.status === 'done'
-          ? <button type="button" className="secondary-button" disabled={state.busy} onClick={() => void state.run(() => client.setStatus(step.id, 'backlog')).then(saved => { if (saved) onClose(); })}>{t("Open it again")}</button>
-          : <button type="button" className="secondary-button" disabled={state.busy} onClick={() => void onDone().then(saved => { if (saved) onClose(); })}>{t("Done")}</button>)}
+          ? <button type="button" className="secondary-button" disabled={state.busy || !title.trim()} onClick={() => void save('backlog')}>{t("Open it again")}</button>
+          : <button type="button" className="secondary-button" disabled={state.busy || !title.trim()} onClick={() => void save('done')}>{t("Done")}</button>)}
         <button className="primary" disabled={state.busy || !title.trim()}>{t("Save")}</button>
       </div>
     </form>

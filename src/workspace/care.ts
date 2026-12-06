@@ -1,6 +1,8 @@
-import { copyFile, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { renameSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { isAbsolute, join, relative, resolve } from 'node:path';
-import { pruneSnapshots, restoreSnapshot, snapshotsNamed } from '../database/backup.ts';
+import { copySnapshot, fileDigest, pruneSnapshots, restoreSnapshot, verifiedSnapshots } from '../database/backup.ts';
 import type { Snapshot } from '../database/backup.ts';
 import { DATA_FILE, DataFileError, IMPORT_FILE, copyDataFile, inspectDataFile, setAside } from '../database/data-file.ts';
 import { toCsv } from '../database/export.ts';
@@ -22,7 +24,7 @@ export interface DesktopHooks {
   openFile?(): Promise<string | null>;
   reveal?(path: string): void;
   loginItem?: { get(): boolean; set(on: boolean): void };
-  notify?(title: string, body: string): void;
+  notify?(title: string, body: string): boolean;
   // API keys and sign-ins that earlier versions saved and nothing uses now.
   savedKeys?: { exist(): boolean; remove(): void };
   // Only the everyday desktop profile can keep its data in another folder. save(null) returns to the
@@ -38,6 +40,7 @@ export interface CareStore {
   exportPointRows(): Record<string, unknown>[];
   careSettings(): unknown;
   saveCareSettings(value: unknown): void;
+  beginDataTransition(): () => void;
 }
 
 export class CareInputError extends Error {}
@@ -51,14 +54,24 @@ const changedAt = (file: string) => stat(file).then(value => value.mtime.toISOSt
 function inspect(path: string): void {
   try { inspectDataFile(path); } catch (error) { throw new CareInputError(error instanceof DataFileError ? error.message : 'This file could not be opened as FocusFlow data.'); }
 }
+async function fileIdentity(path: string): Promise<string> {
+  const parts = await Promise.all(['', '-wal', '-journal'].map(suffix => fileDigest(path + suffix).catch((error: unknown) => {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return '';
+    throw error;
+  })));
+  return parts.join(':');
+}
 
-export function createDataCare(store: CareStore, paths: { data: string; exports: string }, desktop: DesktopHooks = {}, clock: () => Date = () => new Date()) {
+export function createDataCare(store: CareStore, paths: { data: string; exports: string; keepTrustForCopy?(directory: string): (() => void) | undefined },
+  desktop: DesktopHooks = {}, clock: () => Date = () => new Date()) {
   const exportsDirectory = paths.exports;
   const previous = store.careSettings();
   let folderError = previous && typeof previous === 'object' && 'backupError' in previous && typeof previous.backupError === 'string' ? previous.backupError : '';
   // The folder or file last chosen. Moving and importing accept only these.
-  let pendingMove: DataMove | null = null;
-  let pendingImport: DataImport | null = null;
+  let pendingMove: { choice: DataMove; identity: string } | null = null;
+  let pendingImport: { choice: DataImport; path: string; digest: string } | null = null;
+  let restarting = false;
+  const verified = verifiedSnapshots(store.backupDirectory);
   let queue: Promise<unknown> = Promise.resolve();
   const timers: ReturnType<typeof setTimeout>[] = [];
   // One backup, export or import at a time, in the order asked.
@@ -74,7 +87,7 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
       backupMode: saved.backupMode === 'quit' ? 'quit' : 'daily' };
   }
   async function status(): Promise<CareStatus> {
-    const names = await snapshotsNamed(store.backupDirectory, PREFIX);
+    const names = await verified(PREFIX);
     // Names are daily-YYYY-MM-DD-<milliseconds>-<id>.db.
     const time = Number(names.at(-1)?.slice(PREFIX.length + 11).split('-')[0]);
     const { backupFolder, reminders, backupMode } = settings();
@@ -95,11 +108,13 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
     const existing = await changedAt(join(target, DATA_FILE));
     if (existing) inspect(join(target, DATA_FILE));
     else if (!same(target, folder) && !await empty(target)) throw new CareInputError('Choose an empty folder, or one with FocusFlow data.');
-    pendingMove = { directory: target, existing };
-    return pendingMove;
+    const choice = { directory: target, existing, confirmation: randomUUID() };
+    pendingMove = { choice, identity: await fileIdentity(join(target, DATA_FILE)) };
+    return choice;
   }
   function restart(location: NonNullable<DesktopHooks['dataLocation']>) {
     // The reply reaches the window before the app restarts.
+    restarting = true;
     setTimeout(() => location.restart(), 400).unref?.();
     return { restarting: true as const };
   }
@@ -118,15 +133,13 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
     let snapshot: Snapshot;
     try {
       snapshot = await store.snapshot(PREFIX + localDay(clock()));
-      await pruneSnapshots(store.backupDirectory, PREFIX, KEPT_BACKUPS);
+      await pruneSnapshots(store.backupDirectory, PREFIX, KEPT_BACKUPS, verified);
     } catch (error) { failedBackup(); throw error; }
     const folder = settings().backupFolder;
     backupError('');
     if (!folder) return;
     try {
-      await mkdir(folder, { recursive: true });
-      await copyFile(snapshot.path, join(folder, snapshot.name));
-      await copyFile(snapshot.manifestPath, join(folder, snapshot.name + '.json'));
+      await copySnapshot(snapshot, folder);
       await pruneSnapshots(folder, PREFIX, KEPT_BACKUPS);
     } catch { backupError(FOLDER_ERROR); }
   }
@@ -134,7 +147,7 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
   // hourly, so an app left in the tray across midnight still makes one.
   async function daily(): Promise<void> {
     if (settings().backupMode !== 'daily') return;
-    if ((await snapshotsNamed(store.backupDirectory, PREFIX + localDay(clock()))).length) return;
+    if (restarting || (await verified(PREFIX + localDay(clock()))).length) return;
     await backup();
   }
   function save(change: Partial<{ backupFolder: string; reminders: boolean; backupMode: BackupMode }>) {
@@ -228,22 +241,47 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
       const file = await desktop.openFile();
       if (!file) return null;
       if (same(file, join(paths.data, DATA_FILE))) throw new CareInputError('This is the data file in use.');
-      inspect(file);
-      pendingImport = { file: resolve(file), changedAt: await changedAt(file) ?? clock().toISOString() };
-      return pendingImport;
+      return serial(async () => {
+        if (restarting) throw new CareInputError('FocusFlow is switching data. Open it again before saving.');
+        if (pendingImport) await rm(pendingImport.path, { force: true });
+        pendingImport = null;
+        const confirmation = randomUUID(), path = join(paths.data, 'import-' + confirmation + '.tmp');
+        try {
+          const changed = await changedAt(file);
+          await copyDataFile(file, path);
+          inspect(path);
+          const choice = { file: resolve(file), changedAt: changed ?? clock().toISOString(), confirmation };
+          pendingImport = { choice, path, digest: await fileDigest(path) };
+          return choice;
+        } catch (error) {
+          await rm(path, { force: true });
+          throw error instanceof CareInputError ? error : new CareInputError('This file could not be opened as FocusFlow data.');
+        }
+      });
+    },
+    cancelImport(input: unknown) {
+      return serial(async () => {
+        if (pendingImport?.choice.confirmation !== input || !pendingImport) return;
+        await rm(pendingImport.path, { force: true });
+        pendingImport = null;
+      });
     },
     // Copies the file beside the data and restarts. At start it takes the data's place, and the
     // current data is kept in backups.
     importData(input: unknown): Promise<{ restarting: true }> {
       const value = input && typeof input === 'object' ? input as Record<string, unknown> : {};
-      const location = desktop.dataLocation, chosen = pendingImport;
-      if (!location || !chosen || value.file !== chosen.file) throw new CareInputError('Choose the file again.');
+      const location = desktop.dataLocation;
       return serial(async () => {
+        const chosen = pendingImport;
+        if (!location || !chosen || restarting || value.confirmation !== chosen.choice.confirmation) throw new CareInputError('Choose the file again.');
         const staged = join(paths.data, IMPORT_FILE);
-        await rm(staged, { force: true });
-        try { await copyDataFile(chosen.file, staged); inspect(staged); }
+        const end = store.beginDataTransition();
+        try {
+          if (await fileDigest(chosen.path) !== chosen.digest) throw new CareInputError('Choose the file again.');
+          await rename(chosen.path, staged);
+        }
         catch (error) {
-          await rm(staged, { force: true });
+          end();
           throw error instanceof CareInputError ? error : new CareInputError('This file could not be opened as FocusFlow data.');
         }
         pendingImport = null;
@@ -263,27 +301,48 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
     // previous folder keeps its copy; data that is replaced is kept as a backup file.
     moveData(input: unknown): Promise<{ restarting: true }> {
       const value = input && typeof input === 'object' ? input as Record<string, unknown> : {};
-      const location = desktop.dataLocation, move = pendingMove;
-      if (!location || !move || value.directory !== move.directory) throw new CareInputError('Choose the folder again.');
-      if (value.mode !== (move.existing ? 'switch' : 'copy') && !(value.mode === 'replace' && move.existing)) {
-        throw new CareInputError('Choose how to use this folder.');
-      }
+      const location = desktop.dataLocation;
       return serial(async () => {
-        if (value.mode !== 'switch') {
-          const snapshot = await store.snapshot('before-moving');
-          if (value.mode === 'replace') setAside(move.directory);
-          await restoreSnapshot(snapshot.path, join(move.directory, DATA_FILE));
+        const selected = pendingMove, move = selected?.choice;
+        if (!location || !move || restarting || value.confirmation !== move.confirmation) throw new CareInputError('Choose the folder again.');
+        if (value.mode !== (move.existing ? 'switch' : 'copy') && !(value.mode === 'replace' && move.existing)) {
+          throw new CareInputError('Choose how to use this folder.');
         }
-        location.save(same(move.directory, location.defaultDirectory) ? null : move.directory);
-        pendingMove = null;
-        return restart(location);
+        const target = join(move.directory, DATA_FILE);
+        const checkTarget = async () => {
+          if (selected.identity !== await fileIdentity(target)) throw new CareInputError('The chosen data folder changed. Choose the folder again.');
+        };
+        await checkTarget();
+        const end = store.beginDataTransition();
+        try {
+          if (value.mode === 'switch') inspect(target);
+          else {
+            const snapshot = await store.snapshot('before-moving');
+            if (value.mode === 'replace') {
+              const draft = target + '.' + randomUUID() + '.tmp';
+              try {
+                await restoreSnapshot(snapshot.path, draft);
+                await checkTarget();
+                const undo = setAside(move.directory);
+                try { renameSync(draft, target); }
+                catch (error) { undo(); throw error; }
+              } finally { await rm(draft, { force: true }); }
+            } else await restoreSnapshot(snapshot.path, target);
+          }
+          const restoreTrust = value.mode === 'switch' ? undefined : paths.keepTrustForCopy?.(move.directory);
+          try { location.save(same(move.directory, location.defaultDirectory) ? null : move.directory); }
+          catch (error) { restoreTrust?.(); throw error; }
+          pendingMove = null;
+          return restart(location);
+        } catch (error) { end(); throw error; }
       });
     },
     // In quit mode the data is backed up as the app closes, before the database closes.
     async close(backupOnQuit = true) {
       for (const timer of timers) clearTimeout(timer);
-      if (backupOnQuit && settings().backupMode === 'quit') await serial(backup).catch(failedBackup);
+      if (backupOnQuit && !restarting && settings().backupMode === 'quit') await serial(backup).catch(failedBackup);
       await queue;
+      if (pendingImport) await rm(pendingImport.path, { force: true });
     },
   };
 }

@@ -9,7 +9,6 @@ import { TodayApp } from '../today/TodayApp.tsx';
 import { ProjectsApp } from '../projects/ProjectsApp.tsx';
 import { InterfaceContext } from './interface-context.ts';
 import type { Destination, Workspace } from './WorkspaceShell.tsx';
-import { useReminders } from './useReminders.ts';
 
 const preferenceKey = 'focusflow-device-display';
 function deviceDisplay(value: InterfaceSettings): InterfaceSettings {
@@ -40,7 +39,6 @@ function Workspace() {
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [destination, setDestination] = useState<Destination | undefined>();
   const [readError, setReadError] = useState(false);
-  useReminders();
   useEffect(() => {
     let active = true;
     void interfaceSettings().then(deviceDisplay).then(value => {

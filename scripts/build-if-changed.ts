@@ -11,7 +11,7 @@ process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 
 // Everything the build reads. npm rewrites node_modules/.package-lock.json whenever it changes the
 // installed dependencies.
-const inputs = ['src', 'public', 'scripts', 'test', 'package.json', 'package-lock.json', 'tsconfig.json',
+const inputs = ['src', 'public', 'scripts', 'test', 'build/icon.png', 'package.json', 'package-lock.json', 'tsconfig.json',
   'tsconfig.base.json', 'tsconfig.browser.json', 'tsconfig.desktop.json', 'node_modules/.package-lock.json'];
 // A hash of those inputs, saved after a successful build. Each build first removes the whole dist
 // directory, so a failed or interrupted build leaves no record and the next launch builds again.
@@ -34,7 +34,11 @@ async function hashInputs(): Promise<string> {
 }
 
 const current = await hashInputs();
-if ((await readFile(record, 'utf8').catch(() => '')).trim() === current) {
+const outputs = ['src/desktop/main.js', 'public/today/index.html', 'public/today/app.js', 'public/today/style.css',
+  'public/projects/style.css', 'public/today/device-worker.js', 'public/today/touch-icon.png',
+  'public/today/browser-workspace.js', 'public/today/browser-shell.html', 'public/today/browser-sql.js', 'public/today/browser-sql.wasm'];
+const present = await Promise.all(outputs.map(path => stat(join('dist', path)).then(value => value.isFile() && value.size > 0, () => false)));
+if (present.every(Boolean) && (await readFile(record, 'utf8').catch(() => '')).trim() === current) {
   // The compiled app already matches the source. Only the Git details shown in the app can be newer.
   await writeBuildInfo();
   console.log('The FocusFlow build matches the source. Skipping the rebuild.');

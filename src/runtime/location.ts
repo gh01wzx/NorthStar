@@ -5,12 +5,24 @@ import { isAbsolute, join } from 'node:path';
 // is saved in the profile folder, because the data folder itself is what moves.
 const FILE = 'data-location.json';
 
+export class DataLocationError extends Error {
+  readonly path: string;
+  constructor(path: string) {
+    super('FocusFlow could not read its saved data location.');
+    this.path = path;
+  }
+}
+
 export function readDataLocation(profileDirectory: string): string | null {
+  const path = join(profileDirectory, FILE);
   try {
-    const value: unknown = JSON.parse(readFileSync(join(profileDirectory, FILE), 'utf8'));
+    const value: unknown = JSON.parse(readFileSync(path, 'utf8'));
     const directory = value && typeof value === 'object' ? (value as Record<string, unknown>).directory : undefined;
-    return typeof directory === 'string' && isAbsolute(directory) ? directory : null;
-  } catch { return null; }
+    if (typeof directory === 'string' && isAbsolute(directory)) return directory;
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return null;
+  }
+  throw new DataLocationError(path);
 }
 
 // null returns to the default folder.

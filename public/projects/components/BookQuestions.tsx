@@ -1,6 +1,8 @@
 import { t } from '../../workspace/locale.ts';
 import { useEffect, useRef, useState } from 'react';
-import { cleanPath, emptyAnswers, missingAnswers } from '../../../src/shared/book.ts';
+import { cleanPath, emptyAnswers, isAnswers, mergeAnswers, missingAnswers } from '../../../src/shared/book.ts';
+import { WorkspaceConflict } from '../../../src/client/request.ts';
+import { deviceRefresh } from '../../workspace/device-connection.ts';
 import type { Answers, Death } from '../../../src/shared/book.ts';
 import type { ProjectView } from '../../../src/shared/projects.ts';
 import { answerLines, BOOK_QUESTIONS, questionOf, questionText } from '../book-text.ts';
@@ -18,39 +20,143 @@ import { Pick, Questions } from './Questions.tsx';
 const SAVE_AFTER = 900;
 const blankDeath = (): Death => ({ id: crypto.randomUUID(), text: '' });
 
+type SavedDraft = { answers: Answers; previous: Answers | null };
+const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
+function draftKey(projectId: string) {
+  const slot = 'focusflow.book-editor';
+  try {
+    const id = sessionStorage.getItem(slot) ?? crypto.randomUUID();
+    sessionStorage.setItem(slot, id);
+    return slot + '.' + projectId + '.' + id;
+  } catch { return slot + '.' + projectId; }
+}
+function readDraft(key: string): SavedDraft | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) ?? 'null') as SavedDraft | null;
+    if (value && isAnswers(value.answers) && (value.previous === null || isAnswers(value.previous))) return value;
+  } catch { /* The editor remains usable when local storage is unavailable. */ }
+  return null;
+}
+
 // Eight questions before a project starts, one at a time. What is written saves itself as a draft; the last
 // button locks it and makes the stages and steps that were written.
 export function BookQuestions({ view, state, today, onClose }: { view: ProjectView; state: ProjectController; today: string; onClose?: (() => void) | undefined }) {
   const projectId = view.selectedProjectId!, goal = view.projects.find(item => item.id === projectId)?.description ?? '', hasPath = view.milestones.length > 0;
-  const [value, setValue] = useState<Answers>(() => view.book?.answers ?? { ...emptyAnswers, want: goal });
+  const [key] = useState(() => draftKey(projectId));
+  const [blank] = useState(() => ({ ...emptyAnswers, want: goal }));
+  const [initial] = useState(() => readDraft(key));
+  const [value, setValue] = useState<Answers>(() => initial?.answers ?? view.book?.answers ?? blank);
+  const [comparison, setComparison] = useState<Answers | null>(null);
+  const [storageError, setStorageError] = useState(false);
+  const [recoverable, setRecoverable] = useState(() => {
+    try {
+      return Object.keys(localStorage).filter(item => item !== key && item.startsWith('focusflow.book-editor.' + projectId + '.'))
+        .flatMap(item => { const saved = readDraft(item); return saved ? [{ item, saved }] : []; });
+    } catch { return []; }
+  });
   const [firstDeath] = useState(blankDeath);
   // Until something is written there, the path is the end and one empty stage before it. The end follows the goal.
   const [emptyPath] = useState(() => firstPath(''));
   const path = value.path.length ? value.path : [emptyPath[0]!, { ...emptyPath[1]!, title: value.want.replace(/\s+/g, ' ').trim().slice(0, 300) }];
   const draft = useRef(value), timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const save = () => {
-    if (timer.current === undefined) return;
+  const baseline = useRef<Answers | null>(initial ? initial.previous : view.book?.answers ?? null);
+  const conflict = useRef<Answers | null>(null);
+  const saving = useRef<Promise<boolean> | null>(null);
+  const mounted = useRef(true);
+  function persist() {
+    try {
+      if (same(draft.current, baseline.current ?? blank)) localStorage.removeItem(key);
+      else localStorage.setItem(key, JSON.stringify({ answers: draft.current, previous: baseline.current }));
+      if (mounted.current) setStorageError(false);
+    } catch { if (mounted.current) setStorageError(true); }
+  }
+  function clearSave() {
     clearTimeout(timer.current); timer.current = undefined;
-    void state.keep(() => client.saveBook(projectId, draft.current));
+  }
+  function save(final?: Answers): Promise<boolean> {
+    clearSave();
+    if (saving.current) return saving.current;
+    if (conflict.current || !final && same(draft.current, baseline.current ?? blank)) return Promise.resolve(false);
+    const answers = final ?? draft.current, previous = baseline.current;
+    const pending = state.run(async () => {
+      try {
+        const next = await client.saveBook(projectId, answers, !!final, previous);
+        const stored = next.book?.answers ?? answers;
+        const pending = final ? { answers: stored, conflicts: [] } : mergeAnswers(answers, draft.current, stored);
+        const base = { ...stored };
+        const retain = <Key extends keyof Answers>(field: Key) => {
+          pending.answers[field] = draft.current[field];
+          base[field] = answers[field];
+        };
+        pending.conflicts.forEach(retain);
+        draft.current = pending.answers;
+        baseline.current = base;
+        if (pending.conflicts.length) {
+          conflict.current = stored;
+          if (mounted.current) setComparison(stored);
+        }
+        if (mounted.current) setValue(draft.current);
+        persist();
+        return next;
+      } catch (error) {
+        if (error instanceof WorkspaceConflict && isAnswers(error.current)) {
+          conflict.current = error.current;
+          if (mounted.current) setComparison(error.current);
+        }
+        throw error;
+      }
+    }, final ? 'Locked. You can always add to it, but never change it.' : '').then(saved => {
+      if (saved && mounted.current && !conflict.current && !same(draft.current, baseline.current ?? blank)) {
+        clearSave(); timer.current = setTimeout(() => { void save(); }, SAVE_AFTER);
+      }
+      return saved;
+    }).finally(() => { saving.current = null; });
+    saving.current = pending;
+    return pending;
   };
-  // Leaving the page keeps what was typed last.
-  useEffect(() => save, []);
+  useEffect(() => {
+    mounted.current = true;
+    const retry = () => { void save(); };
+    window.addEventListener('online', retry);
+    window.addEventListener(deviceRefresh, retry);
+    return () => {
+      mounted.current = false;
+      clearSave();
+      window.removeEventListener('online', retry);
+      window.removeEventListener(deviceRefresh, retry);
+    };
+  }, []);
   const set = (part: Partial<Answers>) => {
     const next = { ...draft.current, ...part };
     draft.current = next; setValue(next);
-    clearTimeout(timer.current); timer.current = setTimeout(save, SAVE_AFTER);
+    persist();
+    clearSave(); timer.current = setTimeout(() => { void save(); }, SAVE_AFTER);
   };
   // Stages and steps that were left empty go when the question is left, so that the numbers are right everywhere.
   const move = () => {
     const kept = cleanPath(draft.current.path);
     if (JSON.stringify(kept) !== JSON.stringify(draft.current.path)) set({ path: kept });
-    save();
+    void save();
   };
   async function lock() {
-    clearTimeout(timer.current); timer.current = undefined;
+    if (saving.current && !await saving.current) return;
     // The path may stand as it was suggested: the end alone is one stage.
     const final = hasPath || draft.current.path.length ? draft.current : { ...draft.current, path };
-    if (await state.run(() => client.saveBook(projectId, final, true), 'Locked. You can always add to it, but never change it.')) onClose?.();
+    if (await save(final)) onClose?.();
+  }
+  function chooseComparison(keepMine: boolean) {
+    const other = conflict.current;
+    if (!other) return;
+    const merged = mergeAnswers(baseline.current ?? blank, draft.current, other);
+    const keep = <Key extends keyof Answers>(field: Key) => { merged.answers[field] = draft.current[field]; };
+    if (keepMine) merged.conflicts.forEach(keep);
+    baseline.current = other;
+    conflict.current = null;
+    setComparison(null);
+    setValue(draft.current = merged.answers);
+    state.clearError();
+    persist();
+    void save();
   }
   const missing = missingAnswers({ ...value, path }, hasPath), deaths = value.deaths.length ? value.deaths : [firstDeath];
   const bodies: Record<BookQuestion, React.ReactNode> = {
@@ -72,12 +178,37 @@ export function BookQuestions({ view, state, today, onClose }: { view: ProjectVi
   };
   // A project that has stages already keeps them.
   const asked = BOOK_QUESTIONS.filter(key => key !== 'path' || !hasPath), shown = { ...value, path };
-  return <Questions label={t('Before the start')} busy={state.busy} error={state.error} finish={t('Lock it and start')} onFinish={() => void lock()} onMove={move} {...(onClose ? { onClose } : {})}
+  return <>
+    {storageError && <p role="alert">{t('This device could not keep a local draft. Keep this editor open until the save completes.')}</p>}
+    {recoverable.length > 0 && same(value, baseline.current ?? blank) && <details>
+      <summary>{t('Other drafts saved on this device')}</summary>
+      {recoverable.map(recovery => <p key={recovery.item}>
+        <button type="button" className="secondary-button" onClick={() => {
+          baseline.current = recovery.saved.previous;
+          setValue(draft.current = recovery.saved.answers);
+          persist();
+          setRecoverable(current => current.filter(item => item !== recovery));
+        }}>{t('Open draft')}</button> {recovery.saved.answers.want}
+      </p>)}
+    </details>}
+    {comparison && <section className="settings-section" aria-label={t('Compare answers')}>
+      {mergeAnswers(baseline.current ?? blank, value, comparison).conflicts.map(field => <details key={field}>
+        <summary>{t('Answers changed in both drafts')}</summary>
+        <p>{t('Your answer')}</p><pre className="analysis">{typeof value[field] === 'string' ? value[field] : JSON.stringify(value[field], null, 2)}</pre>
+        <p>{t('Saved answer')}</p><pre className="analysis">{typeof comparison[field] === 'string' ? comparison[field] : JSON.stringify(comparison[field], null, 2)}</pre>
+      </details>)}
+      <div className="actions">
+        <button type="button" className="secondary-button" onClick={() => chooseComparison(false)}>{t('Use saved answers for conflicts')}</button>
+        <button type="button" className="secondary-button" onClick={() => chooseComparison(true)}>{t('Keep my answers for conflicts')}</button>
+      </div>
+    </section>}
+    <Questions label={t('Before the start')} busy={state.busy || !!comparison} error={state.error} finish={t('Lock it and start')} onFinish={() => void lock()} onMove={move} {...(onClose ? { onClose } : {})}
     items={asked.map(key => ({
       key, title: t(questionText[key].title), hint: t(questionText[key].hint), blank: !answerLines(key, key === 'path' ? shown : value).length,
       ready: key === 'want' ? !missing.includes('want') : key === 'path' ? !missing.includes('path') : key === 'means' ? !missing.length : true,
       tools: <AiHelpButton view={view} state={state} help={{ key, title: t(questionText[key].title), written: answerLines(key, value).join('\n'), answers: value }}
         onRows={key === 'deaths' ? more => set({ deaths: [...value.deaths.filter(death => death.text.trim()), ...more.map(text => ({ id: crypto.randomUUID(), text }))].slice(0, 12) }) : undefined} />,
       body: <>{bodies[key]}<Facts facts={view.log.filter(entry => entry.kind === 'fact' && !entry.milestoneId && questionOf(entry.data.question) === key)} state={state} /></>,
-    }))} />;
+    }))} />
+  </>;
 }

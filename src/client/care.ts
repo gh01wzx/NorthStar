@@ -19,11 +19,14 @@ export const revealData = async () => parseCareStatus(await request('/reveal-dat
 export const chooseDataFolder = async () => parseDataMove(await request('/data-choose', {}));
 export const defaultDataFolder = async () => parseDataMove(await request('/data-default', {}));
 export async function moveData(move: DataMove, mode: DataMoveMode): Promise<void> {
-  await request('/data-move', { directory: move.directory, mode });
+  await request('/data-move', { confirmation: move.confirmation, mode });
 }
 export const chooseImport = async () => parseDataImport(await request('/import-choose', {}));
 export async function importData(chosen: DataImport): Promise<void> {
-  await request('/import', { file: chosen.file });
+  await request('/import', { confirmation: chosen.confirmation });
+}
+export async function cancelImport(chosen: DataImport): Promise<void> {
+  await request('/import-cancel', { confirmation: chosen.confirmation });
 }
 // The written files; empty when the save dialog was closed without a choice.
 export async function exportData(format: 'json' | 'csv' | 'file'): Promise<string[]> {

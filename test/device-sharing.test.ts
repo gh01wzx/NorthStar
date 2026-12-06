@@ -333,10 +333,12 @@ test('Windows merges independent tasks and preserves both sides of a conflicting
   w.goOffline();
   assert.equal((await w.local(note, { text: 'Windows note', previous: '' })).status, 200);
   assert.equal((await w.f.local(note, { text: 'Mac note', previous: '' })).status, 200);
+  await w.add(w.local, 'Independent while the note is disputed');
   w.goOnline();
   assert.equal((await w.sync()).phase, 'conflict');
   assert.equal((await json<TaskView>(w.local('/api/tasks'))).notes[original.id], 'Windows note');
   assert.equal((await json<TaskView>(w.f.local('/api/tasks'))).notes[original.id], 'Mac note');
+  assert.ok((await json<TaskView>(w.f.local('/api/tasks'))).due.some(task => task.title === 'Independent while the note is disputed'));
   assert.equal((await w.local('/api/windows-link/use-mac', {})).status, 409);
   assert.equal((await json<WindowsReplicationStatus>(w.local('/api/windows-link/use-mac', { confirm: true }))).phase, 'connected');
   assert.equal((await json<TaskView>(w.local('/api/tasks'))).notes[original.id], 'Mac note');
@@ -551,6 +553,8 @@ test('independent offline observations and a shared recurring day converge', asy
   const first = randomUUID(), second = randomUUID();
   assert.equal((await w.local('/api/personal/log', { id: first, day: today, subject: reading.id, minutes: 10, unit: 'minutes' })).status, 200);
   assert.equal((await w.f.local('/api/personal/log', { id: second, day: today, subject: walking.id, minutes: 10, unit: 'minutes' })).status, 200);
+  const { view: project } = await json<{ view: ProjectView }>(w.f.local('/api/projects', { title: 'Independent Mac project', description: '' }));
+  assert.equal((await w.f.local('/api/milestones', { projectId: project.selectedProjectId, title: 'New Mac stage', description: '' })).status, 201);
   w.goOnline();
   assert.equal((await w.sync()).phase, 'connected');
   const entries = (await json<PersonalView>(w.f.local('/api/personal'))).entries;

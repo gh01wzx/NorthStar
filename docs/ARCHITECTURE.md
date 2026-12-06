@@ -13,7 +13,7 @@ FocusFlow runs three parts on the host computer: a React interface, a local HTTP
 | Later, goals, history | [ideas](../src/tasks/someday.ts), [goals](../src/tasks/goals.ts), [history](../src/shared/history.ts) |
 | Reviews and statistics | [review rules](../src/shared/insights.ts), [periods](../src/shared/periods.ts), [statistics](../src/shared/stats.ts), [review data](../src/tasks/insights.ts), [wording](../public/today/review-text.ts) |
 | AI folder | [folder](../src/workspace/ai-folder.ts), [instructions](../public/workspace/ai-texts.ts) |
-| Backups, export, reminders | [data care](../src/workspace/care.ts), [export](../src/database/export.ts), [reminders](../public/workspace/useReminders.ts) |
+| Backups, export, reminders | [data care](../src/workspace/care.ts), [export](../src/database/export.ts), [reminders](../src/workspace/reminders.ts) |
 | Projects | [projects](../src/projects), [path](../src/shared/path.ts), [steps in Today](../src/projects/today.ts), [habits for steps](../src/projects/habits.ts), [book](../src/projects/book.ts), [book rules](../src/shared/book.ts) |
 | Notes for AI apps | [links and answers](../src/shared/notes.ts), [note folders](../src/workspace/notes.ts), [cutting steps](../src/projects/split.ts), [wording](../public/projects/note-text.ts) |
 | GitHub | [GitHub](../src/github), [publication](../src/publication), [linked work](../src/sync) |
@@ -36,7 +36,7 @@ FocusFlow runs three parts on the host computer: a React interface, a local HTTP
 - Start at login passes `--background`, which keeps the window hidden. Windows uses its login item. A Mac uses a launch agent, because a Mac login item cannot pass arguments to a source run.
 - On a Mac the launcher opens the app with `open`, so it belongs to no Terminal window or editor.
 - The service makes checked backups daily or at quit, and runs backups, exports and imports one at a time. An import is applied at the next start, before the database opens.
-- For reminders, the service decides which habits are due. The interface writes the text in the chosen language; the desktop shows it.
+- The desktop service checks reminders even when the window is hidden. It records a receipt only after submitting the reminder to the system.
 
 ## Shared workspace
 
@@ -46,15 +46,15 @@ The Mac's OpenSSL tool creates a local certificate authority and signs a certifi
 
 The Windows desktop app can find a Mac when the owner opens pairing. Discovery gives the local address. Before the Mac grants a session, both computers display a number derived from the Mac's certificate and fresh pairing values. The owner confirms on both computers. The Windows protected store keeps the Mac's certificate and device credential.
 
-A browser pairs through a five-minute, single-use link. The invitation is in the URL fragment and is sent only as a same-origin POST. Windows pairs by comparing a number on both computers. Session digests live in the Mac profile outside the database. They are bound to the identity of the database file. Restores and file moves require the owner to verify the data and pair again.
+A browser pairs through a five-minute, single-use link. The invitation is in the URL fragment and is sent as a same-origin request. Session digests live in the Mac profile outside the database. A verified move binds them to the new copy of the same workspace. Importing, restoring or switching to another database invalidates their access to that history.
 
-Mac and browser writes use the Mac SQLite transaction. Browser writes also commit an operation receipt with the data. The process epoch protects unanswered browser writes after a restart. Notes compare the saved text with the editor's starting text, and project background uses its existing revision. The browser rechecks the Mac's change count and calendar on focus and while visible. It caches a static offline notice.
+The browser caches the app shell and a bundled SQLite runtime. It downloads a checked projection in parts, keeps the confirmed copy and a journal of commands in IndexedDB, and runs the same workspace services in a worker. A save succeeds after the journal transaction completes. A stale browser tab retries against the latest local revision. The Mac replays browser commands with the same record IDs and checks that they still apply. A receipt commits with each result. A disputed command stays local for review while independent commands can continue.
 
 Windows runs the same shared routes against a separate SQLite copy. Its sync service takes a consistent image of shared records, compares both copies against the last confirmed Mac image, and keeps related records together. Independent task bundles and week notes can merge. A version conflict preserves both copies. Host paths, credentials and native settings stay outside the shared image. Only a Windows pairing can use the sync endpoint.
 
-The Mac checks the expected image digest before committing the changes and a receipt in one transaction. Windows saves the pending request before sending it. A lost reply can be retried with the same ID after restart. Windows keeps edits made during a push and checks them against the new baseline. A changed database identity stops sync. Images and requests have a 32 MiB limit, and both desktop builds must use a compatible schema.
+The Mac checks the expected image digest before committing Windows changes and a receipt in one transaction. Large images move in checked parts. Windows saves the pending request before sending it and can retry its receipt after restart. Windows keeps edits made during a push. A conflicting task or week note can stay on Windows while independent changes reach the Mac. A changed database identity stops uploads until the owner verifies the proper workspace.
 
-The active timer is one database row. Stopping it and recording the activity use one transaction. Only the request that finds the matching active timer can settle it.
+The active timer is one database row. Stopping it and recording the activity use one transaction. Only the request that finds the matching active timer can settle it. A timed habit keeps the calendar date on which it started.
 
 ## Personal
 

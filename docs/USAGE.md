@@ -105,7 +105,7 @@ The panel beside Today shows your points, the last seven days, your balance and 
 All your data is one file, `tracker.db`. **Settings > Data** can:
 
 - **Open the folder** in File Explorer or Finder.
-- **Move to another folder**, such as a second drive. FocusFlow copies and checks the data, then restarts. **Use the default folder** moves it back. If the folder cannot be reached at start, FocusFlow asks before using the default folder.
+- **Move to another folder**, such as a second drive. FocusFlow copies and checks the data, then restarts. **Use the default folder** moves it back. If the chosen folder cannot be reached at start, the default folder can open for that session with device sharing paused. Restart with the drive connected to resume using the chosen folder.
 - **Import a data file**: a `.focusflow` export, a backup or another `tracker.db`. It is checked first. Your old data is kept in `backups`.
 - **Backups:** once a day or each time FocusFlow quits. The last 30 are kept. A backup folder in a cloud drive also gets a copy. Do not put the data file itself in a cloud drive.
 - **Export:** a `.focusflow` data file you can import again, JSON for everything, or CSV tables for a spreadsheet.
@@ -219,15 +219,17 @@ Connect your devices to the same Wi-Fi or local network. The Mac keeps the tasks
 
 The first connection downloads a separate Windows copy. After that, Windows can reopen it and save new changes while the Mac is offline. **Settings > Device sharing** shows the connection, last confirmed sync and whether Windows has pending changes. **Sync now** checks immediately. FocusFlow looks for the same approved Mac if its local address changes. An old Windows link without a recorded device role may need one more approval on the Mac.
 
-The Mac is the main copy. After reconnecting, independent changes such as two new one-off tasks can merge. If both devices changed the same record or both changed related work such as recurring tasks, points or project steps, FocusFlow keeps both versions and pauses sync. Use **Save a copy and show backups** to keep a checked Windows snapshot. **Back up Windows and use Mac data** keeps the Windows version in a checked backup before switching to the Mac. You can review a saved Windows copy in a separate workspace and bring the edits you want into the main copy.
+The Mac is the main copy. After reconnecting, independent changes can merge. For a conflicting task or week note, both versions appear in Settings. Choose the note to keep while other tasks can sync. When related work still needs review, **Save a copy and show backups** keeps a checked Windows snapshot. **Back up Windows and use Mac data** keeps the Windows version before switching to the Mac.
 
-**Disconnect** removes the Windows link and opens the connection screen. The Windows copy and the old standalone workspace stay in their own folders. **Remove access** on the Mac ends a paired session, including one that was disconnected while the Mac was unreachable.
+**Disconnect** removes the Windows link. Choose **Open saved copy** to continue using the last verified Windows workspace locally. **Remove access** on the Mac ends a paired session and prevents it from sending more changes.
 
 ### Open on iPhone or iPad
 
 On the Mac, choose **Settings > Device sharing > Connect an iPhone or iPad**. FocusFlow starts sharing on the local network and opens the Mac share menu with a private link. AirDrop it or copy it to Safari on the device. Each invitation works once for five minutes. Use one for each device. After pairing, bookmark the regular address in Safari or add it to the Home Screen. New browser enrolments renew their session while the browser retains its saved device key. **Pause sharing** preserves enrolled devices. **Remove access** ends the selected device's access.
 
 For the default local address, each Apple device must trust the Mac's certificate once. On the Mac, open **First time on this device?** and AirDrop the public certificate profile to your own device. Install the received profile in Settings. Then open **Settings > General > About > Certificate Trust Settings** and turn on trust for the FocusFlow certificate. Open a fresh invitation in Safari. [Apple's certificate instructions](https://support.apple.com/en-us/102390)
+
+On the first connection, leave the page open until Device sharing shows that the working copy is saved. The same browser can then open, read and save while the Mac is offline. Device sharing shows the changes waiting for the Mac and the last confirmed sync. Use **Export this working copy** for a file that the desktop can import. Use **Save a recovery copy** to save the confirmed records and pending changes together. Clearing Safari data can remove edits that only exist on that device.
 
 #### Optional trusted hostname
 
@@ -240,14 +242,14 @@ For the default local address, each Apple device must trust the Mac's certificat
    | `fullchain.pem` | The leaf certificate followed by the intermediate certificates |
    | `privkey.pem` | The matching unencrypted private key, readable only by your Mac user |
 
-3. On the Mac, use **Device sharing > Network settings > Check network again** after adding or renewing the files. The address under **iPhone and iPad** includes `:42871`. Devices that can resolve the hostname and trust its certificate can open the link immediately.
+3. On the Mac, use **Device sharing > Network settings > Check network again** after adding or renewing the files. The browser address in **Network settings** includes `:42871`. Devices that can resolve the hostname and trust its certificate can open the link immediately.
 
 ### Everyday use and recovery
 
 - Add a task on one device, then switch to another or leave its page visible for the next refresh. Refresh checks run while pages are visible. The points and review pages can update even when the Today task list did not change.
-- Start a timer on any device and stop it on another after the timer has synced. Two offline changes to the same timer can require review. If the host date changes during a timer, cancel it and record the activity separately with the date you intend. Review prompts and folded views are per device. Language and startup workspace are shared. Other display and sound choices can be set on each paired device.
-- If a task note, step result, week note or project background changed while being edited elsewhere, compare the saved text with your draft before saving. Keep the editor open during a connection loss. If a reply was lost, FocusFlow checks whether the Mac accepted the request. A browser can only save while it can reach the Mac.
+- Start a timer on any device and stop it on another after the timer has synced. Two offline changes to the same timer can require review. A timed habit is recorded on the day the timer started, including when it runs past midnight. Review prompts and folded views are per device. Language and startup workspace are shared. Other display and sound choices can be set on each paired device.
+- If a task note, step result, week note or project background changed while being edited elsewhere, compare the saved text with your draft before saving. Changes saved on a paired device wait for the Mac when it is offline. If the Mac changed the same record, check **Device sharing** for the saved versions and available recovery actions.
 - Use the Mac desktop for backup, restore, folder choices, AI apps, GitHub sign-in and publication. Notifications come from the Mac. The web app runs in Safari on iOS and iPadOS 16.4 or later, or a current Windows browser.
-- Keep the Mac awake and connected to the same local network. Closing the FocusFlow window leaves the app in the menu bar. **Start at login** can reopen it after sign-in. A guest Wi-Fi network may block device-to-device access.
-- If the Mac gets a new local address, use **Network settings** to choose it. Pair again to use the new address. If you configured a trusted hostname, update its local DNS record.
-- The active database should be in a local folder outside iCloud Drive or OneDrive. Keep a checked Mac backup outside the host as well. Restoring a file replaces one workspace. After restoring or moving the Mac database, verify its path and balance before enabling sharing and pairing again.
+- Initial setup and syncing need the Mac on the same local network. Closing the FocusFlow window leaves the app in the menu bar. **Start at login** can reopen it after sign-in. A guest Wi-Fi network may block device-to-device access.
+- FocusFlow keeps its local browser hostname and follows address changes on the approved local network. If the Mac moves to another network, choose the new address in **Network settings**. If you configured a custom hostname, update its local DNS record.
+- The active database should be in a local folder outside iCloud Drive or OneDrive. Keep a checked Mac backup outside the host as well. A verified folder move keeps device trust. After restoring a file that replaces the workspace, check the data before sharing it again.

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 
@@ -23,20 +23,35 @@ export function productName(): string {
 export function productRoot(fallback?: string, home = homedir(), platform: NodeJS.Platform = process.platform, name = productName()): string {
   if (platform !== 'darwin') return join(localDataDirectory(fallback), 'FocusFlow');
   const tools = join(home, 'Documents', 'tools data'), named = join(tools, name);
-  if (existsSync(named)) return named;
-  let found: string | undefined;
+  const marked = (folder: string) => {
+    try { return readFileSync(join(folder, MARK), 'utf8').trim() === APP_ID; }
+    catch { return false; }
+  };
+  if (marked(named)) return named;
+  let folders: string[] = [];
   try {
-    found = readdirSync(tools, { withFileTypes: true }).filter(entry => entry.isDirectory())
-      .map(entry => join(tools, entry.name)).find(folder => readFileSync(join(folder, MARK), 'utf8').trim() === APP_ID);
-  } catch { /* No folder yet, or one without a mark. */ }
-  return found ?? named;
+    folders = readdirSync(tools, { withFileTypes: true }).filter(entry => entry.isDirectory())
+      .map(entry => join(tools, entry.name)).filter(marked);
+  } catch (error) {
+    if (!(error instanceof Error) || !('code' in error) || error.code !== 'ENOENT') throw error;
+  }
+  if (folders.length > 1) throw new Error('More than one FocusFlow data folder was found. Keep both until the active folder is verified.');
+  return folders[0] ?? named;
 }
 // Makes the Mac folder on the first start and marks it. What an earlier version kept in Application Support is
 // copied there once; the old folder stays as it was.
 export function prepareRoot(root: string, home = homedir(), platform: NodeJS.Platform = process.platform): void {
   if (platform !== 'darwin') return;
   const earlier = join(home, 'Library', 'Application Support', 'FocusFlow');
-  if (!existsSync(root) && existsSync(earlier)) cpSync(earlier, root, { recursive: true, errorOnExist: true, force: false });
+  if (!existsSync(root) && existsSync(earlier)) {
+    mkdirSync(dirname(root), { recursive: true });
+    const stage = mkdtempSync(join(dirname(root), '.focusflow-migration-'));
+    const stagedRoot = join(stage, 'data');
+    cpSync(earlier, stagedRoot, { recursive: true, errorOnExist: true, force: false });
+    writeFileSync(join(stagedRoot, MARK), APP_ID + '\n');
+    renameSync(stagedRoot, root);
+    rmdirSync(stage);
+  }
   mkdirSync(root, { recursive: true });
   if (!existsSync(join(root, MARK))) writeFileSync(join(root, MARK), APP_ID + '\n');
 }

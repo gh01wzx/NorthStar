@@ -8,21 +8,25 @@ import { readDeviceStatus, recoverReceipts, remoteWorkspace, sendWorkspaceReques
 import { t } from './locale.ts';
 import { enrolBrowser, renewBrowserSession } from './browser-enrolment.ts';
 import { BrowserConnectionStatus } from './BrowserConnectionStatus.tsx';
+import { OfflineBrowserConnection } from './OfflineBrowserConnection.tsx';
+import { browserWorkspace } from './browser-workspace.ts';
 
 setWorkspaceSender(sendWorkspaceRequest);
 
 export function DeviceConnection({ children }: { children: ReactNode }) {
   return windowsWorkspace() ? <WindowsDeviceConnection>{children}</WindowsDeviceConnection>
-    : <BrowserConnection>{children}</BrowserConnection>;
+    : browserWorkspace() ? <OfflineBrowserConnection>{children}</OfflineBrowserConnection>
+      : <BrowserConnection>{children}</BrowserConnection>;
 }
 
 function WindowsDeviceConnection({ children }: { children: ReactNode }) {
   const linked = remoteWorkspace();
   const disconnected = disconnectedWindows();
+  const savedCopy = document.documentElement.dataset.windowsCopy === 'true';
   const [status, setStatus] = useState<WindowsReplicationStatus>();
   useEffect(() => {
     if (!linked && !disconnected) return;
-    if (disconnected) { void reportInterfaceReady().catch(() => {}); return; }
+    if (disconnected) void reportInterfaceReady().catch(() => {});
     let active = true, polling = false;
     async function poll() {
       if (polling) return;
@@ -55,7 +59,7 @@ function WindowsDeviceConnection({ children }: { children: ReactNode }) {
   }
   const starting = linked && !status;
   const blocked = disconnected || linked && status && !status.ready;
-  return <WindowsConnectionStatus.Provider value={{ linked, status, sync: async action => {
+  return <WindowsConnectionStatus.Provider value={{ linked: linked && !savedCopy, status, sync: async action => {
     const next = await windowsReplication(action);
     apply(next);
     return next;

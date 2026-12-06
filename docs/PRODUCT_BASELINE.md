@@ -78,9 +78,9 @@ FocusFlow never presses send, drives another app's window, starts the next step 
 - GitHub releases: an unsigned Windows x64 installer and an Apple silicon disk image. No signing, notarization or automatic updates. Running from source stays supported.
 - Each launcher rebuilds only when the source changed and opens the everyday profile.
 - Existing data keeps checked migration backups and a way to restore to a new path.
-- One Mac can share its workspace with the owner's paired Windows desktop app or browsers over HTTPS on the local network. The Mac keeps the authoritative database and supplies the calendar. Windows works from a separate persistent copy and syncs safe changes on reconnect. Both copies are kept when a change needs review. Browsers save while they can reach the Mac.
+- One Mac can share its workspace with the owner's paired Windows app or browsers over HTTPS on the local network. The Mac supplies the calendar and keeps the confirmed database. After the first checked download, Windows and browsers can read and save locally and sync on reconnect. Both versions are kept when a change needs review.
 - Host management, native integrations and reminders stay on the Mac for a shared workspace.
-- Out of scope: native mobile builds, offline browser writes, remote notifications, cloud sync, in-app accounts, more than one user, unattended runs, merges or deploys, complex calendars and unlimited nesting.
+- Out of scope: native mobile builds, remote notifications, cloud sync, in-app accounts, more than one user, unattended runs, merges or deploys, complex calendars and unlimited nesting.
 
 ## Done means
 

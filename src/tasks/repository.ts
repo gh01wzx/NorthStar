@@ -2,6 +2,8 @@ import type { WorkspaceDatabase } from '../database/workspace-db.ts';
 import { parseTask, parseRecurrenceRule } from '../shared/task-codec.ts';
 import type { RecurrenceRule, Task, TaskResolution } from '../shared/tasks.ts';
 import { WEEKDAYS } from '../shared/weekdays.ts';
+import { HISTORY_PAGE } from '../shared/history.ts';
+import type { HistoryRange } from '../shared/history.ts';
 
 function storedRule(value: unknown): RecurrenceRule {
   if (typeof value !== 'object' || value === null || !('weekdaysMask' in value)) throw new Error('Invalid stored schedule.');
@@ -48,6 +50,11 @@ export function createTaskRepository(db: WorkspaceDatabase) {
   return {
     listPendingTasks: () => pendingTasks.all().map(parseTask),
     listRecentHistory: (limit: number) => recentHistory.all(limit).map(parseTask),
+    historyPage({ from, to, after, id }: HistoryRange) {
+      return db.prepare(taskColumns + ` WHERE t.status!='pending' AND t.planned_date BETWEEN ? AND ?
+        AND (t.planned_date,t.id)<(?,?) ORDER BY t.planned_date DESC,t.id DESC LIMIT ?`)
+        .all(from, to, after, id, HISTORY_PAGE + 1).map(parseTask);
+    },
     listActiveRules: () => activeRules.all().map(storedRule),
     listDueRules: (today: string) => dueRules.all(today).map(storedRule),
     listPendingOccurrences: (before?: string) =>

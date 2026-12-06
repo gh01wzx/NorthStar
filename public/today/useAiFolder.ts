@@ -15,7 +15,7 @@ export function useAiFolder(today: string | undefined) {
     const timer = setTimeout(() => {
       tried.current = today;
       void readAiFolder().then(async status => {
-        if (status.folder && (!status.written || localDay(new Date(status.written)) !== today)) await updateAiFolder(today);
+        if (status.folder && (!status.written || localDay(new Date(status.written)) !== today)) await updateAiFolder();
       }).catch(() => {});
     }, 8000);
     return () => clearTimeout(timer);

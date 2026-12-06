@@ -55,11 +55,10 @@ export function DeviceSettings() {
     {state && <>
       <h3>{t('iPhone and iPad')}</h3>
       <div className="actions">
-        <button type="button" className="primary" disabled={busy || !state.enabled && !state.networks.length} onClick={() => void run(async () => {
+        <button type="button" className="primary" disabled={busy || !state.enabled && !address} onClick={() => void run(async () => {
           setInvitation(await makeBrowserLink(address)); read(await deviceSettings());
         })}>{t('Connect an iPhone or iPad')}</button>
       </div>
-      {!!state.browserOrigin && <p><code className="device-address">{state.browserOrigin}</code></p>}
       {invitation && <>
         <p>{t('Open this link in Safari. It works once and expires in five minutes.')}</p>
         <p><code className="device-address">{invitation.link}</code></p>
@@ -96,8 +95,9 @@ export function DeviceSettings() {
           <p>{t('Mac local network address')} <code>{state.address}</code></p>
         </>}
       </section>}
-      <details>
+      <details open={!state.enabled && state.networks.length > 1 && !address || undefined}>
         <summary>{t('Network settings')}</summary>
+        {!!state.browserOrigin && <p><code className="device-address">{state.browserOrigin}</code></p>}
         <form className="step-form" onSubmit={event => {
         event.preventDefault();
         void run(async () => { read(await deviceSettings({ address, enabled: true })); setInvitation(undefined); });

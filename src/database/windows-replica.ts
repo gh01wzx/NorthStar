@@ -1,11 +1,12 @@
-import { createHash } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
-import { inTransaction } from './connection.ts';
+import type { WorkspaceDatabase } from './workspace-db.ts';
+import { inTransaction } from './workspace-transaction.ts';
 import { SCHEMA_VERSION } from './schema.ts';
+import type { ReplicaImage } from '../shared/browser-workspace.ts';
+import type { WindowsNoteConflict } from '../shared/devices.ts';
+export type { ReplicaImage } from '../shared/browser-workspace.ts';
 
 type Cell = string | number | null;
 type Row = Cell[];
-export type ReplicaImage = Record<string, Row[]>;
 
 export const REPLICA_VERSION = SCHEMA_VERSION;
 export const REPLICA_LIMIT = 32 * 1024 * 1024;
@@ -25,7 +26,6 @@ const separate = ['personal_week_notes', 'ideal_life', 'personal_preferences'] a
 const macReads = ['publication_batches', 'issue_publications', 'linked_work'] as const;
 const names = [...work, ...separate, ...macReads];
 const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
-export const replicaHash = (image: ReplicaImage) => createHash('sha256').update(JSON.stringify(image)).digest('hex');
 const settingsPart = (value: Cell | undefined): Record<string, unknown> => JSON.parse(String(value ?? '{}'));
 const keys = (columns: number[], row: Row) => JSON.stringify(columns.map(index => row[index]));
 const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
@@ -45,7 +45,7 @@ function sharedSettings(row: Row): Row {
 
 export class ReplicaConflict extends Error {}
 
-export function createReplicaRepository(db: DatabaseSync) {
+export function createReplicaRepository(db: WorkspaceDatabase) {
   const tables = names.map(name => {
     const metadata = db.prepare('PRAGMA table_info(' + name + ')').all();
     const columns = metadata.map(column => String(column.name));
@@ -98,6 +98,52 @@ export function createReplicaRepository(db: DatabaseSync) {
     }));
   }
 
+  function changes(before: ReplicaImage, after: ReplicaImage) {
+    return tables.flatMap(({ name, primary }) => {
+      if (name === 'project_trail' || name === 'personal_plan_versions') return [];
+      const original = byKey(primary, before[name]!), edited = byKey(primary, after[name]!);
+      return [...new Set([...original.keys(), ...edited.keys()])].flatMap(key => {
+        const row = original.get(key) ?? null, next = edited.get(key) ?? null;
+        return same(row, next) ? [] : [{ table: name, key, before: row }];
+      });
+    });
+  }
+
+  const noteTables = ['task_notes', 'personal_week_notes'] as const;
+  function noteReview(base: ReplicaImage, local: ReplicaImage, mac: ReplicaImage, kept: string[]): WindowsNoteConflict[] {
+    const notes: WindowsNoteConflict[] = [];
+    for (const name of noteTables) {
+      const original = byKey([0], base[name]!), windows = byKey([0], local[name]!), host = byKey([0], mac[name]!);
+      for (const rowKey of new Set([...windows.keys(), ...host.keys()])) {
+        const left = windows.get(rowKey), right = host.get(rowKey), before = original.get(rowKey);
+        const item = String((left ?? right)![0]);
+        const key = name + ':' + rowKey;
+        const localText = String(left?.[1] ?? ''), hostText = String(right?.[1] ?? ''), initial = String(before?.[1] ?? '');
+        if (localText === hostText || !(kept.includes(key) || localText !== initial && hostText !== initial)) continue;
+        const task = name === 'task_notes' ? mac.tasks!.find(row => row[0] === item) : undefined;
+        if (name === 'task_notes' && (!task || !local.tasks!.some(row => row[0] === item))) continue;
+        notes.push({ key, label: task ? String(task[1]) : item, windows: localText, mac: hostText });
+      }
+    }
+    return notes;
+  }
+
+  function takeNotes(image: ReplicaImage, from: ReplicaImage, keysToUse: string[]): ReplicaImage {
+    if (!keysToUse.length) return image;
+    const result = { ...image };
+    for (const name of noteTables) {
+      const updates = keysToUse.filter(key => key.startsWith(name + ':')).map(key => key.slice(name.length + 1));
+      if (!updates.length) continue;
+      const rows = byKey([0], result[name]!), source = byKey([0], from[name]!);
+      for (const key of updates) {
+        const row = source.get(key);
+        if (row) rows.set(key, row); else rows.delete(key);
+      }
+      result[name] = sorted(rows);
+    }
+    return result;
+  }
+
   function reconcileCatchUp(base: ReplicaImage, local: ReplicaImage, host: ReplicaImage): ReplicaImage {
     const { columns } = tables.find(table => table.name === 'tasks')!;
     const recurrence = columns.indexOf('recurrence_id');
@@ -126,7 +172,9 @@ export function createReplicaRepository(db: DatabaseSync) {
     const name = 'personal_entries';
     // Only observations against disjoint stable habits may bypass the shared
     // ledger conflict. Other domain changes follow the conservative merge.
-    if (work.some(table => table !== name && (!same(base[table], local[table]) || !same(base[table], host[table])))) return;
+    const related = ['tasks', 'recurrence_rules', 'task_exceptions', 'personal_scoring', 'personal_plan_versions', 'personal_rewards',
+      'personal_date_corrections', 'habit_pauses', 'workspace_timer'] as const;
+    if (related.some(table => !same(base[table], local[table]) || !same(base[table], host[table]))) return;
     const columns = tables.find(table => table.name === name)!.columns;
     const original = byKey([0], base[name]!);
     const additions = (image: ReplicaImage) => {
@@ -247,6 +295,21 @@ export function createReplicaRepository(db: DatabaseSync) {
     }
     const changed = tables.filter(({ name }) => !same(before[name], after[name]));
     if (!changed.length) { inTransaction(db, finish); return; }
+    const ledger = changed.find(table => table.name === 'personal_entries');
+    if (isHost && ledger) {
+      const original = byKey([0], before.personal_entries!), proposed = byKey([0], after.personal_entries!);
+      for (const [key, row] of original) {
+        const next = proposed.get(key);
+        if (!next || ledger.columns.some((name, index) => name !== 'day' && name !== 'subject' && row[index] !== next[index])) throw new ReplicaConflict();
+      }
+      for (const [key, row] of proposed) {
+        if (original.has(key)) continue;
+        const value = Object.fromEntries(ledger.columns.map((name, index) => [name, row[index]]));
+        const quantity = Number(value.minutes), rate = Number(value.rate), amount = Number(value.amount);
+        if (value.kind === 'earn' && (quantity < 0 || rate < 0 || amount < 0 || quantity > 0 && quantity * rate !== amount)
+          || value.kind === 'redeem' && (quantity !== 0 || rate < 1 || amount !== -rate)) throw new ReplicaConflict();
+      }
+    }
 
     // Apply observations from the original business transactions. Turning triggers and
     // cascades off for this one transaction avoids generating a second history, or cascading
@@ -273,13 +336,17 @@ export function createReplicaRepository(db: DatabaseSync) {
           }
         }
         if (db.prepare('PRAGMA foreign_key_check').get()) throw new ReplicaConflict();
+        if (isHost && ledger && db.prepare(`SELECT 1 FROM personal_entries e JOIN personal_rewards r ON r.id=e.subject
+          WHERE r.once_only=1 AND e.kind='redeem'
+            AND NOT EXISTS (SELECT 1 FROM personal_entries x WHERE x.reference=e.id AND x.kind='reverse')
+          GROUP BY e.subject HAVING COUNT(*)>1`).get()) throw new ReplicaConflict();
         for (const trigger of triggers) db.exec(String(trigger.sql));
         if (!same(image(), after)) throw new ReplicaConflict();
         finish();
       });
     } finally { db.exec('PRAGMA foreign_keys=ON'); }
   }
-  return { image, parse, merge, update, state: () => state.get()?.state,
+  return { image, parse, merge, update, changes, noteReview, takeNotes, state: () => state.get()?.state,
     save: (value: unknown) => save.run(JSON.stringify(value)),
     receipt: (id: string) => receipt.get(id)?.fingerprint,
     saveReceipt: (id: string, fingerprint: string) => saveReceipt.run(id, fingerprint) };
