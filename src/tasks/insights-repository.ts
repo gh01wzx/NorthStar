@@ -1,9 +1,9 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { WorkspaceDatabase } from '../database/workspace-db.ts';
 import { localDay } from '../shared/calendar.ts';
 import type { Activity, InsightData, Log, Occurrence, PlanVersion } from '../shared/insights.ts';
 
 // SQL for the reviews: the saved records as they are, with each log net of its corrections.
-export function createInsightRepository(db: DatabaseSync, dayOf = localDay) {
+export function createInsightRepository(db: WorkspaceDatabase, dayOf = localDay) {
   const changes = db.prepare('SELECT total_changes() AS count');
   return {
     data(today: string): InsightData {

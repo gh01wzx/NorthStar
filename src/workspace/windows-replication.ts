@@ -21,14 +21,19 @@ export function createReplicaHost(store: Store, authority: string, timeZone: str
       snapshotAt = Date.now();
     }).finally(() => { snapshot = undefined; });
   }
-  function head() {
+  let cached: ReturnType<typeof buildHead> | undefined;
+  function buildHead(revision: number) {
     const image = repository.image();
-    const digest = replicaHash(image);
-    return { version, authority, timeZone, digest, image };
+    return { revision, version, authority, timeZone, digest: replicaHash(image), image };
+  }
+  function head() {
+    const revision = store.devices.revision();
+    if (cached?.revision !== revision) cached = buildHead(revision);
+    return cached;
   }
   return {
     read(known: string) {
-      const { image, ...info } = head();
+      const { image, revision: _revision, ...info } = head();
       if (info.digest === known) return info;
       if (Buffer.byteLength(JSON.stringify(image)) > REPLICA_LIMIT - 1024) throw new HttpError(413, 'The shared workspace is too large to sync.');
       return { ...info, image };
@@ -78,8 +83,22 @@ type Saved = { version: number; authority: string; timeZone: string; base: Repli
 export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeof createWindowsClient>>) {
   const repository = store.replica();
   const raw = repository.state();
-  let saved: Saved | undefined = typeof raw === 'string' ? JSON.parse(raw) as Saved : undefined;
-  let phase: WindowsReplicationStatus['phase'] = 'connecting';
+  let saved: Saved | undefined;
+  let recovery = false;
+  if (typeof raw === 'string') {
+    try {
+      const value = JSON.parse(raw) as Saved;
+      if (typeof value.authority !== 'string' || !REPLICA_HASH.test(value.authority) || typeof value.timeZone !== 'string') throw new Error('INVALID_REPLICA_STATE');
+      new Intl.DateTimeFormat('en', { timeZone: value.timeZone });
+      repository.parse(value.base);
+      if (value.pending) {
+        repository.parse(value.pending.local);
+        repository.parse(value.pending.image);
+      }
+      saved = value;
+    } catch { recovery = true; }
+  }
+  let phase: WindowsReplicationStatus['phase'] = recovery ? 'error' : 'connecting';
   let revision = -1, dirty = false;
   let running: Promise<void> | undefined;
   let backingUp: Promise<unknown> | undefined;
@@ -87,7 +106,7 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
   let localVersion = 0;
   const detected = () => store.devices.revision();
   const set = (next: Saved) => { repository.save(next); saved = next; };
-  const ready = () => !!saved && saved.version === version;
+  const ready = () => !!saved;
   const localImage = () => repository.image();
   function backupPending(force = false) {
     if (backingUp) return backingUp;
@@ -99,17 +118,17 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
   }
 
   function status(): WindowsReplicationStatus {
-    if (ready() && revision !== detected()) {
-      dirty = replicaHash(localImage()) !== replicaHash(saved!.base) || !!saved!.pending;
+    if (saved && revision !== detected()) {
+      dirty = replicaHash(localImage()) !== replicaHash(saved.base) || !!saved.pending;
       revision = detected();
     }
-    return { phase, ready: ready(), pending: dirty, lastSync: saved?.syncedAt ?? 0, revision: localVersion + detected(),
+    return { phase, ready: ready(), pending: dirty || recovery, lastSync: saved?.syncedAt ?? 0, revision: localVersion + detected(),
       timeZone: saved?.timeZone ?? '' };
   }
 
   async function exchange(replace: boolean) {
-    if (!link.status().configured) return;
-    if (saved && !ready()) { phase = 'update'; return; }
+    if (!link.status().configured || recovery) return;
+    if (saved && saved.version !== version) { phase = 'update'; return; }
     try {
       const replacementBase = replace && replicaHash(localImage());
       if (saved?.pending && !replace) {
@@ -158,6 +177,8 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
       if (failure instanceof ReplicaReply) return;
       if (failure instanceof ReplicaConflict) phase = 'conflict';
       else if (failure instanceof HttpError && failure.status === 401) phase = 'pair';
+      else if (failure instanceof HttpError && failure.status === 423) phase = 'credentials';
+      else if (failure instanceof HttpError && failure.status === 495) phase = 'identity';
       else if (failure instanceof HttpError && failure.status === 503) phase = 'offline';
       else phase = 'error';
     } finally {
@@ -176,7 +197,7 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
 
   function phaseFor(code: number) {
     if (code === 200) return false;
-    phase = code === 401 || code === 403 ? 'pair' : code === 404 || code === 426 ? 'update'
+    phase = code === 401 ? 'pair' : code === 404 || code === 426 ? 'update'
       : code === 412 ? 'different' : code === 422 ? 'conflict' : code === 503 ? 'offline' : 'error';
     return true;
   }

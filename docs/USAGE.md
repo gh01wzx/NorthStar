@@ -217,7 +217,7 @@ Connect your devices to the same Wi-Fi or local network. The Mac keeps the tasks
 2. On Windows, open **Settings > Device sharing > Connect to Mac**. FocusFlow looks for the Mac right away. If it does not appear, use **Enter the Mac address** with the local address shown on the Mac.
 3. Compare the number on both screens. If it matches, choose **Allow** on the Mac and **Numbers match** on Windows. Otherwise, cancel and start a new request.
 
-The first connection downloads a separate Windows copy. After that, Windows can reopen it and save new changes while the Mac is offline. **Settings > Device sharing** shows the connection, last confirmed sync and whether Windows has pending changes. **Sync now** checks immediately. Update both computers to this version and pair once again if Windows used an earlier version of sharing.
+The first connection downloads a separate Windows copy. After that, Windows can reopen it and save new changes while the Mac is offline. **Settings > Device sharing** shows the connection, last confirmed sync and whether Windows has pending changes. **Sync now** checks immediately. FocusFlow looks for the same approved Mac if its local address changes. An old Windows link without a recorded device role may need one more approval on the Mac.
 
 The Mac is the main copy. After reconnecting, independent changes such as two new one-off tasks can merge. If both devices changed the same record or both changed related work such as recurring tasks, points or project steps, FocusFlow keeps both versions and pauses sync. Use **Save a copy and show backups** to keep a checked Windows snapshot. **Back up Windows and use Mac data** keeps the Windows version in a checked backup before switching to the Mac. You can review a saved Windows copy in a separate workspace and bring the edits you want into the main copy.
 
@@ -225,7 +225,7 @@ The Mac is the main copy. After reconnecting, independent changes such as two ne
 
 ### Open on iPhone or iPad
 
-On the Mac, choose **Settings > Device sharing > Connect an iPhone or iPad**. FocusFlow starts sharing on the local network and opens the Mac share menu with a private link. AirDrop it or copy it to Safari on the device. Each invitation works once for five minutes. Use one for each device. After pairing, bookmark the regular address in Safari or add it to the Home Screen. Browser access lasts up to 90 days, and **Remove access** can end it early.
+On the Mac, choose **Settings > Device sharing > Connect an iPhone or iPad**. FocusFlow starts sharing on the local network and opens the Mac share menu with a private link. AirDrop it or copy it to Safari on the device. Each invitation works once for five minutes. Use one for each device. After pairing, bookmark the regular address in Safari or add it to the Home Screen. New browser enrolments renew their session while the browser retains its saved device key. **Pause sharing** preserves enrolled devices. **Remove access** ends the selected device's access.
 
 For the default local address, each Apple device must trust the Mac's certificate once. On the Mac, open **First time on this device?** and AirDrop the public certificate profile to your own device. Install the received profile in Settings. Then open **Settings > General > About > Certificate Trust Settings** and turn on trust for the FocusFlow certificate. Open a fresh invitation in Safari. [Apple's certificate instructions](https://support.apple.com/en-us/102390)
 

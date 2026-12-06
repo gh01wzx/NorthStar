@@ -1,9 +1,9 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { WorkspaceDatabase } from '../database/workspace-db.ts';
 import type { Kept } from '../shared/book.ts';
 import type { Persona, Trait } from '../shared/personas.ts';
 
 // SQL for personas, the lines that say what they do, and the life the owner wants.
-export function createPersonaRepository(db: DatabaseSync) {
+export function createPersonaRepository(db: WorkspaceDatabase) {
   const personas = db.prepare('SELECT id,name,created_at AS createdAt FROM personas ORDER BY created_at,rowid');
   const traits = db.prepare('SELECT id,persona_id AS personaId,text,proof,source,kept,lost,retired_at AS retiredAt,created_at AS createdAt FROM persona_traits ORDER BY created_at,rowid');
   return {

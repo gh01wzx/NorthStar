@@ -48,7 +48,9 @@ function Workspace() {
       apply(value);
       setSettings(value);
       setWorkspace(value.start);
-      if (!remoteWorkspace() && value.start === 'projects') void createTaskClient().read().then(() => reportInterfaceReady()).catch(() => {});
+      if ((!remoteWorkspace() || document.documentElement.dataset.windowsClient === 'true') && value.start === 'projects') {
+        void createTaskClient().read().then(() => reportInterfaceReady()).catch(() => {});
+      }
     }).catch(() => {
       if (active) { setReadError(true); setWorkspace('personal'); }
     });

@@ -98,7 +98,58 @@ export function createReplicaRepository(db: DatabaseSync) {
     }));
   }
 
+  function reconcileCatchUp(base: ReplicaImage, local: ReplicaImage, host: ReplicaImage): ReplicaImage {
+    const { columns } = tables.find(table => table.name === 'tasks')!;
+    const recurrence = columns.indexOf('recurrence_id');
+    const status = columns.indexOf('status');
+    const created = columns.indexOf('created_at');
+    const resolved = columns.indexOf('resolved_at');
+    const sameLedger = same(base.personal_entries, local.personal_entries) && same(base.personal_entries, host.personal_entries);
+    const known = byKey([0], base.tasks!);
+    const current = byKey([0], host.tasks!);
+    const normalized = local.tasks!.map(row => {
+      const mac = current.get(keys([0], row));
+      if (!mac || row[recurrence] === null || row[status] !== mac[status]) return row;
+      const original = known.get(keys([0], row));
+      // Catch-up can reach the same terminal state at different times. Preserve
+      // Mac's timestamp when there are no competing ledger effects or row edits.
+      if (original && row[status] !== 'missed' && !(sameLedger && row[status] === 'completed')) return row;
+      const value = [...row];
+      if (!original) value[created] = mac[created]!;
+      value[resolved] = mac[resolved]!;
+      return same(value, mac) ? mac : row;
+    });
+    return { ...local, tasks: normalized };
+  }
+
+  function mergeIndependentObservations(base: ReplicaImage, local: ReplicaImage, host: ReplicaImage): Row[] | undefined {
+    const name = 'personal_entries';
+    // Only observations against disjoint stable habits may bypass the shared
+    // ledger conflict. Other domain changes follow the conservative merge.
+    if (work.some(table => table !== name && (!same(base[table], local[table]) || !same(base[table], host[table])))) return;
+    const columns = tables.find(table => table.name === name)!.columns;
+    const original = byKey([0], base[name]!);
+    const additions = (image: ReplicaImage) => {
+      const rows = byKey([0], image[name]!);
+      if ([...original].some(([id, row]) => !same(row, rows.get(id)))) return;
+      const extra = [...rows].filter(([id]) => !original.has(id)).map(([, row]) => row);
+      return extra.length && extra.every(row => row[columns.indexOf('kind')] === 'earn' && row[columns.indexOf('reference')] === null)
+        ? extra : undefined;
+    };
+    const left = additions(local), right = additions(host);
+    if (!left || !right) return;
+    const subject = columns.indexOf('subject');
+    const rightSubjects = new Set(right.map(row => row[subject]));
+    const rows = [...base[name]!, ...left, ...right];
+    const keyed = byKey([0], rows);
+    if (left.some(row => rightSubjects.has(row[subject])) || keyed.size !== rows.length) return;
+    return sorted(keyed);
+  }
+
   function merge(base: ReplicaImage, local: ReplicaImage, host: ReplicaImage): ReplicaImage {
+    local = reconcileCatchUp(base, local, host);
+    const observations = mergeIndependentObservations(base, local, host);
+    if (observations) local = { ...local, personal_entries: base.personal_entries! };
     // An ordinary task with no links or scoring can merge by ID. A task referenced
     // by any version stays with the records that drive its business rules.
     const recurrence = tables[0]!.columns.indexOf('recurrence_id');
@@ -129,6 +180,7 @@ export function createReplicaRepository(db: DatabaseSync) {
     // When both devices edit that work, keep both versions for the owner.
     if (localWork && hostWork && differs(local, host)) throw new ReplicaConflict();
     const combined: ReplicaImage = { ...(localWork ? local : host) };
+    if (observations) combined.personal_entries = observations;
     for (const name of macReads) combined[name] = host[name]!;
     type TaskBundle = Record<string, Row[]>;
     function bundles(image: ReplicaImage) {

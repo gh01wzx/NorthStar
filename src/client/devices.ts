@@ -9,7 +9,11 @@ export const shareBrowserProfile = () => request('device-settings/browser-profil
 export const refreshBrowserAddress = async () => await request('device-settings/browser-refresh', {}) as DeviceSettings;
 export const revokeDevice = async (id: string) => await request('device-settings/revoke', { id }) as DeviceSettings;
 export const deviceSession = async () => await request('device-session') as { paired: boolean };
-export const pairBrowser = (name: string, secret: string) => request('device-browser-pair', { name, secret });
+export const pairBrowser = async (name: string, secret: string, key: string, id: string) =>
+  await request('device-browser-pair', { name, secret, key, id }) as { deviceId?: string };
+
+export const renewBrowser = async (id: string, signature?: string) =>
+  await request('device-browser-renew', { id, signature }) as { nonce?: string; paired?: boolean };
 export const readTimer = async () => await request('timer') as WorkspaceTimer | null;
 export const changeTimer = async (action: 'start' | 'stop' | 'cancel', input: unknown) => await request('timer/' + action, input) as WorkspaceTimer | null;
 

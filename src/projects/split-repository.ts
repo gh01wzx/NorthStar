@@ -1,7 +1,7 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { WorkspaceDatabase } from '../database/workspace-db.ts';
 
 // SQL for the note a project, stage or step waits on, and for the smaller steps made from one.
-export function createSplitRepository(db: DatabaseSync) {
+export function createSplitRepository(db: WorkspaceDatabase) {
   return {
     note(subject: string) {
       const row = db.prepare('SELECT id,created_at AS createdAt FROM ai_notes WHERE subject=?').get(subject);

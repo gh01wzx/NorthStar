@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
 import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -44,7 +45,8 @@ function simulatedTransport() {
     return { origin: address, async close() { handlers.delete(address); await cancel?.(); dispose(); } };
   };
   async function send(url: string, init: RequestInit = {}, socket?: { remoteAddress?: string; encrypted?: boolean; localAddress?: string; servername?: string | false }) {
-    const path = new URL(url), upstream = path.origin === browserOrigin ? origin : path.origin;
+    const path = new URL(url);
+    const upstream = path.origin === browserOrigin ? `https://${socket?.localAddress ?? address}:${port}` : path.origin;
     const handler = handlers.get(upstream);
     if (!handler) throw new Error('Listener is closed');
     const headers = new Headers(init.headers);
@@ -237,7 +239,8 @@ async function windowsFixture(context: { after(fn: () => Promise<void>): void })
       return { status: reply.status, body: await reply.json() as unknown };
     },
   };
-  const options = { dataDirectory, clock: () => new Date(today + 'T12:00:00'), profileDirectory: windows, listen, windowsClient: client };
+  let now = new Date(today + 'T12:00:00');
+  const options = { dataDirectory, clock: () => now, profileDirectory: windows, listen, windowsClient: client };
   let app = await startWorkspaceServer(options);
   context.after(async () => { await app.close(); await rm(windows, { recursive: true, force: true }); });
   const local = (path: string, input?: unknown) => send(app.origin + path, input === undefined ? {} : post(input, app.origin));
@@ -265,7 +268,8 @@ async function windowsFixture(context: { after(fn: () => Promise<void>): void })
     goOffline: () => { online = false; },
     goOnline: () => { online = true; },
     dropNextReply: () => { loseReply = true; },
-    restart: async () => { await app.close(); app = await startWorkspaceServer(options); },
+    setTime: (value: Date) => { now = value; },
+    restart: async (before?: () => void) => { await app.close(); before?.(); app = await startWorkspaceServer(options); },
   };
 }
 
@@ -511,7 +515,114 @@ test('replacement of the host database shuts sharing down and old sessions canno
 });
 
 
-test('old proxy settings require opt-in and a changed LAN address requires a new browser pairing', async context => {
+test('Windows keeps a readable local task when the saved wire version is older', async context => {
+  const w = await windowsFixture(context);
+  assert.equal((await w.pair()).ready, true);
+  w.goOffline();
+  const task = await w.add(w.local, 'Only in the local copy');
+  await w.restart(() => {
+    writeFileSync(join(w.windows, 'data', 'tracker.db'), 'invalid independent test database');
+    const db = new DatabaseSync(join(w.windows, 'mac-replica', 'tracker.db'));
+    try {
+      const row = db.prepare('SELECT state FROM windows_replica WHERE singleton=1').get()!;
+      const metadata = JSON.parse(String(row.state));
+      metadata.version--;
+      db.prepare('UPDATE windows_replica SET state=? WHERE singleton=1').run(JSON.stringify(metadata));
+    } finally { db.close(); }
+  });
+  const state = await w.sync();
+  assert.equal(state.ready, true);
+  assert.equal(state.phase, 'update');
+  assert.equal(state.pending, true);
+  assert.ok((await json<TaskView>(w.local('/api/tasks'))).due.some(item => item.id === task.id));
+});
+
+test('independent offline observations and a shared recurring day converge', async context => {
+  const w = await windowsFixture(context);
+  async function habit(title: string) {
+    const response = await w.f.local('/api/recurrences', { title, plannedDate: today, frequency: 'daily',
+      category: 'habit', unit: 'minutes', mode: 'minutes', plan: { target: 5, rate: 100 } });
+    assert.equal(response.status, 201);
+    return (await json<{ view: TaskView }>(response)).view.due.find(item => item.title === title)!;
+  }
+  const reading = await habit('Reading'), walking = await habit('Walking');
+  assert.equal((await w.pair()).phase, 'connected');
+  w.goOffline();
+  const first = randomUUID(), second = randomUUID();
+  assert.equal((await w.local('/api/personal/log', { id: first, day: today, subject: reading.id, minutes: 10, unit: 'minutes' })).status, 200);
+  assert.equal((await w.f.local('/api/personal/log', { id: second, day: today, subject: walking.id, minutes: 10, unit: 'minutes' })).status, 200);
+  w.goOnline();
+  assert.equal((await w.sync()).phase, 'connected');
+  const entries = (await json<PersonalView>(w.f.local('/api/personal'))).entries;
+  assert.equal(entries.filter(entry => entry.id === first || entry.id === second).length, 2);
+
+  w.goOffline();
+  const next = new Date(today + 'T12:00:00');
+  next.setDate(next.getDate() + 1);
+  w.f.setTime(next);
+  w.setTime(new Date(+next + 120_000));
+  const taskIds = async (target: typeof w.local) => (await json<TaskView>(target('/api/tasks'))).due.map(item => item.id).sort();
+  assert.deepEqual(await taskIds(w.local), await taskIds(w.f.local));
+  w.goOnline();
+  assert.equal((await w.sync()).phase, 'connected');
+});
+
+test('browser renewal uses its enrolled key after cookie expiry and stops after revocation', async context => {
+  const f = await fixture(context);
+  await f.enable();
+  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const { link } = await json<{ link: string }>(f.local('/api/device-settings/browser-link', {}));
+  const secret = new URLSearchParams(new URL(link).hash.slice(1)).get('pair');
+  const browserId = randomUUID();
+  const pair = await f.send(browserOrigin + '/api/device-browser-pair', post({
+    name: 'Test browser', secret, id: browserId, key: publicKey.export({ type: 'spki', format: 'der' }).toString('base64url'),
+  }, browserOrigin));
+  assert.equal(pair.status, 200);
+  const { deviceId: id } = await json<{ deviceId: string }>(pair);
+  assert.equal(id, browserId);
+  const old = pair.headers.get('set-cookie')!.split(';')[0]!;
+  await f.restart(async () => {
+    const path = join(f.root, 'devices.json');
+    const value = JSON.parse(await readFile(path, 'utf8'));
+    value.devices.find((item: { id: string }) => item.id === id).expiresAt = Date.now() - 1;
+    await writeFile(path, JSON.stringify(value));
+  });
+  assert.equal((await f.remote('/api/tasks', old)).status, 401);
+  const renew = (input: unknown) => f.send(browserOrigin + '/api/device-browser-renew', post(input, browserOrigin));
+  const { nonce } = await json<{ nonce: string }>(renew({ id }));
+  const payload = Buffer.from(JSON.stringify(['FocusFlow browser session 1', browserOrigin, id, nonce]));
+  const signature = sign('sha256', payload, { key: privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url');
+  const response = await renew({ id, signature });
+  assert.equal(response.status, 200);
+  const session = response.headers.get('set-cookie')!.split(';')[0]!;
+  assert.equal((await f.remote('/api/tasks', session)).status, 200);
+  assert.equal((await renew({ id, signature })).status, 401);
+  await f.local('/api/device-settings/revoke', { id });
+  assert.equal((await renew({ id })).status, 401);
+  assert.equal((await f.remote('/api/tasks', session)).status, 401);
+});
+
+test('two browser invitations and a pause preserve independent device approvals', async context => {
+  const f = await fixture(context);
+  await f.enable();
+  const make = async () => new URL((await json<{ link: string }>(f.local('/api/device-settings/browser-link', {}))).link);
+  const first = await make(), second = await make();
+  async function accept(link: URL) {
+    const secret = new URLSearchParams(link.hash.slice(1)).get('pair');
+    const response = await f.send(browserOrigin + '/api/device-browser-pair', post({ secret }, browserOrigin));
+    assert.equal(response.status, 200);
+    return response.headers.get('Set-Cookie')!.split(';')[0]!;
+  }
+  const iPad = await accept(second), iPhone = await accept(first);
+  const paused = await json<DeviceSettings>(f.local('/api/device-settings', { enabled: false }));
+  assert.equal(paused.enabled, false);
+  assert.equal(paused.devices.length, 2);
+  await f.enable();
+  assert.equal((await f.remote('/api/tasks', iPad)).status, 200);
+  assert.equal((await f.remote('/api/tasks', iPhone)).status, 200);
+});
+
+test('old proxy settings require opt-in and the same private network keeps approved browsers', async context => {
   const f = await fixture(context);
   await f.restart(async () => {
     await writeFile(join(f.root, 'devices.json'), JSON.stringify({ origin: 'https://old.example.ts.net',
@@ -527,10 +638,11 @@ test('old proxy settings require opt-in and a changed LAN address requires a new
   f.setNetworks([{ ...firstNetwork, address: newAddress }]);
   assert.equal((await f.remote('/api/tasks', oldCookie)).status, 403);
   assert.equal((await json<DeviceSettings>(f.local('/api/device-settings'))).enabled, false);
-  const configured = await json<DeviceSettings>(f.local('/api/device-settings', { enabled: true, address: newAddress }));
+  await f.restart();
+  const configured = await json<DeviceSettings>(f.local('/api/device-settings'));
   assert.equal(configured.address, newAddress);
   assert.equal(configured.browserOrigin, browserOrigin);
-  assert.deepEqual(configured.devices, []);
+  assert.equal(configured.devices.length, 1);
   await assert.rejects(f.send(origin + '/api/tasks'));
-  assert.equal((await f.send(`https://${newAddress}:${port}/api/tasks`, { headers: { Cookie: oldCookie } })).status, 401);
+  assert.equal((await f.send(browserOrigin + '/api/tasks', { headers: { Cookie: oldCookie } }, { localAddress: newAddress })).status, 200);
 });

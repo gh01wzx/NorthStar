@@ -20,6 +20,8 @@ export function windowsStatusMessage(status?: WindowsReplicationStatus): string 
     case 'conflict': return 'Both versions are safe. Some changes need review.';
     case 'different': return 'The Mac workspace changed. Your Windows copy is still here.';
     case 'update': return 'Update FocusFlow on both computers.';
+    case 'credentials': return 'Windows could not read the saved Mac connection.';
+    case 'identity': return 'The Mac could not prove its saved identity. Verify the Mac before pairing again.';
     case 'error': return 'Sync paused. Your local copy was kept.';
     default: return status?.ready ? 'Connecting to the Mac.' : 'Waiting for the first copy from the Mac.';
   }
@@ -37,7 +39,7 @@ export function WindowsConnectionSettings() {
 
 export function WindowsConnection() {
   const { linked, status, sync } = useContext(WindowsConnectionStatus);
-  const needsPairing = status?.phase === 'pair';
+  const needsPairing = status?.phase === 'pair' || status?.phase === 'identity';
   const canResolve = status?.phase === 'conflict' || status?.phase === 'different';
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -71,17 +73,20 @@ export function WindowsConnection() {
   return <section className="settings-section">
       <h3>{t('Device sharing')}</h3>
       {!pairing ? <>
-        {host && <p>{t('Mac local network address')} <code>{host}</code></p>}
-        <p role="status">{t(linked ? windowsStatusMessage(status) : 'No Mac connected.')}</p>
+        <p>{t(linked ? windowsStatusMessage(status) : 'No Mac connected.')}</p>
+        {host && <details>
+          <summary>{t('Mac local network address')}</summary>
+          <p><code>{host}</code></p>
+        </details>}
         {linked && !!status?.lastSync && <p>{t('Last confirmed sync {0}', new Date(status.lastSync).toLocaleString(document.documentElement.lang))}</p>}
         {linked && status?.pending && <p>{t('Windows has changes waiting to sync.')}</p>}
         <div className="actions">{linked ? <>
-          {(needsPairing || status?.phase === 'offline') && <button type="button" className="secondary-button" disabled={busy} onClick={startPairing}>{t('Connect to Mac')}</button>}
+          {needsPairing && <button type="button" className="secondary-button" disabled={busy} onClick={startPairing}>{t('Connect to Mac')}</button>}
           {!needsPairing && <button type="button" className="primary" disabled={busy} onClick={() => void work(async () => {
               const next = await sync('sync');
               if (next.phase === 'connected' && !next.pending) setMessage('Synced with your Mac.');
             })}>{t('Sync now')}</button>}
-          {status?.ready && <button type="button" className="secondary-button" disabled={busy} onClick={() => void work(async () => {
+          {(status?.ready || status?.pending) && <button type="button" className="secondary-button" disabled={busy} onClick={() => void work(async () => {
             await showWindowsBackups();
           })}>{t('Save a copy and show backups')}</button>}
           {canResolve && <button type="button" className="secondary-button" disabled={busy} onClick={() => setReplace(true)}>

@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { addDays, localDay, validDate } from '../shared/calendar.ts';
 import { FREQUENCIES, monthsBetween, SCHEDULE_LEAD_DAYS } from '../shared/tasks.ts';
 import type { Frequency, RecurrenceRule } from '../shared/tasks.ts';
@@ -7,7 +6,7 @@ import type { TaskRepository } from './repository.ts';
 import { TaskInputError } from './validation.ts';
 
 // The caller saves this change and the rest of the plan in one database transaction.
-export function editSchedule(tasks: TaskRepository, rule: RecurrenceRule, input: unknown, now: Date) {
+export function editSchedule(tasks: TaskRepository, rule: RecurrenceRule, input: unknown, now: Date, nextId: () => string) {
   if (rule.stoppedAt || !input || typeof input !== 'object') throw new TaskInputError('Open an active plan to change its schedule.');
   const { frequency, weekdays, date, previous } = input as Record<string, unknown>;
   const today = localDay(now);
@@ -23,7 +22,7 @@ export function editSchedule(tasks: TaskRepository, rule: RecurrenceRule, input:
   tasks.clearUnstarted(rule.id, date);
   // The old schedule continues until the effective date.
   for (let day = rule.nextDate; day !== null && day < date; day = nextScheduledDate(day, rule.frequency, rule.weekdays, scheduleDay(rule))) {
-    tasks.insertTask({ id: randomUUID(), title: rule.title, plannedDate: day, status: 'pending', createdAt: now.toISOString(),
+    tasks.insertTask({ id: nextId(), title: rule.title, plannedDate: day, status: 'pending', createdAt: now.toISOString(),
       resolvedAt: null, recurrenceId: rule.id, frequency: rule.frequency });
   }
   tasks.keepScheduleOfExisting(rule);
@@ -38,6 +37,6 @@ export function editSchedule(tasks: TaskRepository, rule: RecurrenceRule, input:
   while (first && tasks.hasOccurrence(rule.id, first)) first = nextScheduledDate(first, frequency as Frequency, days, repeatDay);
   if (!first) throw new TaskInputError('No scheduled date remains in the supported range.');
   tasks.updateSchedule({ ...rule, frequency: frequency as Frequency, weekdays: days, startDate, nextDate: nextScheduledDate(first, frequency as Frequency, days, repeatDay) });
-  tasks.insertTask({ id: randomUUID(), title: rule.title, plannedDate: first, status: 'pending', createdAt: now.toISOString(),
+  tasks.insertTask({ id: nextId(), title: rule.title, plannedDate: first, status: 'pending', createdAt: now.toISOString(),
     resolvedAt: null, recurrenceId: rule.id, frequency: frequency as Frequency });
 }

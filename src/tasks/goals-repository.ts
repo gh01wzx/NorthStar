@@ -1,8 +1,8 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { WorkspaceDatabase } from '../database/workspace-db.ts';
 import type { Goal, GoalLink, GoalStatus } from '../shared/goals.ts';
 
 // SQL for quarterly goals and the plans linked to them.
-export function createGoalRepository(db: DatabaseSync) {
+export function createGoalRepository(db: WorkspaceDatabase) {
   const links = db.prepare(`SELECT s.subject, s.goal_id AS goalId, COALESCE(r.title, t.title) AS title,
       CASE WHEN r.category='habit' THEN 1 ELSE 0 END AS habit
     FROM personal_scoring s LEFT JOIN recurrence_rules r ON r.id=s.subject AND r.removed=0

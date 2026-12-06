@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { WorkspaceDatabase } from '../database/workspace-db.ts';
 import { calendarOffset, calendarTimeZone, localDay } from '../shared/calendar.ts';
 import { identityKey, outcomeOf } from '../shared/habits.ts';
 import type { PlanVersion } from '../shared/insights.ts';
@@ -16,7 +16,7 @@ const currentSubjects = `SELECT id FROM visible_tasks WHERE status='pending' AND
   UNION SELECT recurrence_id FROM visible_tasks WHERE status='pending' AND recurrence_id IS NOT NULL
   UNION SELECT id FROM recurrence_rules WHERE stopped_at IS NULL`;
 
-export function createPersonalRepository(db: DatabaseSync) {
+export function createPersonalRepository(db: WorkspaceDatabase) {
   const rewardsQuery = `SELECT ${rewardColumns}, EXISTS(SELECT 1 FROM personal_entries p WHERE ${activeRedemption}) AS used FROM personal_rewards r`;
   const ruleBySubject = db.prepare(`SELECT ${ruleColumns} FROM personal_scoring WHERE subject=?`);
   const currentRules = db.prepare(`SELECT ${ruleColumns} FROM personal_scoring WHERE subject IN (${currentSubjects})`);

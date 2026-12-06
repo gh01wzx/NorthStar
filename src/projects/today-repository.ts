@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { WorkspaceDatabase } from '../database/workspace-db.ts';
 import type { TicketStatus } from '../shared/projects.ts';
 import type { TaskStatus, TaskTicket } from '../shared/tasks.ts';
 
@@ -7,7 +7,7 @@ interface Link { taskId: string; ticketId: string; before: TicketStatus; seen: S
 
 // SQL for tickets put into Today: each link remembers the ticket's status before, and the task
 // status it last followed.
-export function createTicketTodayRepository(db: DatabaseSync) {
+export function createTicketTodayRepository(db: WorkspaceDatabase) {
   // Only the links with something to follow: the task changed, or the ticket was finished in its project.
   const changed = db.prepare(`SELECT l.task_id AS taskId,l.ticket_id AS ticketId,l.before_status AS before,l.task_status AS seen,COALESCE(t.status,'removed') AS status
     FROM ticket_tasks l JOIN project_tickets p ON p.id=l.ticket_id LEFT JOIN visible_tasks t ON t.id=l.task_id

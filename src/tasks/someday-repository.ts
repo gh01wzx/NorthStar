@@ -1,8 +1,8 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { WorkspaceDatabase } from '../database/workspace-db.ts';
 import type { SomedayItem } from '../shared/someday.ts';
 
 // SQL for ideas without a date.
-export function createSomedayRepository(db: DatabaseSync) {
+export function createSomedayRepository(db: WorkspaceDatabase) {
   return {
     list: (): SomedayItem[] => db.prepare('SELECT id,title,created_at AS createdAt FROM someday_items ORDER BY created_at DESC, rowid DESC').all()
       .map(row => ({ id: String(row.id), title: String(row.title), createdAt: String(row.createdAt) })),

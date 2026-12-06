@@ -1,10 +1,10 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { WorkspaceDatabase } from '../database/workspace-db.ts';
 import { isEntry, readAnswers } from '../shared/book.ts';
 import type { Book, LogEntry } from '../shared/book.ts';
 import { localDay } from '../shared/calendar.ts';
 
 // SQL for the book of a project: the answers given before it began, the log, and the minutes it got.
-export function createBookRepository(db: DatabaseSync, dayOf = localDay) {
+export function createBookRepository(db: WorkspaceDatabase, dayOf = localDay) {
   const log = db.prepare('SELECT id,kind,ticket_id AS ticketId,milestone_id AS milestoneId,data_json AS data,created_at AS at FROM project_log WHERE project_id=? ORDER BY created_at,rowid');
   // What was logged for the habit of the book from the start until the end, and for a habit that carries a
   // step from the day the two were linked until the step was done. A record counts once. Only minutes are

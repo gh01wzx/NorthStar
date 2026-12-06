@@ -19,6 +19,7 @@ export interface SharingCertificate {
   cert: Buffer;
   publicCertificate: Buffer;
   fingerprint: string;
+  hostname?: string;
 }
 
 export async function sharingCertificate(profile: string, address: string): Promise<SharingCertificate> {
@@ -49,8 +50,9 @@ export async function sharingCertificate(profile: string, address: string): Prom
     const expiry = Date.parse(publicRoot.validTo);
     const days = Math.min(365, Math.floor((expiry - Date.now()) / 86_400_000));
     if (!publicRoot.ca || !publicRoot.verify(publicRoot.publicKey) || days < 1) throw new Error('INVALID_SHARING_AUTHORITY');
+    const hostname = 'focusflow-' + publicRoot.fingerprint256.replaceAll(':', '').slice(0, 16).toLowerCase() + '.local';
     const leaf = common + '[server]\nbasicConstraints = critical, CA:FALSE\nkeyUsage = critical, digitalSignature, keyEncipherment\n'
-      + 'extendedKeyUsage = serverAuth\nauthorityKeyIdentifier = keyid:always\nsubjectAltName = IP:' + address + '\n';
+      + 'extendedKeyUsage = serverAuth\nauthorityKeyIdentifier = keyid:always\nsubjectAltName = IP:' + address + ',DNS:' + hostname + '\n';
     await writeFile(join(scratch, 'leaf.cnf'), leaf, { mode: 0o600, flag: 'wx' });
     await writeFile(join(scratch, 'leaf.key'), '', { mode: 0o600, flag: 'wx' });
     await command(scratch, 'req', '-new', '-newkey', 'rsa:2048', '-nodes', '-sha256', '-config', 'leaf.cnf', '-subj',
@@ -60,7 +62,7 @@ export async function sharingCertificate(profile: string, address: string): Prom
       '-extensions', 'server', '-out', 'leaf.pem');
     const [key, cert] = await Promise.all([readFile(join(scratch, 'leaf.key')), readFile(join(scratch, 'leaf.pem'))]);
     const server = new X509Certificate(cert);
-    if (!server.checkIP(address) || !server.verify(publicRoot.publicKey)) throw new Error('INVALID_SHARING_LEAF');
-    return { key, cert, publicCertificate: publicRoot.raw, fingerprint: publicRoot.fingerprint256 };
+    if (!server.checkIP(address) || !server.checkHost(hostname, { subject: 'never' }) || !server.verify(publicRoot.publicKey)) throw new Error('INVALID_SHARING_LEAF');
+    return { key, cert, publicCertificate: publicRoot.raw, fingerprint: publicRoot.fingerprint256, hostname };
   } finally { await rm(scratch, { recursive: true, force: true }); }
 }
