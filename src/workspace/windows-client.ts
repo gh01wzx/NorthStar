@@ -65,7 +65,8 @@ export interface WindowsLinkStorage {
 export async function createWindowsClient(storage: WindowsLinkStorage, nearby = nearbyAddress,
   find = findWindowsHosts, contact = macRequest) {
   let configured = storage.exists(), disconnected = false, link: Link | undefined, pending: Pending | undefined, searching = false;
-  if (configured) {
+  let nextDiscovery = 0;
+  async function readLink() {
     try {
       const value = object(await storage.load());
       if (value.disconnected === true) { configured = false; disconnected = true; }
@@ -76,6 +77,8 @@ export async function createWindowsClient(storage: WindowsLinkStorage, nearby = 
       }
     } catch { /* A saved link remains selected until the owner explicitly switches workspaces. */ }
   }
+
+  if (configured) await readLink();
 
   const status = (): WindowsLinkStatus => ({ configured, disconnected, address: link?.address ?? '' });
   async function call(address: string, path: string, data: unknown, root?: string, token?: string, headers?: Record<string, string>) {
@@ -135,8 +138,29 @@ export async function createWindowsClient(storage: WindowsLinkStorage, nearby = 
   }
 
   async function forward(path: string, data: unknown, headers: Record<string, string>) {
-    if (!link) throw new HttpError(401, 'Pair this device on the Mac.');
-    return call(link.address, path, data, link.root, link.token, headers);
+    if (configured && !link) await readLink();
+    if (!link) throw new HttpError(423, 'Windows could not read the saved Mac connection.');
+    const saved = link;
+    try { return await call(saved.address, path, data, saved.root, saved.token, headers); }
+    catch (failure) {
+      if (Date.now() < nextDiscovery) throw failure;
+      nextDiscovery = Date.now() + 15_000;
+      const candidates = (await find()).filter(address => address !== saved.address && nearby(address));
+      // Probe without workspace credentials. Only TLS under the saved root can confirm a candidate.
+      const checked = await Promise.all(candidates.map(async address => {
+        try {
+          const reply = await call(address, '/api/device-session', undefined, saved.root);
+          if (reply.status === 200 && typeof object(reply.body).paired === 'boolean') return address;
+        } catch { /* Discovery can include an unrelated Mac. */ }
+        return undefined;
+      }));
+      const address = checked.find(value => value !== undefined);
+      if (!address || link !== saved) throw failure;
+      const next = { ...saved, address };
+      await storage.save(next);
+      link = next;
+      return call(address, path, data, next.root, next.token, headers);
+    }
   }
 
   return { status, pair, forward };

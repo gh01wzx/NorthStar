@@ -89,7 +89,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   // The desktop window opens once this first screen is complete.
   const readyReported = useRef(false);
   useEffect(() => {
-    if (remoteWorkspace() || !view || !pointsReady || readyReported.current) return;
+    if ((remoteWorkspace() && document.documentElement.dataset.windowsClient !== 'true') || !view || !pointsReady || readyReported.current) return;
     readyReported.current = true;
     void reportInterfaceReady().catch(() => { readyReported.current = false; });
   }, [view, pointsReady]);

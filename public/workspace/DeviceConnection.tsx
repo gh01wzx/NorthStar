@@ -1,11 +1,12 @@
 import { disconnectedWindows, WindowsConnectionSettings, WindowsConnectionStatus, windowsStatusMessage, windowsWorkspace } from './WindowsConnection.tsx';
 import { reportInterfaceReady } from '../../src/client/build.ts';
 import { useEffect, useState, type ReactNode } from 'react';
-import { deviceSession, pairBrowser, windowsReplication } from '../../src/client/devices.ts';
+import { deviceSession, windowsReplication } from '../../src/client/devices.ts';
 import type { WindowsReplicationStatus } from '../../src/shared/devices.ts';
 import { setWorkspaceSender } from '../../src/client/request.ts';
 import { readDeviceStatus, recoverReceipts, remoteWorkspace, sendWorkspaceRequest, updateReplicaCalendar } from './device-connection.ts';
 import { t } from './locale.ts';
+import { enrolBrowser, renewBrowserSession } from './browser-enrolment.ts';
 
 setWorkspaceSender(sendWorkspaceRequest);
 
@@ -20,14 +21,20 @@ function WindowsDeviceConnection({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<WindowsReplicationStatus>();
   useEffect(() => {
     if (!linked && !disconnected) return;
-    void reportInterfaceReady().catch(() => {});
-    if (!linked) return;
-    let active = true;
+    if (disconnected) { void reportInterfaceReady().catch(() => {}); return; }
+    let active = true, polling = false;
     async function poll() {
+      if (document.hidden || polling) return;
+      polling = true;
       try {
         const next = await windowsReplication();
-        if (active) apply(next);
+        if (active) {
+          apply(next);
+          // A usable workspace reports readiness after its initial data read.
+          if (!next.ready) void reportInterfaceReady().catch(() => {});
+        }
       } catch { /* Keep the last usable local state. */ }
+      finally { polling = false; }
     }
     void poll();
     const interval = setInterval(() => void poll(), 2000);
@@ -38,22 +45,18 @@ function WindowsDeviceConnection({ children }: { children: ReactNode }) {
     updateReplicaCalendar(next);
     setStatus(next);
   }
-  const blocked = disconnected || linked && !status?.ready;
+  const starting = linked && !status;
+  const blocked = disconnected || linked && status && !status.ready;
   return <WindowsConnectionStatus.Provider value={{ linked, status, sync: async action => {
     const next = await windowsReplication(action);
     apply(next);
     return next;
   } }}>
-    {blocked ? <main className="pairing-card glass">
+    {starting ? null : blocked ? <main className="pairing-card glass">
       <h1>FocusFlow</h1>
       <p role="status">{t(disconnected ? 'Disconnected from your Mac.' : windowsStatusMessage(status))}</p>
       <WindowsConnectionSettings />
-    </main> : <>
-      {linked && status && status.phase !== 'connected' && <aside className="device-message" role="status">
-        {t(windowsStatusMessage(status))}
-      </aside>}
-      {children}
-    </>}
+    </main> : children}
   </WindowsConnectionStatus.Provider>;
 }
 
@@ -71,11 +74,12 @@ function BrowserConnection({ children }: { children: ReactNode }) {
     if (!invite) setError('');
     try {
       let { paired } = await deviceSession();
+      if (!paired && browser) paired = await renewBrowserSession();
       if (invite && !paired) {
         try {
           const agent = navigator.userAgent;
           const name = /iPhone/.test(agent) ? 'iPhone' : /iPad/.test(agent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'iPad' : 'Browser';
-          await pairBrowser(name, invite);
+          await enrolBrowser(name, invite);
           paired = (await deviceSession()).paired;
         } catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not pair this device.'); }
       }
@@ -117,7 +121,8 @@ function BrowserConnection({ children }: { children: ReactNode }) {
       if (document.hidden || running) return;
       running = true;
       try {
-        const status = await readDeviceStatus();
+        let status = await readDeviceStatus();
+        if (status === 'unpaired' && browser && await renewBrowserSession()) status = await readDeviceStatus(true);
         if (!active) return;
         if (status === 'unpaired') { setPaired(false); setOffline(false); return; }
         setOffline(status === 'offline');
@@ -144,7 +149,7 @@ function BrowserConnection({ children }: { children: ReactNode }) {
       window.removeEventListener('focusflow-connection-lost', lost);
       document.removeEventListener('visibilitychange', poll);
     };
-  }, [paired, remote]);
+  }, [paired, remote, browser]);
   const retry = <button type="button" className="secondary-button" onClick={() => {
     if (refresh) location.reload(); else void connect();
   }}>{t('Retry')}</button>;

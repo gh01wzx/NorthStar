@@ -80,18 +80,25 @@ export async function startWorkspaceServer(options: {
   listen?: typeof listenLocal;
 }): Promise<LocalServer> {
   const profileDirectory = options.profileDirectory ?? join(options.dataDirectory, '..');
-  const mainStore = await openWorkspaceStore(join(options.dataDirectory, 'tracker.db'), options.clock);
   const clock = options.clock ?? (() => new Date());
   const windowsClient = options.windowsClient;
-  let mirror: typeof mainStore | undefined;
+  let mirror: Awaited<ReturnType<typeof openWorkspaceStore>> | undefined;
   let replica: ReturnType<typeof createReplicaClient> | undefined;
   let linkChanging = false;
-  if (windowsClient) {
-    try {
+  let independent: Awaited<ReturnType<typeof openWorkspaceStore>> | undefined;
+  try {
+    if (windowsClient?.status().configured) {
       mirror = await openWorkspaceStore(join(profileDirectory, 'mac-replica', 'tracker.db'), () => workspaceDate(clock(), replica?.timeZone() ?? ''), true);
       replica = createReplicaClient(mirror, windowsClient);
-    } catch (failure) { mirror?.close(); mainStore.close(); throw failure; }
-  }
+    }
+    // A configured client does not need the independent store to use its copy.
+    if (!mirror) independent = await openWorkspaceStore(join(options.dataDirectory, 'tracker.db'), options.clock);
+    if (windowsClient && !mirror) {
+      mirror = await openWorkspaceStore(join(profileDirectory, 'mac-replica', 'tracker.db'), () => workspaceDate(clock(), replica?.timeZone() ?? ''), true);
+      replica = createReplicaClient(mirror, windowsClient);
+    }
+  } catch (failure) { mirror?.close(); independent?.close(); throw failure; }
+  const mainStore = independent ?? mirror!;
   // Daily backups stay with the data; exports go to the profile folder.
   const care = createDataCare(mainStore, { data: options.dataDirectory, exports: join(profileDirectory, 'exports') }, options.desktop, options.clock);
   const standalone = () => !windowsClient?.status().configured && !windowsClient?.status().disconnected;
@@ -230,8 +237,13 @@ export async function startWorkspaceServer(options: {
       if (remote && method === 'POST' && resource === '/api/device-browser-pair') {
         const input = await readJson(request, origin, 1024);
         if (!access!.isBrowserOrigin(origin) || access!.originFor(request, upstream) !== origin) throw new HttpError(403, 'Ask the Mac for a new browser link.');
-        access!.pairBrowser(input, response);
-        sendJson(response, 200, { paired: true });
+        sendJson(response, 200, access!.pairBrowser(input, response));
+        return;
+      }
+      if (remote && method === 'POST' && resource === '/api/device-browser-renew') {
+        const input = await readJson(request, origin, 1024);
+        if (!access!.isBrowserOrigin(origin) || access!.originFor(request, upstream) !== origin) throw new HttpError(403, 'Invalid origin');
+        sendJson(response, 200, access!.renewBrowser(input, response));
         return;
       }
       if (remote && method === 'GET' && resource === '/api/device-session') {
@@ -357,7 +369,7 @@ export async function startWorkspaceServer(options: {
           if (!isInterface(settings)) throw new HttpError(400, 'Invalid interface settings.');
           write(settings, () => {
             const current = store.interfaceSettings();
-            store.saveInterface(remote ? { ...current, language: settings.language, start: settings.start } : settings);
+            store.saveInterface(remote || onMirror ? { ...current, language: settings.language, start: settings.start } : settings);
             return store.interfaceSettings();
           });
         } else sendJson(response, 200, store.interfaceSettings());
@@ -626,7 +638,7 @@ export async function startWorkspaceServer(options: {
   const openSharing = (binding: SecureBinding) => listen((request, response, origin) => handle(request, response, origin, true),
     () => {}, undefined, [options.deviceSharing?.port ?? DEVICE_PORT], binding);
   const runReplica = () => { if (!linkChanging && windowsClient?.status().configured) void replica?.sync(); };
-  const local = await listen(handle, () => { trace('database:begin'); mirror?.close(); mainStore.close(); trace('database:end'); }, async () => {
+  const local = await listen(handle, () => { trace('database:begin'); mirror?.close(); independent?.close(); trace('database:end'); }, async () => {
     trace('transport:stopped');
     const results = await Promise.allSettled([
       care.close(standalone()),

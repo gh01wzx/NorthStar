@@ -3,7 +3,7 @@ import { nextScheduledDate, occurrenceEnd, periodEnd, scheduleDay } from '../sha
 import type { TaskRepository } from './repository.ts';
 
 // A habit occurrence on a paused day becomes a rest day instead of a miss, so the chain holds.
-export function reconcileRecurrences(repository: TaskRepository, now: Date, nextId: () => string, reachedTarget: (task: ReturnType<TaskRepository['listPendingOccurrences']>[number]) => boolean = () => false,
+export function reconcileRecurrences(repository: TaskRepository, now: Date, nextId: (ruleId: string, day: string) => string, reachedTarget: (task: ReturnType<TaskRepository['listPendingOccurrences']>[number]) => boolean = () => false,
   paused: (day: string) => boolean = () => false): void {
   const today = localDay(now);
   const timestamp = now.toISOString();
@@ -28,7 +28,7 @@ export function reconcileRecurrences(repository: TaskRepository, now: Date, next
       const missed = end !== null && end <= today;
       const rest = rule.category === 'habit' && paused(date);
       repository.insertTask({
-        id: nextId(), title: rule.title, plannedDate: date,
+        id: nextId(rule.id, date), title: rule.title, plannedDate: date,
         status: rest ? 'cancelled' : missed ? 'missed' : 'pending', createdAt: timestamp,
         resolvedAt: rest || missed ? timestamp : null, recurrenceId: rule.id, frequency: rule.frequency,
       });

@@ -112,12 +112,12 @@ export function DeviceSettings() {
           <button type="button" className="secondary-button" disabled={busy} onClick={() => void run(async () => read(await refreshBrowserAddress()))}>{t('Check network again')}</button>
           {state.configured && <button type="button" className="secondary-button" disabled={busy} onClick={() => void run(async () => {
             read(await deviceSettings({ enabled: false })); setInvitation(undefined);
-          })}>{t('Stop sharing and remove devices')}</button>}
+          })}>{t('Pause sharing')}</button>}
         </div>
         </form>
         {state.browserError && <p role="alert">{t(state.browserError)}</p>}
       </details>
-      {state.enabled && <>
+      {state.configured && <>
         <h3>{t('Paired devices')}</h3>
         {state.devices.length === 0 ? <p>{t('No devices paired.')}</p> : <ul className="device-list">
           {state.devices.map(device => <li key={device.id}><span>{device.name === 'Browser' ? t('Browser') : device.name}</span>

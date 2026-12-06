@@ -77,6 +77,8 @@ export const chinese: Record<string, string> = {
   "Connect to the same local network as the Mac.": "请连接到与 Mac 相同的局域网。",
   "Open FocusFlow directly on its local address.": "请直接打开 FocusFlow 的局域网地址。",
   "Enable sharing": "开启共享",
+  "Windows could not read the saved Mac connection.": "\u0057\u0069\u006e\u0064\u006f\u0077\u0073 \u65e0\u6cd5\u8bfb\u53d6\u5df2\u4fdd\u5b58\u7684 Mac \u8fde\u63a5\u3002",
+  "Pause sharing": "\u6682\u505c\u5171\u4eab",
   "Stop sharing and remove devices": "停止共享并移除设备",
   "Paired devices": "已配对的设备",
   "No devices paired.": "暂无配对设备。",

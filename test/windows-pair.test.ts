@@ -49,7 +49,7 @@ test('disconnect replaces the unreadable Windows link with a persistent disconne
   };
   const client = await createWindowsClient(storage);
   assert.deepEqual(client.status(), { configured: true, disconnected: false, address: '' });
-  await assert.rejects(() => client.forward('/api/tasks', undefined, {}), /Pair this device/);
+  await assert.rejects(() => client.forward('/api/tasks', undefined, {}), /could not read the saved Mac connection/);
   const disconnected = { configured: false, disconnected: true, address: '' };
   assert.deepEqual(await client.pair('disconnect', {}), disconnected);
   assert.deepEqual(saved, { disconnected: true });

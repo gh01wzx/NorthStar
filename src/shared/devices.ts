@@ -46,7 +46,7 @@ export interface WindowsLinkStatus {
 }
 
 export interface WindowsReplicationStatus {
-  phase: 'connecting' | 'connected' | 'offline' | 'pair' | 'conflict' | 'different' | 'update' | 'error';
+  phase: 'connecting' | 'connected' | 'offline' | 'pair' | 'conflict' | 'different' | 'update' | 'credentials' | 'error';
   ready: boolean;
   pending: boolean;
   lastSync: number;
