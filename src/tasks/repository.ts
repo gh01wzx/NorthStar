@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { WorkspaceDatabase } from '../database/workspace-db.ts';
 import { parseTask, parseRecurrenceRule } from '../shared/task-codec.ts';
 import type { RecurrenceRule, Task, TaskResolution } from '../shared/tasks.ts';
 import { WEEKDAYS } from '../shared/weekdays.ts';
@@ -14,7 +14,7 @@ function storedRule(value: unknown): RecurrenceRule {
 }
 
 // SQL and row decoding stay here. Business rules belong to the service.
-export function createTaskRepository(db: DatabaseSync) {
+export function createTaskRepository(db: WorkspaceDatabase) {
   const taskColumns = `SELECT t.id,t.title,t.planned_date AS plannedDate,t.status,t.created_at AS createdAt,
     t.resolved_at AS resolvedAt,t.recurrence_id AS recurrenceId,COALESCE(x.frequency,r.frequency) AS frequency,x.period_frequency AS periodFrequency, COALESCE(r.category, 'task') AS category
     FROM visible_tasks t LEFT JOIN task_exceptions x ON x.task_id=t.id LEFT JOIN recurrence_rules r ON r.id=t.recurrence_id`;

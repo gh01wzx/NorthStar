@@ -7,6 +7,7 @@ import { REPLICA_LIMIT } from '../database/windows-replica.ts';
 import { createReplicaClient, createReplicaHost } from './windows-replication.ts';
 import { writeAppleProfile } from './apple-profile.ts';
 import { createDeviceAccess, deviceDatabaseIdentity } from './device-access.ts';
+import { dispatchWorkspace, workspaceActionLimit, workspaceProjects } from './dispatch.ts';
 import { WriteBusy } from './device-repository.ts';
 import type { BrowserAddress } from './browser-address.ts';
 import { sharedRoute } from '../shared/device-routes.ts';
@@ -21,7 +22,7 @@ import { matchLinkedWorkRoute, dispatchLinkedWorkRoute } from '../sync/routes.ts
 import { readBuildInfo } from '../runtime/build-info.ts';
 import type { GitHubService } from '../github/service.ts';
 import { matchGitHubRoute, dispatchGitHubRoute } from '../github/routes.ts';
-import { matchProjectRoute, dispatchProjectRoute } from '../projects/routes.ts';
+import { matchProjectRoute } from '../projects/routes.ts';
 import { ProjectInputError, ProjectNotFoundError } from '../projects/validation.ts';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -35,8 +36,7 @@ import { CareInputError, createDataCare } from './care.ts';
 import type { DesktopHooks } from './care.ts';
 import { dispatchCareRoute, matchCareRoute } from './care-routes.ts';
 import { createAiFolder } from './ai-folder.ts';
-import type { Scope } from '../shared/periods.ts';
-import { matchTaskRoute, dispatchTaskRoute } from '../tasks/routes.ts';
+import { matchTaskRoute } from '../tasks/routes.ts';
 import { TaskInputError } from '../tasks/validation.ts';
 import { createNotes } from './notes.ts';
 import type { NoteHooks } from './notes.ts';
@@ -148,7 +148,7 @@ export async function startWorkspaceServer(options: {
             await replica.sync(action === 'use-mac');
             sendJson(response, 200, replica.status());
           } else if (action === 'show-backups') {
-            if (!replica.ready()) throw new HttpError(409, 'Waiting for the first copy from the Mac.');
+            if (!replica.ready() && !replica.status().pending) throw new HttpError(409, 'Waiting for the first copy from the Mac.');
             const backup = await mirror!.replicaBackup('windows-copy');
             options.desktop?.reveal?.(backup.path);
             sendJson(response, 200, { opened: true });
@@ -158,7 +158,7 @@ export async function startWorkspaceServer(options: {
             try {
               await replica.close();
               const reply = await windowsClient.pair(action, input);
-              if (action === 'confirm') void replica.sync();
+              if (action === 'confirm') queueReplicaSync(0);
               sendJson(response, 200, reply);
             } finally { linkChanging = false; }
           }
@@ -177,10 +177,7 @@ export async function startWorkspaceServer(options: {
       }
       const store = onMirror ? mirror! : mainStore;
       const linkedWork = onMirror ? mirrorLinkedWork! : mainLinkedWork;
-      const taskApi = store.tasks;
-      const beside = () => ({ planned: store.planned(), later: store.later(), habits: store.ticketHabits.links(), habitChoices: store.ticketHabits.choices(), ...store.personas.view() });
-      const projectView = (id?: string) => ({ ...store.projects.view(id), ...beside() });
-      const projectActions = () => { const personal = beside(); return store.projects.actions().map(view => ({ ...view, ...personal })); };
+      const { view: projectView, actions: projectActions } = workspaceProjects(store);
       if (replicaHost && remote && resource.startsWith('/api/windows-replica')) {
         const authorize = () => {
           if (origin !== upstream || access!.originFor(request, upstream) !== origin || access!.device(request)?.kind !== 'windows') {
@@ -308,14 +305,14 @@ export async function startWorkspaceServer(options: {
           reply = store.devices.write(actor!, id, resource, input, request.headers['x-focusflow-epoch'] === epoch, make);
         }
         sendJson(response, reply.status, reply.body);
+        if (onMirror && method === 'POST' && reply.status >= 200 && reply.status < 300) queueReplicaSync(350);
       }
-      if (method === 'GET' && resource === '/api/timer') {
-        sendJson(response, 200, store.timer.view()); return;
-      }
-      const timerAction = /^\/api\/timer\/(start|stop|cancel)$/.exec(resource)?.[1];
-      if (method === 'POST' && timerAction) {
-        const input = await readJson(request, origin, 1024);
-        write(input, () => store.timer.change(timerAction, input, !remote)); return;
+      const actionLimit = workspaceActionLimit(method, resource);
+      if (actionLimit !== undefined) {
+        const input = method === 'POST' ? await readJson(request, origin, actionLimit) : undefined;
+        result(input, () => dispatchWorkspace(store, method, resource, input, remote)
+          ?? { status: 404, body: { error: 'Not found' } });
+        return;
       }
       if (!remote && method === 'POST' && resource === '/api/tasks/backup') {
         await readJson(request, origin, 4096);
@@ -532,21 +529,6 @@ export async function startWorkspaceServer(options: {
         const input = request.method === 'GET' ? undefined : await readJson(request, origin, 4096);
         sendJson(response, 200, await dispatchCareRoute(careRoute, input, care)); return;
       }
-      // Reviews of today and the week, the data and analysis of a period, and a line about a week.
-      const insight = /^\/api\/insights\/(?:(day|week)|(stats|analysis)\/(all|week|month|year)(?:\/([0-9-]{4,10}))?)$/.exec(resource);
-      if (request.method === 'GET' && insight) {
-        sendJson(response, 200, insight[1] === 'day' ? store.insights.day() : insight[1] === 'week' ? store.insights.week()
-          : store.insights[insight[2] as 'stats' | 'analysis'](insight[3] as Scope, insight[4]));
-        return;
-      }
-      if (request.method === 'POST' && resource === '/api/insights/note') {
-        const input = await readJson(request, origin, 8192);
-        write(input, () => {
-          const week = requestFields(input).week;
-          if (typeof week === 'string') compareNote(input, () => store.insights.weekNote(week), remote);
-          return store.insights.note(input);
-        }); return;
-      }
       // Files for an AI tool the owner runs. Nothing is sent from here.
       const folder = /^\/api\/ai-folder(?:\/(choose|clear|open|titles|write|ask|analysis|report)(?:\/(\d{4}-\d{2}))?)?$/.exec(resource);
       if (folder && (request.method === 'GET' ? !folder[1] || /^(?:analysis|report)$/.test(folder[1]) : request.method === 'POST' && folder[1] && !/^(?:analysis|report)$/.test(folder[1]))) {
@@ -584,17 +566,6 @@ export async function startWorkspaceServer(options: {
         options.desktop?.notify?.(title, body);
         sendJson(response, 200, { shown: !!options.desktop?.notify }); return;
       }
-      if (request.method === 'GET' && resource === '/api/habits/history') {
-        sendJson(response, 200, store.personal.history()); return;
-      }
-      if (request.method === 'GET' && resource === '/api/personal') {
-        sendJson(response, 200, store.personal.view()); return;
-      }
-      const personalAction = /^\/api\/personal\/(rule|remove|reward|preferences|pin|log|redeem|reverse|edit|pause|resume)$/.exec(resource);
-      if (request.method === 'POST' && personalAction?.[1]) {
-        const input = await readJson(request, origin, 4096);
-        write(input, () => store.personal.mutate(personalAction[1]!, input)); return;
-      }
       const route = matchTaskRoute(request.method, resource);
       const projectRoute = matchProjectRoute(request.method, resource);
       if (!route && !projectRoute) {
@@ -609,14 +580,8 @@ export async function startWorkspaceServer(options: {
           throw new ProjectInputError('Wait for the current project work to finish, then retry deletion.');
         }
       }
-      result(input, () => {
-        if (route?.kind === 'note') compareNote(input, () => store.taskNote(route.id), remote);
-        if (projectRoute?.kind === 'change' && projectRoute.change === 'setResult') {
-          compareNote(input, () => store.projectRepository.findTicket(projectRoute.id)?.result ?? '', remote);
-        }
-        return route ? dispatchTaskRoute(route, input, taskApi)
-          : dispatchProjectRoute(projectRoute!, input, { ...store.projects, view: projectView, actions: projectActions });
-      });
+      result(input, () => dispatchWorkspace(store, method, resource, input, remote)
+        ?? { status: 404, body: { error: 'Not found' } });
     } catch (error) {
       if (response.headersSent) {
         response.end();
@@ -637,7 +602,28 @@ export async function startWorkspaceServer(options: {
   const listen = options.listen ?? listenLocal;
   const openSharing = (binding: SecureBinding) => listen((request, response, origin) => handle(request, response, origin, true),
     () => {}, undefined, [options.deviceSharing?.port ?? DEVICE_PORT], binding);
-  const runReplica = () => { if (!linkChanging && windowsClient?.status().configured) void replica?.sync(); };
+  let syncTimer: ReturnType<typeof setTimeout> | undefined;
+  let syncDue = Infinity, recheck = 5000, replicaRunning = false, shuttingDown = false;
+  function queueReplicaSync(delay: number) {
+    if (shuttingDown || !replica || !windowsClient?.status().configured || Date.now() + delay >= syncDue) return;
+    clearTimeout(syncTimer);
+    syncDue = Date.now() + delay;
+    syncTimer = setTimeout(() => {
+      syncDue = Infinity;
+      if (shuttingDown || !windowsClient.status().configured) return;
+      if (replicaRunning || linkChanging) { queueReplicaSync(1000); return; }
+      replicaRunning = true;
+      void replica!.sync().then(() => {
+        recheck = replica!.status().phase === 'connected' ? 5000 : Math.min(60_000, recheck * 2);
+      }).catch(() => {
+        recheck = Math.min(60_000, recheck * 2);
+      }).finally(() => {
+        replicaRunning = false;
+        queueReplicaSync(recheck + Math.floor(Math.random() * 500));
+      });
+    }, delay);
+    syncTimer.unref();
+  }
   const local = await listen(handle, () => { trace('database:begin'); mirror?.close(); independent?.close(); trace('database:end'); }, async () => {
     trace('transport:stopped');
     const results = await Promise.allSettled([
@@ -651,14 +637,13 @@ export async function startWorkspaceServer(options: {
     if (results.some(result => result.status === 'rejected')) throw new Error('OWNED_REQUEST_SHUTDOWN_FAILED');
   }, options.ports);
   await access?.start(openSharing);
-  const syncTimer = replica && setInterval(runReplica, 5000);
-  syncTimer?.unref();
-  runReplica();
+  queueReplicaSync(0);
   let closing: Promise<void> | undefined;
   return { origin: local.origin, close() {
     return closing ??= (async () => {
       trace('transport:begin');
-      clearInterval(syncTimer);
+      shuttingDown = true;
+      clearTimeout(syncTimer);
       try { await access?.close(); } finally { await local.close(); }
       trace('workspace:closed');
     })();
@@ -679,11 +664,4 @@ class EditConflict extends HttpError {
 
 function requestFields(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? value as Record<string, unknown> : {};
-}
-
-function compareNote(input: unknown, read: () => string, required: boolean) {
-  const { previous } = requestFields(input);
-  if (previous === undefined && !required) return;
-  const current = read();
-  if (previous !== current) throw new EditConflict('This note changed on another device.', current);
 }

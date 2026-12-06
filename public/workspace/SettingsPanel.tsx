@@ -1,4 +1,5 @@
 import { DeviceSettings } from './DeviceSettings.tsx';
+import { BrowserConnectionStatus, BrowserDevices } from './BrowserConnectionStatus.tsx';
 import { WindowsConnection, windowsWorkspace } from './WindowsConnection.tsx';
 import { remoteWorkspace } from './device-connection.ts';
 import { t } from './locale.ts';
@@ -67,7 +68,8 @@ function SettingsBody() {
   const [retrying, setRetrying] = useState(false);
   const care = useCare(!remoteWorkspace());
   const windows = windowsWorkspace();
-  const devices = windows || document.documentElement.dataset.deviceHost === 'true';
+  const browser = useContext(BrowserConnectionStatus);
+  const devices = windows || browser || document.documentElement.dataset.deviceHost === 'true';
   const sections = allSections.filter(item => item.key === 'general' || (item.key === 'devices' ? devices : !remoteWorkspace()));
   const readError = <>
     <p role="alert">{t("Could not read settings.")}</p>
@@ -92,7 +94,7 @@ function SettingsBody() {
     </div>
     <div className="settings-pane" id="settings-pane" role="tabpanel" aria-labelledby={'settings-tab-' + section}>
       {section === 'general' ? context.readError ? readError : <GeneralSettings settings={context.settings} save={context.save} />
-        : section === 'reminders' ? <ReminderSettings care={care} /> : section === 'devices' ? windows ? <WindowsConnection /> : <DeviceSettings />
+        : section === 'reminders' ? <ReminderSettings care={care} /> : section === 'devices' ? windows ? <WindowsConnection /> : browser ? <BrowserDevices /> : <DeviceSettings />
           : <><DataSettings care={care} /><AiFolderSettings /></>}
     </div>
   </div>;

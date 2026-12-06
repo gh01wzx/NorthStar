@@ -573,11 +573,13 @@ test('browser renewal uses its enrolled key after cookie expiry and stops after 
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const { link } = await json<{ link: string }>(f.local('/api/device-settings/browser-link', {}));
   const secret = new URLSearchParams(new URL(link).hash.slice(1)).get('pair');
+  const browserId = randomUUID();
   const pair = await f.send(browserOrigin + '/api/device-browser-pair', post({
-    name: 'Test browser', secret, key: publicKey.export({ type: 'spki', format: 'der' }).toString('base64url'),
+    name: 'Test browser', secret, id: browserId, key: publicKey.export({ type: 'spki', format: 'der' }).toString('base64url'),
   }, browserOrigin));
   assert.equal(pair.status, 200);
   const { deviceId: id } = await json<{ deviceId: string }>(pair);
+  assert.equal(id, browserId);
   const old = pair.headers.get('set-cookie')!.split(';')[0]!;
   await f.restart(async () => {
     const path = join(f.root, 'devices.json');

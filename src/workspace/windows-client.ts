@@ -87,7 +87,7 @@ export async function createWindowsClient(storage: WindowsLinkStorage, nearby = 
     catch (failure) {
       const code = object(failure).code;
       if (root && typeof code === 'string' && /CERT|ISSUER|SELF_SIGNED|VERIFY_LEAF/.test(code)) {
-        throw new HttpError(503, 'The Mac could not prove its saved identity. Verify the Mac before pairing again.');
+        throw new HttpError(495, 'The Mac could not prove its saved identity. Verify the Mac before pairing again.');
       }
       throw new HttpError(503, 'The Mac is unreachable. Check the connection and try again.');
     }

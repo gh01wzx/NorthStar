@@ -41,8 +41,11 @@ function base64url(bytes: ArrayBuffer) {
 export async function enrolBrowser(name: string, secret: string) {
   const keys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
   const key = base64url(await crypto.subtle.exportKey('spki', keys.publicKey));
-  const { deviceId } = await pairBrowser(name, secret, key);
-  if (typeof deviceId === 'string') await save({ deviceId, key: keys.privateKey });
+  const deviceId = crypto.randomUUID();
+  // A lost claim response can be recovered by proving the original key.
+  await save({ deviceId, key: keys.privateKey });
+  const reply = await pairBrowser(name, secret, key, deviceId);
+  if (reply.deviceId !== deviceId) throw new Error('Could not pair this device.');
 }
 
 let renewing: Promise<boolean> | undefined;

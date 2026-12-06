@@ -1,8 +1,8 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { WorkspaceDatabase } from '../database/workspace-db.ts';
 import { emptyProjectSettings } from '../shared/project-settings.ts';
 import type { ProjectSettings } from '../shared/project-settings.ts';
 
-export function createProjectSettingsRepository(db: DatabaseSync) {
+export function createProjectSettingsRepository(db: WorkspaceDatabase) {
   function read(id: string): ProjectSettings {
     const row = db.prepare('SELECT settings_json FROM project_settings WHERE project_id=?').get(id);
     if (!row) return { ...emptyProjectSettings };

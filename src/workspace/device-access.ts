@@ -20,6 +20,7 @@ const SESSION_TIME = 90 * 24 * 60 * 60_000;
 const PAIR_TIME = 5 * 60_000;
 const MAX_DEVICES = 20;
 const MAX_INVITATIONS = 8;
+const DEVICE_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 type Device = DeviceSettings['devices'][number] & { digest: string; expiresAt: number | null; kind?: 'windows' | 'browser'; key?: string };
 type Configuration = { address: string; enabled: boolean; database: string; devices: Device[]; network?: { name: string; networkAddress: string; netmask: string } };
@@ -305,17 +306,21 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
   }
 
   function pairBrowser(input: unknown, response: ServerResponse) {
-    const { secret, name, key } = own(input);
+    const { secret, name, key, id } = own(input);
     pruneInvitations();
     const digest = typeof secret === 'string' && /^[A-Za-z0-9_-]{43}$/.test(secret) ? hash(secret) : '';
     if (!invitations.has(digest)) {
       throw new HttpError(403, 'Ask the Mac for a new browser link.');
     }
     const publicKey = browserKey(key);
-    const token = enroll(typeof name === 'string' && name.trim() && name.length <= 60 ? name : 'Browser', 'browser', publicKey);
+    if (publicKey && (typeof id !== 'string' || !DEVICE_ID.test(id) || config.devices.some(device => device.id === id))) {
+      throw new HttpError(400, 'Invalid browser device identity.');
+    }
+    const deviceId = typeof id === 'string' && publicKey ? id : randomUUID();
+    const token = enroll(typeof name === 'string' && name.trim() && name.length <= 60 ? name : 'Browser', 'browser', publicKey, deviceId);
     invitations.delete(digest);
     setBrowserSession(response, token);
-    return { paired: true, deviceId: config.devices.at(-1)!.id };
+    return { paired: true, deviceId };
   }
 
   function renewBrowser(input: unknown, response: ServerResponse) {
@@ -346,11 +351,11 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
     return { paired: true };
   }
 
-  function enroll(name: string, kind: NonNullable<Device['kind']>, key?: string) {
+  function enroll(name: string, kind: NonNullable<Device['kind']>, key?: string, id: string = randomUUID()) {
     const devices = config.devices.filter(device => active(device) || !!device.key);
     if (devices.length >= MAX_DEVICES) throw new HttpError(409, 'Remove an unused device on the Mac.');
     const token = randomBytes(32).toString('base64url');
-    save({ ...config, devices: [...devices, { id: randomUUID(), name: name.trim(), digest: hash(token), kind,
+    save({ ...config, devices: [...devices, { id, name: name.trim(), digest: hash(token), kind,
       expiresAt: kind === 'windows' ? null : Date.now() + SESSION_TIME, ...(key ? { key } : {}) }] });
     return token;
   }

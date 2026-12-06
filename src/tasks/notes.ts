@@ -1,7 +1,7 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { WorkspaceDatabase } from '../database/workspace-db.ts';
 
 // SQL for the note on a task.
-export function createTaskNoteRepository(db: DatabaseSync) {
+export function createTaskNoteRepository(db: WorkspaceDatabase) {
   return {
     read: (id: string) => String(db.prepare('SELECT text FROM task_notes WHERE task_id=?').get(id)?.text ?? ''),
     all: () => Object.fromEntries(db.prepare('SELECT task_id AS id,text FROM task_notes').all().map(row => [String(row.id), String(row.text)])) as Record<string, string>,

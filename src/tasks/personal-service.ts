@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { editSchedule } from './edit-schedule.ts';
 import { addDays, localDay, validDate } from '../shared/calendar.ts';
 import { occurrenceEnd } from '../shared/weekdays.ts';
@@ -84,7 +83,7 @@ function timesInput(value: unknown, saved: number | null | undefined): number | 
   return integer(value, 1, 7, 'Choose 1 to 7 days a week.');
 }
 
-export function createPersonalService(repository: PersonalRepository, tasks: TaskRepository, transaction: TaskTransaction) {
+export function createPersonalService(repository: PersonalRepository, tasks: TaskRepository, transaction: TaskTransaction, nextId: () => string = () => crypto.randomUUID()) {
   const taskRule = (task: { id: string; recurrenceId: string | null }) => repository.rule(task.recurrenceId ?? task.id);
   const preferences = (): PersonalPreferences => {
     const stored = repository.preferences();
@@ -113,7 +112,7 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
   function complete(task: NonNullable<ReturnType<TaskRepository['findTask']>>, now: Date) {
     const rule = taskRule(task);
     if (rule?.mode === 'minutes') throw new TaskInputError('Use Log minutes to record this activity.');
-    if (rule && rule.rate > 0) record(now, { id: randomUUID(), kind: 'earn', subject: task.id, title: task.title,
+    if (rule && rule.rate > 0) record(now, { id: nextId(), kind: 'earn', subject: task.id, title: task.title,
       minutes: 0, rate: rule.rate, amount: rule.rate, reference: null });
   }
   function correctionSubject(entry: ActivityEntry, newDay: string) {
@@ -178,7 +177,7 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
         }
         if (value.schedule !== undefined) {
           if (!schedule) throw new TaskInputError('Open an active plan to change its schedule.');
-          editSchedule(tasks, schedule, value.schedule, now);
+          editSchedule(tasks, schedule, value.schedule, now, nextId);
         }
         // After any schedule change, so a monthly task can become a daily habit in one save.
         if (schedule) tasks.setCategory(subject, category);
@@ -209,7 +208,7 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
         const until = value.until;
         if (!validDate(until) || until < day || until > addDays(day, 90)) throw new TaskInputError('Choose an end date within 90 days.');
         repository.endPausesFrom(day, addDays(day, -1));
-        repository.insertPause({ id: randomUUID(), start: day, end: until, createdAt: now.toISOString() });
+        repository.insertPause({ id: nextId(), start: day, end: until, createdAt: now.toISOString() });
         // Today's habits rest at once, unless something is already logged for them.
         for (const task of tasks.listPendingOccurrences()) {
           if (task.category === 'habit' && task.plannedDate <= day && !repository.hasActivity(task.id)) tasks.resolveTask(task.id, 'cancelled', now.toISOString());
@@ -250,7 +249,7 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
           const credited = repository.activeCompletion(task.id);
           if (task.category === 'habit' && bonus > 0 && before < rule.target && before + quantity >= rule.target
             && (!credited || rule.timesPerWeek && credited.day !== day)) {
-            record(now, { id: randomUUID(), kind: 'earn', subject: task.id, title: task.title, minutes: 0, rate: 0,
+            record(now, { id: nextId(), kind: 'earn', subject: task.id, title: task.title, minutes: 0, rate: 0,
               amount: bonus, reference: null });
             award += bonus;
           }
@@ -296,7 +295,7 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
   // Reopening a completed task returns its active completion credit, the same as Undo in Points history.
   function reopen(task: { id: string }, now: Date) {
     const credit = repository.activeCompletion(task.id);
-    if (credit) record(now, { id: randomUUID(), kind: 'reverse', subject: credit.subject, title: credit.title,
+    if (credit) record(now, { id: nextId(), kind: 'reverse', subject: credit.subject, title: credit.title,
       minutes: 0, rate: credit.rate, amount: -credit.amount, reference: credit.id }, credit.day);
   }
   // About half a year of marks per habit. A day takes its occurrence's outcome and then the tier its

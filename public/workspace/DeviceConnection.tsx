@@ -7,6 +7,7 @@ import { setWorkspaceSender } from '../../src/client/request.ts';
 import { readDeviceStatus, recoverReceipts, remoteWorkspace, sendWorkspaceRequest, updateReplicaCalendar } from './device-connection.ts';
 import { t } from './locale.ts';
 import { enrolBrowser, renewBrowserSession } from './browser-enrolment.ts';
+import { BrowserConnectionStatus } from './BrowserConnectionStatus.tsx';
 
 setWorkspaceSender(sendWorkspaceRequest);
 
@@ -24,7 +25,7 @@ function WindowsDeviceConnection({ children }: { children: ReactNode }) {
     if (disconnected) { void reportInterfaceReady().catch(() => {}); return; }
     let active = true, polling = false;
     async function poll() {
-      if (document.hidden || polling) return;
+      if (polling) return;
       polling = true;
       try {
         const next = await windowsReplication();
@@ -37,9 +38,16 @@ function WindowsDeviceConnection({ children }: { children: ReactNode }) {
       finally { polling = false; }
     }
     void poll();
-    const interval = setInterval(() => void poll(), 2000);
+    const visible = () => { if (!document.hidden) void poll(); };
+    const interval = setInterval(visible, 2000);
     window.addEventListener('focus', poll);
-    return () => { active = false; clearInterval(interval); window.removeEventListener('focus', poll); };
+    document.addEventListener('visibilitychange', visible);
+    return () => {
+      active = false;
+      clearInterval(interval);
+      window.removeEventListener('focus', poll);
+      document.removeEventListener('visibilitychange', visible);
+    };
   }, [linked, disconnected]);
   function apply(next: WindowsReplicationStatus) {
     updateReplicaCalendar(next);
@@ -81,7 +89,10 @@ function BrowserConnection({ children }: { children: ReactNode }) {
           const name = /iPhone/.test(agent) ? 'iPhone' : /iPad/.test(agent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'iPad' : 'Browser';
           await enrolBrowser(name, invite);
           paired = (await deviceSession()).paired;
-        } catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not pair this device.'); }
+        } catch (failure) {
+          paired = await renewBrowserSession();
+          if (!paired) setError(failure instanceof Error ? failure.message : 'Could not pair this device.');
+        }
       }
       if (!paired) { setPaired(false); setOffline(false); return false; }
       const status = await readDeviceStatus(force);
@@ -150,9 +161,10 @@ function BrowserConnection({ children }: { children: ReactNode }) {
       document.removeEventListener('visibilitychange', poll);
     };
   }, [paired, remote, browser]);
-  const retry = <button type="button" className="secondary-button" onClick={() => {
+  const check = () => {
     if (refresh) location.reload(); else void connect();
-  }}>{t('Retry')}</button>;
+  };
+  const retry = <button type="button" className="secondary-button" onClick={check}>{t('Retry')}</button>;
   if (remote && !paired) return <main className="pairing-card glass">
     <h1>FocusFlow</h1>
     {loading ? <p role="status">{t('Connecting to the Mac.')}</p> : offline ? <>
@@ -160,14 +172,7 @@ function BrowserConnection({ children }: { children: ReactNode }) {
     </> : <p role={error ? 'alert' : 'status'}>{t(error || 'Open a browser link from your Mac to connect this device.')}</p>}
   </main>;
 
-  return <>
-    {(offline || refresh || receipt.received > 0 || receipt.unconfirmed > 0) && <aside className="device-message" role="status">
-      {refresh ? <>{t('FocusFlow changed on the Mac. Refresh this page before saving.')}{retry}</> : offline
-        ? t('The Mac is unreachable. This page may show older data. Keep your draft open.')
-        : <>{receipt.received > 0 && <span>{t('The Mac confirmed {0} earlier save(s).', receipt.received)}</span>}
-          {receipt.unconfirmed > 0 && <span>{t('The Mac could not confirm {0} earlier save(s). Check the current data before trying again.', receipt.unconfirmed)}</span>}
-          <button type="button" className="secondary-button" onClick={() => setReceipt({ received: 0, unconfirmed: 0 })}>{t('Dismiss')}</button></>}
-    </aside>}
+  return <BrowserConnectionStatus.Provider value={remote ? { ...receipt, offline, refresh, check } : undefined}>
     {children}
-  </>;
+  </BrowserConnectionStatus.Provider>;
 }

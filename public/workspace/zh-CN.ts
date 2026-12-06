@@ -88,7 +88,7 @@ export const chinese: Record<string, string> = {
   "Pairing code": "配对码",
   "Could not pair this device.": "设备配对失败。",
   "FocusFlow changed on the Mac. Refresh this page before saving.": "Mac 上的 FocusFlow 已更新。请刷新页面再保存。",
-  "The Mac is unreachable. This page may show older data. Keep your draft open.": "无法连接 Mac。页面显示的可能是旧数据，请保留草稿页面。",
+  "The Mac is unreachable.": "无法连接 Mac。",
   "The Mac confirmed {0} earlier save(s).": "Mac 已确认之前的 {0} 次保存。",
   "The Mac could not confirm {0} earlier save(s). Check the current data before trying again.": "Mac 未能确认之前的 {0} 次保存。请核对现有记录再重试。",
   "The Mac is unreachable. Your change has not been confirmed.": "无法连接 Mac，你的改动尚未得到确认。",

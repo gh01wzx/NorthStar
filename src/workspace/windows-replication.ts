@@ -178,6 +178,7 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
       if (failure instanceof ReplicaConflict) phase = 'conflict';
       else if (failure instanceof HttpError && failure.status === 401) phase = 'pair';
       else if (failure instanceof HttpError && failure.status === 423) phase = 'credentials';
+      else if (failure instanceof HttpError && failure.status === 495) phase = 'identity';
       else if (failure instanceof HttpError && failure.status === 503) phase = 'offline';
       else phase = 'error';
     } finally {

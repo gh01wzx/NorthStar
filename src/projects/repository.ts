@@ -1,8 +1,8 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { WorkspaceDatabase } from '../database/workspace-db.ts';
 import { parseProject, parseMilestone, parseProjectTicket } from '../shared/project-codec.ts';
 import type { Project, Milestone, ProjectIdea, ProjectTicket, TicketStatus, EntityDraft, TicketDetailsDraft, TicketDependency, ExecutionMode, TrailEntry } from '../shared/projects.ts';
 
-export function createProjectRepository(db: DatabaseSync) {
+export function createProjectRepository(db: WorkspaceDatabase) {
   const projectColumns = 'SELECT id,title,description,coding,created_at AS createdAt,archived_at AS archivedAt FROM projects';
   const milestoneColumns = 'SELECT id,project_id AS projectId,title,description,finished_at AS finishedAt,created_at AS createdAt FROM milestones';
   const ticketColumns = `SELECT t.id,m.project_id AS projectId,t.milestone_id AS milestoneId,t.title,t.description,

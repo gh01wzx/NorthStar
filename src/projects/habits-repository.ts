@@ -1,10 +1,10 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { WorkspaceDatabase } from '../database/workspace-db.ts';
 import type { HabitChoice, StepHabit } from '../shared/projects.ts';
 import type { HabitStep } from '../shared/tasks.ts';
 
 // SQL for the habit that carries a step. What is logged for the habit stays in Personal; a step only
 // reads how much came together since the two were linked.
-export function createTicketHabitRepository(db: DatabaseSync) {
+export function createTicketHabitRepository(db: WorkspaceDatabase) {
   const amount = `(SELECT COALESCE(SUM(e.minutes+COALESCE((SELECT SUM(x.minutes) FROM personal_entries x WHERE x.reference=e.id),0)),0)
     FROM personal_entries e JOIN tasks o ON o.id=e.subject WHERE e.kind='earn' AND e.unit=COALESCE(s.unit,'minutes') AND o.recurrence_id=h.recurrence_id AND e.logged_at>=h.since)`;
   const links = `SELECT h.ticket_id AS ticketId,h.recurrence_id AS id,r.title,COALESCE(s.unit,'minutes') AS unit,h.target,${amount} AS amount
