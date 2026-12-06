@@ -1,8 +1,9 @@
 import { DatabaseSync, backup } from 'node:sqlite';
-import { constants } from 'node:fs';
-import { access, copyFile, mkdir, readdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
+import { constants, createReadStream } from 'node:fs';
+import { access, copyFile, mkdir, readdir, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
+import { inspectDataFile } from './data-file.ts';
 
 export interface Snapshot {
   name: string;
@@ -18,13 +19,10 @@ export function schemaVersion(db: DatabaseSync): number {
   return version;
 }
 
-function checkIntegrity(db: DatabaseSync): void {
-  const results = db.prepare('PRAGMA integrity_check').all();
-  if (results.length !== 1 || results[0]?.integrity_check !== 'ok') throw new Error('DATABASE_INTEGRITY_FAILED');
-}
-
-async function digest(path: string): Promise<string> {
-  return createHash('sha256').update(await readFile(path)).digest('hex');
+export async function fileDigest(path: string): Promise<string> {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(path)) hash.update(chunk);
+  return hash.digest('hex');
 }
 
 export async function createSnapshot(source: DatabaseSync, directory: string, targetSchemaVersion?: number, label?: string): Promise<Snapshot> {
@@ -32,18 +30,26 @@ export async function createSnapshot(source: DatabaseSync, directory: string, ta
   const prefix = label ?? (targetSchemaVersion === undefined ? 'snapshot' : `before-migration-to-${targetSchemaVersion}`);
   const name = `${prefix}-${Date.now()}-${randomUUID()}.db`;
   const path = join(directory, name);
-  await backup(source, path);
-  const check = new DatabaseSync(path, { readOnly: true });
-  let version: number;
-  try { checkIntegrity(check); version = schemaVersion(check); } finally { check.close(); }
-  const sha256 = await digest(path);
   const manifestPath = path + '.json';
-  await writeFile(manifestPath, JSON.stringify({
-    formatVersion: 1, databaseFile: name, schemaVersion: version, sha256,
-    createdAt: new Date().toISOString(),
-    ...(targetSchemaVersion === undefined ? {} : { targetSchemaVersion }),
-  }, null, 2) + '\n', { flag: 'wx' });
-  return { name, path, manifestPath, schemaVersion: version, sha256 };
+  const draft = path + '.tmp', manifestDraft = manifestPath + '.tmp';
+  try {
+    await backup(source, draft);
+    const copy = new DatabaseSync(draft);
+    try { copy.exec('PRAGMA journal_mode=DELETE;'); } finally { copy.close(); }
+    const version = inspectDataFile(draft);
+    const sha256 = await fileDigest(draft);
+    await writeFile(manifestDraft, JSON.stringify({
+      formatVersion: 1, databaseFile: name, schemaVersion: version, sha256,
+      createdAt: new Date().toISOString(),
+      ...(targetSchemaVersion === undefined ? {} : { targetSchemaVersion }),
+    }, null, 2) + '\n', { flag: 'wx', flush: true });
+    await rename(draft, path);
+    await rename(manifestDraft, manifestPath);
+    return { name, path, manifestPath, schemaVersion: version, sha256 };
+  } finally {
+    await rm(draft, { force: true });
+    await rm(manifestDraft, { force: true });
+  }
 }
 
 // Snapshot files whose names start with this prefix, oldest first. Each name continues with its
@@ -53,16 +59,42 @@ export async function snapshotsNamed(directory: string, prefix: string): Promise
   return names.filter(name => name.startsWith(prefix) && name.endsWith('.db')).sort();
 }
 
+// Check each generation once per observed file pair. Replaced and missing files get rechecked.
+export function verifiedSnapshots(directory: string) {
+  const cache = new Map<string, { stamp: string; valid: boolean }>();
+  const stampOf = async (path: string) => {
+    const value = await stat(path, { bigint: true });
+    return [value.ino, value.size, value.mtimeNs, value.ctimeNs].join(':');
+  };
+  return async (prefix: string) => {
+    const names = await snapshotsNamed(directory, prefix), valid: string[] = [];
+    for (const name of cache.keys()) if (name.startsWith(prefix) && !names.includes(name)) cache.delete(name);
+    for (const name of names) {
+      const path = join(directory, name);
+      try {
+        const stamp = (await stampOf(path)) + ':' + await stampOf(path + '.json');
+        let entry = cache.get(name);
+        if (entry?.stamp !== stamp) {
+          entry = { stamp, valid: await verifySnapshot(path).then(() => true, () => false) };
+          cache.set(name, entry);
+        }
+        if (entry.valid) valid.push(name);
+      } catch { cache.delete(name); }
+    }
+    return valid;
+  };
+}
+
 // Keeps the newest snapshots with this prefix and removes older ones with their manifests.
-export async function pruneSnapshots(directory: string, prefix: string, keep: number): Promise<void> {
-  const names = await snapshotsNamed(directory, prefix);
+export async function pruneSnapshots(directory: string, prefix: string, keep: number, verified = verifiedSnapshots(directory)): Promise<void> {
+  const names = await verified(prefix);
   for (const name of names.slice(0, Math.max(0, names.length - keep))) {
     await rm(join(directory, name), { force: true });
     await rm(join(directory, name + '.json'), { force: true });
   }
 }
 
-export async function restoreSnapshot(source: string, destination: string): Promise<void> {
+async function verifySnapshot(source: string) {
   const manifest: unknown = JSON.parse(await readFile(source + '.json', 'utf8'));
   if (typeof manifest !== 'object' || manifest === null
     || !('formatVersion' in manifest) || manifest.formatVersion !== 1
@@ -71,12 +103,24 @@ export async function restoreSnapshot(source: string, destination: string): Prom
     || !('sha256' in manifest) || typeof manifest.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(manifest.sha256)) {
     throw new Error('INVALID_BACKUP_MANIFEST');
   }
-  if (await digest(source) !== manifest.sha256) throw new Error('BACKUP_CHECKSUM_MISMATCH');
-  const inspect = new DatabaseSync(source, { readOnly: true });
+  if (await fileDigest(source) !== manifest.sha256) throw new Error('BACKUP_CHECKSUM_MISMATCH');
+  if (inspectDataFile(source, true) !== manifest.schemaVersion) throw new Error('BACKUP_SCHEMA_MISMATCH');
+  return manifest;
+}
+
+export async function copySnapshot(snapshot: Snapshot, folder: string): Promise<void> {
+  await mkdir(folder, { recursive: true });
+  const destination = join(folder, snapshot.name), manifest = destination + '.json';
+  const draft = manifest + '.' + randomUUID() + '.tmp';
+  await restoreSnapshot(snapshot.path, destination);
   try {
-    checkIntegrity(inspect);
-    if (schemaVersion(inspect) !== manifest.schemaVersion) throw new Error('BACKUP_SCHEMA_MISMATCH');
-  } finally { inspect.close(); }
+    await copyFile(snapshot.manifestPath, draft, constants.COPYFILE_EXCL);
+    await rename(draft, manifest);
+  } finally { await rm(draft, { force: true }); }
+}
+
+export async function restoreSnapshot(source: string, destination: string): Promise<void> {
+  const manifest = await verifySnapshot(source);
   for (const suffix of ['-wal', '-shm', '-journal']) {
     try { await access(destination + suffix); }
     catch (error) {
@@ -89,7 +133,7 @@ export async function restoreSnapshot(source: string, destination: string): Prom
   // COPYFILE_EXCL refuses existing targets, including the live database itself.
   await copyFile(source, destination, constants.COPYFILE_EXCL);
   try {
-    if (await digest(destination) !== manifest.sha256) throw new Error('RESTORE_CHECKSUM_MISMATCH');
+    if (await fileDigest(destination) !== manifest.sha256) throw new Error('RESTORE_CHECKSUM_MISMATCH');
   } catch (error) {
     // Only this exclusively created output is removed; source and existing data stay intact.
     await unlink(destination);

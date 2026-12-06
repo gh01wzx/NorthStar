@@ -63,11 +63,11 @@ test('on a Mac everything lives in Documents/tools data under the name of the ap
   writeFileSync(join(earlier, 'tracker.db'), 'changed later'); prepareRoot(first, home, 'darwin');
   assert.equal(await readFile(join(first, 'desktop', 'data', 'tracker.db'), 'utf8'), 'kept', 'It is copied only once.');
   assert.equal(await readFile(join(earlier, 'tracker.db'), 'utf8'), 'changed later');
-  // With another name the folder of the old one is found by its mark, and a folder of the new name wins.
-  await mkdir(join(tools, 'Something else'));
+  // A sibling with no marker must not stop the search, even if it has the new name.
+  await mkdir(join(tools, '00-other tool'));
   assert.equal(productRoot(undefined, home, 'darwin', 'New name'), first);
   await mkdir(join(tools, 'New name'));
-  assert.equal(productRoot(undefined, home, 'darwin', 'New name'), join(tools, 'New name'));
+  assert.equal(productRoot(undefined, home, 'darwin', 'New name'), first);
   const profile = selectProfile({ packaged: true, args: [], localDataDirectory: join(home, 'unused'), root: first, checkoutDirectory: home, schemaVersion: SCHEMA_VERSION });
   assert.equal(profile.directory, join(first, 'desktop'));
 });

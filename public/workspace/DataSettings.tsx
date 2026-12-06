@@ -1,6 +1,6 @@
 import { t } from './locale.ts';
 import { useEffect, useState } from 'react';
-import { backupNow, chooseBackupFolder, chooseDataFolder, chooseImport, clearBackupFolder, defaultDataFolder, exportData, importData,
+import { backupNow, cancelImport, chooseBackupFolder, chooseDataFolder, chooseImport, clearBackupFolder, defaultDataFolder, exportData, importData,
   moveData, readCare, removeSavedKeys, revealData, saveCarePreferences } from '../../src/client/care.ts';
 import type { CareStatus, DataImport, DataMove, DataMoveMode } from '../../src/shared/care.ts';
 
@@ -88,9 +88,9 @@ function DataFile({ care, status }: { care: Care; status: CareStatus }) {
       </div>
       : incoming ? <div className="care-confirm" role="group" aria-label={t("Import this file")}>
         <p className="care-path">{incoming.file}</p>
-        <p>{t("Replace your current data with this file, last changed {0}? Your current data is kept in the backups folder, then FocusFlow restarts.", when(incoming.changedAt))}</p>
+        <p>{t("Import the checked copy of this file, last changed {0}? Your current data is kept in the backups folder, then FocusFlow restarts.", when(incoming.changedAt))}</p>
         <div className="actions">
-          <button type="button" className="secondary-button" disabled={care.busy} onClick={() => setIncoming(null)}>{t("Cancel")}</button>
+          <button type="button" className="secondary-button" disabled={care.busy} onClick={() => { void care.run(() => cancelImport(incoming)); setIncoming(null); }}>{t("Cancel")}</button>
           <button type="button" className="primary" disabled={care.busy} onClick={() => void apply(() => importData(incoming))}>{t("Import and restart")}</button>
         </div>
       </div>

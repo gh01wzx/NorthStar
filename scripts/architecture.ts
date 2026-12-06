@@ -8,13 +8,18 @@ export interface SourceModule {
 
 const entries = new Set(['src/projects/book.ts', 'src/projects/habits.ts', 'src/projects/personas.ts',
   'src/projects/split.ts', 'src/projects/today.ts', 'src/tasks/goals.ts', 'src/tasks/someday.ts', 'src/tasks/insights.ts']);
-const adapters = new Set(['src/projects/git.ts', 'src/projects/settings.ts', 'src/tasks/notes.ts']);
+const adapters = new Set(['src/projects/git.ts', 'src/tasks/notes.ts']);
 function domain(path: string): boolean {
   return /^src\/(tasks|projects)\//.test(path) && !/(?:^|[-/])repository\.ts$/.test(path)
     && !path.endsWith('/routes.ts') && !entries.has(path) && !adapters.has(path);
 }
 
 function allowedDependency(from: string, to: string, typeOnly: boolean): boolean {
+  if (from.startsWith('src/browser/')) {
+    return to.startsWith('src/browser/') || to.startsWith('src/shared/') || to.startsWith('src/database/')
+      || to === 'src/workspace/model.ts' || to === 'src/workspace/dispatch.ts' || to === 'src/projects/book-service.ts'
+      || /^src\/(?:projects|tasks)\/validation\.ts$/.test(to);
+  }
   if (from.startsWith('src/shared/')) return to.startsWith('src/shared/');
   if (from.startsWith('src/client/')) return to.startsWith('src/shared/') || to.startsWith('src/client/');
   if (from.startsWith('public/')) {

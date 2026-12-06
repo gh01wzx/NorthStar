@@ -13,9 +13,11 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-node -e "for(const p of ['typescript','electron','esbuild',...Object.keys(require('./package.json').dependencies)])require.resolve(p)" >nul 2>nul
+node -e "const fs=require('node:fs');const hash=require('node:crypto').createHash('sha256').update(fs.readFileSync('package-lock.json')).digest('hex');if(fs.readFileSync('node_modules/.focusflow-windows-dependencies','utf8')!==process.arch+'-'+hash)process.exit(1);for(const p of ['typescript','electron','esbuild','sql.js',...Object.keys(require('./package.json').dependencies)])require.resolve(p)" >nul 2>nul
 if errorlevel 1 (
   call npm ci --no-audit --no-fund
+  if errorlevel 1 goto failed
+  node -e "const fs=require('node:fs');const hash=require('node:crypto').createHash('sha256').update(fs.readFileSync('package-lock.json')).digest('hex');fs.writeFileSync('node_modules/.focusflow-windows-dependencies',process.arch+'-'+hash)"
   if errorlevel 1 goto failed
 )
 node -e "const fs=require('node:fs');const executable=require('electron');process.exit(typeof executable==='string'&&fs.existsSync(executable)?0:1)" >nul 2>nul

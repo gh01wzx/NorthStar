@@ -1,5 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { REPLICA_HASH, REPLICA_LIMIT, REPLICA_VERSION, ReplicaConflict, replicaHash, type ReplicaImage } from '../database/windows-replica.ts';
+import { REPLICA_HASH, REPLICA_LIMIT, REPLICA_VERSION, ReplicaConflict, type ReplicaImage } from '../database/windows-replica.ts';
+import { replicaHash } from '../database/replica-hash.ts';
+import { BROWSER_CHUNK_BYTES, BROWSER_MAX_CHUNKS, parseBrowserHead } from '../shared/browser-workspace.ts';
+import type { BrowserHead } from '../shared/browser-workspace.ts';
 import { pruneSnapshots } from '../database/backup.ts';
 import { HttpError } from '../http/request.ts';
 import type { WindowsReplicationStatus } from '../shared/devices.ts';
@@ -32,6 +35,7 @@ export function createReplicaHost(store: Store, authority: string, timeZone: str
     return cached;
   }
   return {
+    head,
     read(known: string) {
       const { image, revision: _revision, ...info } = head();
       if (info.digest === known) return info;
@@ -39,6 +43,7 @@ export function createReplicaHost(store: Store, authority: string, timeZone: str
       return { ...info, image };
     },
     async push(value: unknown, authorize: () => void) {
+      store.checkAvailable();
       const input = own(value);
       const { id, expected } = input;
       if (input.version !== version) throw new HttpError(426, 'Update FocusFlow on both computers.');
@@ -61,6 +66,7 @@ export function createReplicaHost(store: Store, authority: string, timeZone: str
       if (head().digest !== expected) throw new HttpError(409, 'The Mac changed during sync. Try again.');
       if (Date.now() - snapshotAt >= 600_000) await backUp();
       authorize();
+      store.checkAvailable();
       if (received()) return result;
       const before = head();
       if (before.digest !== expected) throw new HttpError(409, 'The Mac changed during sync. Try again.');
@@ -78,7 +84,7 @@ export function createReplicaHost(store: Store, authority: string, timeZone: str
 }
 
 type Pending = { id: string; expected: string; local: ReplicaImage; image: ReplicaImage };
-type Saved = { version: number; authority: string; timeZone: string; base: ReplicaImage; syncedAt: number; pending?: Pending };
+type Saved = { version: number; authority: string; timeZone: string; base: ReplicaImage; syncedAt: number; pending?: Pending; held?: string[] };
 
 export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeof createWindowsClient>>) {
   const repository = store.replica();
@@ -108,6 +114,28 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
   const set = (next: Saved) => { repository.save(next); saved = next; };
   const ready = () => !!saved;
   const localImage = () => repository.image();
+  let transfer: { head: BrowserHead; parts: Buffer[] } | undefined;
+  async function download(replace: boolean) {
+    const answer = await link.forward('/api/windows-replica/head', undefined, {});
+    if (phaseFor(answer.status)) throw new ReplicaReply();
+    const head = parseBrowserHead(answer.body);
+    if (!replace && saved && head.authority !== saved.authority) { phase = 'different'; throw new ReplicaReply(); }
+    if (transfer?.head.digest !== head.digest) transfer = { head, parts: [] };
+    while (transfer.parts.length < head.chunks) {
+      const index = transfer.parts.length;
+      const reply = await link.forward('/api/windows-replica/part/' + head.digest + '/' + index, undefined, {});
+      if (phaseFor(reply.status)) throw new ReplicaReply();
+      const { data } = own(reply.body);
+      if (typeof data !== 'string') throw new Error('INVALID_REPLICA_CHUNK');
+      const part = Buffer.from(data, 'base64');
+      if (part.length !== Math.min(BROWSER_CHUNK_BYTES, head.size - index * BROWSER_CHUNK_BYTES)) throw new Error('INVALID_REPLICA_CHUNK');
+      transfer.parts.push(part);
+    }
+    const bytes = Buffer.concat(transfer.parts);
+    transfer = undefined;
+    if (createHash('sha256').update(bytes).digest('hex') !== head.digest) throw new Error('INVALID_REPLICA_DIGEST');
+    return { ...head, image: JSON.parse(bytes.toString('utf8')) as unknown };
+  }
   function backupPending(force = false) {
     if (backingUp) return backingUp;
     if (!status().pending || !force && Date.now() - backupAt < 3_600_000) return Promise.resolve();
@@ -122,8 +150,9 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
       dirty = replicaHash(localImage()) !== replicaHash(saved.base) || !!saved.pending;
       revision = detected();
     }
+    const notes = saved?.held?.length ? repository.noteReview(saved.base, localImage(), saved.base, saved.held).slice(0, 30) : [];
     return { phase, ready: ready(), pending: dirty || recovery, lastSync: saved?.syncedAt ?? 0, revision: localVersion + detected(),
-      timeZone: saved?.timeZone ?? '' };
+      timeZone: saved?.timeZone ?? '', ...(notes.length ? { notes } : {}) };
   }
 
   async function exchange(replace: boolean) {
@@ -133,14 +162,14 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
       const replacementBase = replace && replicaHash(localImage());
       if (saved?.pending && !replace) {
         await sendPending(saved);
-        if (phase === 'conflict') return;
+        if (saved?.pending) return;
       }
       const baseDigest = saved && replicaHash(saved.base);
       // Request the full image when resolving a conflict, even if the Mac is on the same baseline.
       const known = !replace && baseDigest || '-';
       const answer = await link.forward('/api/windows-replica/' + known, undefined, {});
-      if (phaseFor(answer.status)) return;
-      const response = own(answer.body);
+      if (answer.status !== 413 && phaseFor(answer.status)) return;
+      const response = answer.status === 413 ? await download(replace) : own(answer.body);
       if (response.version !== version) { phase = 'update'; return; }
       const { authority, timeZone, digest } = response;
       if (typeof authority !== 'string' || !REPLICA_HASH.test(authority)
@@ -163,14 +192,17 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
         return;
       }
       const current = localImage();
-      const merged = saved ? repository.merge(saved.base, current, host) : host;
+      const held = saved ? repository.noteReview(saved.base, current, host, saved.held ?? []).map(note => note.key) : [];
+      const cleared = repository.takeNotes(current, host, held);
+      const merged = saved ? repository.merge(saved.base, cleared, host) : host;
       if (replicaHash(merged) === digest) {
-        if (phase === 'connected' && baseDigest === digest && saved?.timeZone === timeZone && !saved.pending) return;
-        install(current, host, { version, authority, timeZone, base: host, syncedAt: Date.now() });
+        if ((phase === 'connected' || phase === 'conflict') && baseDigest === digest && saved?.timeZone === timeZone && !saved.pending &&
+          JSON.stringify(saved.held ?? []) === JSON.stringify(held)) return;
+        install(current, repository.takeNotes(host, current, held), { version, authority, timeZone, base: host, syncedAt: Date.now(), held });
         return;
       }
-      const staged: Saved = { version, authority, timeZone, base: saved!.base, syncedAt: saved!.syncedAt,
-        pending: { id: randomUUID(), expected: digest, local: current, image: merged } };
+      const staged: Saved = { version, authority, timeZone, base: saved!.base, syncedAt: saved!.syncedAt, held,
+        pending: { id: randomUUID(), expected: digest, local: cleared, image: merged } };
       set(staged);
       await sendPending(staged);
     } catch (failure) {
@@ -192,7 +224,7 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
     saved = next;
     revision = -1;
     localVersion++;
-    phase = 'connected';
+    phase = next.held?.length ? 'conflict' : 'connected';
   }
 
   function phaseFor(code: number) {
@@ -205,7 +237,9 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
   async function sendPending(prior: Saved) {
     const pending = prior.pending!;
     const { id, expected, image } = pending;
-    const answer = await link.forward('/api/windows-replica', { version, authority: prior.authority, id, expected, image }, {});
+    const value = { version, authority: prior.authority, id, expected, image };
+    const bytes = Buffer.from(JSON.stringify(value));
+    const answer = bytes.length > REPLICA_LIMIT ? await upload(id, bytes) : await link.forward('/api/windows-replica', value, {});
     if (answer.status === 409) {
       const { pending: _pending, ...baseline } = prior;
       set(baseline);
@@ -219,8 +253,27 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
     }
     const current = localImage();
     // Edits saved while the network request was in flight are still based on pending.local.
-    const rebased = repository.merge(pending.local, current, image);
-    install(current, rebased, { version, authority: prior.authority, timeZone: prior.timeZone, base: image, syncedAt: Date.now() });
+    const held = prior.held ?? [];
+    const rebased = repository.merge(pending.local, repository.takeNotes(current, pending.local, held), image);
+    install(current, repository.takeNotes(rebased, current, held), {
+      version, authority: prior.authority, timeZone: prior.timeZone, base: image, syncedAt: Date.now(), held,
+    });
+  }
+
+  async function upload(id: string, bytes: Buffer) {
+    const length = Math.ceil(bytes.length / BROWSER_CHUNK_BYTES);
+    if (length > BROWSER_MAX_CHUNKS) throw new Error('WINDOWS_WORKSPACE_TOO_LARGE');
+    const send = (action: string, data: object) => link.forward('/api/windows-replica/' + action, { id, ...data }, {});
+    const beginning = await send('upload', { size: bytes.length, hash: createHash('sha256').update(bytes).digest('hex') });
+    if (beginning.status !== 200) return beginning;
+    const first = Number(own(beginning.body).next);
+    if (!Number.isInteger(first) || first < 0 || first > length) throw new Error('INVALID_REPLICA_CHUNK');
+    for (let index = first; index < length; index++) {
+      const data = bytes.subarray(index * BROWSER_CHUNK_BYTES, (index + 1) * BROWSER_CHUNK_BYTES).toString('base64');
+      const reply = await send('chunk', { index, data });
+      if (reply.status !== 200) return reply;
+    }
+    return send('commit', {});
   }
 
   function sync(replace = false): Promise<void> {
@@ -235,7 +288,24 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
     return done;
   }
 
-  return { status, ready, sync, timeZone: () => saved?.timeZone ?? '', close: async (backup = false) => {
+  async function resolveNote(input: unknown) {
+    const { key, take, windows, mac } = own(input);
+    if (typeof key !== 'string' || take !== 'windows' && take !== 'mac' || !link.status().configured) throw new HttpError(400, 'Choose a version of this note.');
+    await running;
+    const prior = saved, image = localImage();
+    const entry = prior && repository.noteReview(prior.base, image, prior.base, prior.held ?? []).find(item => item.key === key);
+    if (!prior || !entry || prior.pending || entry.windows !== windows || entry.mac !== mac) {
+      throw new HttpError(409, 'The note changed. Compare its latest versions.');
+    }
+    const fingerprint = replicaHash(image);
+    await store.replicaBackup('windows-note-review');
+    if (prior !== saved || running || replicaHash(localImage()) !== fingerprint) throw new HttpError(409, 'The note changed. Compare its latest versions.');
+    const next = { ...prior, held: (prior.held ?? []).filter(item => item !== key) };
+    install(image, take === 'mac' ? repository.takeNotes(image, prior.base, [key]) : image, next);
+    await sync();
+  }
+
+  return { status, ready, sync, resolveNote, timeZone: () => saved?.timeZone ?? '', close: async (backup = false) => {
     await running;
     if (backup) await backupPending(true);
   } };

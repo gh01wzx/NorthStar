@@ -1,7 +1,7 @@
 import { jsonOptions, requestJson } from './request.ts';
 import type { Answers, Entry, PlanStage } from '../shared/book.ts';
 import { parseProjectView, parseTrail } from '../shared/project-codec.ts';
-import type { EntityDraft, ProjectDraft, ProjectView, TicketDraft, TicketDetailsDraft, TicketStatus, TrailEntry } from '../shared/projects.ts';
+import type { EntityDraft, ProjectDraft, ProjectView, TicketDraft, TicketDetailsDraft, TicketEdit, TicketStatus, TrailEntry } from '../shared/projects.ts';
 
 export function createProjectClient(transport: typeof fetch = fetch) {
   async function request(path: string, value?: unknown): Promise<ProjectView> {
@@ -24,6 +24,7 @@ export function createProjectClient(transport: typeof fetch = fetch) {
     removeMilestone: (id: string) => change('milestones', id, 'remove'),
     addTicket: (draft: TicketDraft) => request('/api/project-tickets', draft),
     editTicket: (id: string, draft: TicketDetailsDraft) => change('project-tickets', id, 'details', draft),
+    saveStep: (id: string, draft: TicketEdit) => change('project-tickets', id, 'edit', draft),
     setStatus: (id: string, status: TicketStatus) => change('project-tickets', id, 'status', { status }),
     doFirst: (id: string) => change('project-tickets', id, 'first'),
     removeTicket: (id: string) => change('project-tickets', id, 'remove'),
@@ -35,7 +36,7 @@ export function createProjectClient(transport: typeof fetch = fetch) {
     removeIdea: (id: string) => change('project-ideas', id, 'remove'),
     useIdea: (id: string) => change('project-ideas', id, 'step'),
     // A draft of the book, or with `lock` the start of the project.
-    saveBook: (id: string, answers: Answers, lock = false) => change('projects', id, 'book', { answers, lock }),
+    saveBook: (id: string, answers: Answers, lock = false, previous: Answers | null = null) => change('projects', id, 'book', { answers, previous, lock }),
     savePath: (id: string, path: PlanStage[]) => change('projects', id, 'path', { path }),
     putIntoLater: (stageId: string) => change('milestones', stageId, 'later'),
     addEntry: (id: string, entry: Entry, at: { ticketId?: string; milestoneId?: string } = {}) => change('projects', id, 'log', { ...entry, ...at }),

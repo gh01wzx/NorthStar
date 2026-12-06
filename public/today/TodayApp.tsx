@@ -7,8 +7,9 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig } from 'motion/react';
 import { usePersonal } from './usePersonal.ts';
 import { ActivityHistory, RewardShop } from './components/PersonalRewards.tsx';
+import { HistoryBrowser } from './components/HistoryBrowser.tsx';
 import type { ScoringRule } from '../../src/shared/personal.ts';
-import { isHabit, FOCUS_LIMIT, HISTORY_LIMIT } from '../../src/shared/tasks.ts';
+import { isHabit, FOCUS_LIMIT } from '../../src/shared/tasks.ts';
 import type { RecurrenceRule, Task } from '../../src/shared/tasks.ts';
 import { doneToday, habitInsight, identityKey, nextUp, reviewHabits, tiersOf, todayProgress, weekSessions } from '../../src/shared/habits.ts';
 import type { HabitReview } from '../../src/shared/habits.ts';
@@ -148,8 +149,6 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
     { key: 'tasks', title: focusOpen.length ? 'Other tasks' : 'Tasks', items: rows.filter(task => !isHabit(task) && !focusIds.includes(task.id)) },
   ];
   // What was done or cancelled. A missed day is an empty square in the review, not an entry to read.
-  const settled = tab === 'history' ? rows.filter(task => task.status !== 'missed') : [];
-  const past = limits.past ?? PAGE;
   // The swipeable timer cards: today's timed habits still below their target.
   const timers = (view && data ? nextUp(view.due, rules, amounts, minute) : []).filter(task => { const rule = ruleFor(task); return rule?.mode === 'minutes' && rule.unit !== 'count'; });
   const anchors = useMemo(() => [...new Set((data?.rules ?? []).map(rule => rule.cue).filter(Boolean))], [data]);
@@ -363,11 +362,9 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
             </div>
             {tab === 'history' && view && pointsReady && <ReviewsView key={reviewMonth} today={today} initial={reviewMonth} revision={revision} busy={saving}
               folds={{ isOpen: key => !isFolded('reviews:' + key, true), toggle: key => toggleCard('reviews:' + key, true) }} onResume={state.resume}
-              pastCount={settled.length} ledger={<ActivityHistory state={personal} />} past={<>
-                <ul className="task-list">{settled.slice(0, past).map(row)}</ul>
-                <ShowMore hidden={settled.length - past} onMore={() => setLimits(current => ({ ...current, past: past + PAGE }))} />
-                {rows.length >= HISTORY_LIMIT && <p className="list-note">{t("Showing the latest {0} entries. Older history stays saved on this computer.", HISTORY_LIMIT)}</p>}
-              </>} />}
+              ledger={<HistoryBrowser kind="points" today={today} revision={revision} render={records => <ActivityHistory state={personal} page={records} />} />}
+              past={<HistoryBrowser kind="tasks" today={today} revision={revision} render={records => records.length
+                ? <ul className="task-list">{records.map(row)}</ul> : <p className="list-note">{t('No tasks in this date range.')}</p>} />} />}
             {/* Groups move as one when the content above them changes, so their rows never slide on their own. */}
             {view && pointsReady && groups.map(group => {
               const focus = group.key === 'focus', others = tab === 'due' && group.key === 'tasks';

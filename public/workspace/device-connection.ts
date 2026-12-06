@@ -2,6 +2,7 @@ import { DEVICE_PROTOCOL, OPERATION_ID } from '../../src/shared/devices.ts';
 import type { DeviceStatus, WindowsReplicationStatus } from '../../src/shared/devices.ts';
 import { sharedRoute } from '../../src/shared/device-routes.ts';
 import { localDay } from '../../src/shared/calendar.ts';
+import { localBrowserRequest } from './browser-workspace.ts';
 
 export const deviceRefresh = 'focusflow-device-refresh';
 export const remoteWorkspace = () => typeof document !== 'undefined' && document.documentElement.dataset.remote === 'true';
@@ -24,7 +25,7 @@ const unresolved = new Map<string, Operation & { body: RequestInit['body'] }>();
 
 let replicaZone = '';
 let replicaRevision: number | undefined;
-export function updateReplicaCalendar(status: WindowsReplicationStatus) {
+export function updateReplicaCalendar(status: Pick<WindowsReplicationStatus, 'timeZone' | 'ready' | 'revision'>) {
   const changed = replicaZone !== status.timeZone || replicaRevision !== status.revision;
   replicaZone = status.timeZone;
   replicaRevision = status.revision;
@@ -81,6 +82,10 @@ export async function recoverReceipts() {
 }
 
 export async function sendWorkspaceRequest(transport: typeof fetch, path: string, init: RequestInit): Promise<Response> {
+  if (transport === globalThis.fetch) {
+    const local = localBrowserRequest(path, init);
+    if (local) return local;
+  }
   if (typeof window === 'undefined' || transport !== globalThis.fetch || init.method !== 'POST' || !sharedRoute('POST', path)) {
     return transport(path, init);
   }

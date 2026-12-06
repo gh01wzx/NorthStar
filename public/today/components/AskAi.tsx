@@ -8,7 +8,7 @@ import { updateAiFolder } from '../../workspace/ai-texts.ts';
 
 // The one AI button of Personal: updates the files in the AI folder and opens the owner's AI app
 // there. What it writes about the month comes back into Analysis as text.
-export function AskAi({ today, month, about }: { today: string; month: string; about: string }) {
+export function AskAi({ month, about }: { month: string; about: string }) {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<AiFolderStatus | null>(null);
   const [error, setError] = useState('');
@@ -22,7 +22,7 @@ export function AskAi({ today, month, about }: { today: string; month: string; a
     {open && status && <div className="ask-ai-body reveal">
       {status.folder ? <AiAppChoice disabled={false} label={app => t('Open {0}', app)}
         text={t('Read ASK.md in {0} and follow it.', status.folder) + ' ' + request} onOpen={async app => {
-          await updateAiFolder(today);
+          await updateAiFolder();
           return await askInAiFolder(app, t('Read ASK.md in this folder and follow it.') + ' ' + request) ? 'filled' : 'no';
         }} />
         : <><p className="review-note">{t("Choose a folder first. FocusFlow writes your records there, and the AI app you open reads them.")}</p>

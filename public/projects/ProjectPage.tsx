@@ -71,8 +71,8 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onPerso
   const show = (target: Open) => { state.clear(); setOpen(target); };
   const ask = (target: Asking) => { state.clearError(); setLast(null); setAsking(target); };
   const read = (value: boolean) => { state.clear(); setReading(value); };
-  async function finish(ticket: ProjectTicket) {
-    const saved = await state.run(() => client.setStatus(ticket.id, 'done'), 'One step further.');
+  async function finish(ticket: ProjectTicket, edit = () => client.setStatus(ticket.id, 'done')) {
+    const saved = await state.run(edit, 'One step further.');
     if (saved) { setLast(ticket); setPicked(null); setTyping(false); }
     return saved;
   }
@@ -126,7 +126,7 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onPerso
     </section>}
     <div className="feedback-row"><p className="feedback" role="status" aria-live="polite">{!open && t(state.message)}</p></div>
     {last && !open && !asking && <FeelingLine key={last.id} view={view} step={last} state={state} onClose={() => setLast(null)} onUndo={() => void state.run(() => client.setStatus(last.id, 'backlog')).then(saved => { if (saved) setLast(null); })} />}
-    {questions ? <BookQuestions view={view} state={state} today={today} onClose={view.milestones.length ? () => ask(null) : undefined} />
+    {questions ? <BookQuestions key={project.id} view={view} state={state} today={today} onClose={view.milestones.length ? () => ask(null) : undefined} />
       : !view.milestones.length ? <RouteQuestions view={view} state={state} />
       : asking === 'gate' ? <GateQuestions view={view} stage={now || place.waiting.length || !steps.length ? null : stage} today={today} state={state} onClose={() => ask(null)} onDecided={decided} />
       : end !== 'open' && asking === 'review' ? <ReviewQuestions view={view} today={today} state={state} onClose={() => ask(null)} />
@@ -175,6 +175,6 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onPerso
     {open?.window === 'idea' && <IdeaWindow view={view} state={state} onClose={close} />}
     {open?.window === 'add' && stage && <StepsWindow view={view} stage={stage} step={null} state={state} onClose={close} />}
     {open?.window === 'cut' && step && <StepsWindow view={view} stage={view.milestones.find(item => item.id === step.milestoneId)!} step={step} state={state} onClose={close} />}
-    {open?.window === 'step' && step && <StepWindow key={step.id} view={view} step={step} state={state} coding={project.coding} repository={repository} onDone={() => finish(step)} onVisit={item => show({ window: 'step', id: item.id })} onClose={close} />}
+    {open?.window === 'step' && step && <StepWindow key={step.id} view={view} step={step} state={state} coding={project.coding} repository={repository} onDone={edit => finish(step, edit)} onVisit={item => show({ window: 'step', id: item.id })} onClose={close} />}
   </main></MotionConfig>;
 }

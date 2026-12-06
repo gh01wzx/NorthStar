@@ -8,10 +8,13 @@ import { createReplicaClient, createReplicaHost } from './windows-replication.ts
 import { writeAppleProfile } from './apple-profile.ts';
 import { createDeviceAccess, deviceDatabaseIdentity } from './device-access.ts';
 import { dispatchWorkspace, workspaceActionLimit, workspaceProjects } from './dispatch.ts';
+import { BookDraftConflict } from '../projects/book-service.ts';
+import { createBrowserSync } from './browser-sync.ts';
+import { desktopReminders } from './reminders.ts';
+import { windowsReplicaUploads } from './replica-upload.ts';
 import { WriteBusy } from './device-repository.ts';
 import type { BrowserAddress } from './browser-address.ts';
 import { sharedRoute } from '../shared/device-routes.ts';
-import { isInterface } from '../shared/interface.ts';
 import { git, GitFailure } from '../projects/git.ts';
 import { repositoryName } from '../shared/github.ts';
 import type { RepositoryContext } from '../shared/project-settings.ts';
@@ -31,7 +34,7 @@ import type { SharingNetwork } from './device-network.ts';
 import type { SharingCertificate } from './device-certificate.ts';
 import type { LocalServer, SecureBinding } from '../http/local-server.ts';
 import { HttpError, readJson, secureRequest, sendJson } from '../http/request.ts';
-import { openWorkspaceStore } from './store.ts';
+import { openWorkspaceStore, WorkspaceSwitching } from './store.ts';
 import { CareInputError, createDataCare } from './care.ts';
 import type { DesktopHooks } from './care.ts';
 import { dispatchCareRoute, matchCareRoute } from './care-routes.ts';
@@ -50,6 +53,10 @@ const assets = new Map([
   ['/touch-icon.png', ['today/touch-icon.png', 'image/png']],
   ['/offline.html', ['today/offline.html', 'text/html; charset=utf-8']],
   ['/device-worker.js', ['today/device-worker.js', 'text/javascript; charset=utf-8']],
+  ['/browser-shell.html', ['today/browser-shell.html', 'text/html; charset=utf-8']],
+  ['/browser-workspace.js', ['today/browser-workspace.js', 'text/javascript; charset=utf-8']],
+  ['/browser-sql.js', ['today/browser-sql.js', 'text/javascript; charset=utf-8']],
+  ['/browser-sql.wasm', ['today/browser-sql.wasm', 'application/wasm']],
   ['/style.css', ['today/style.css', 'text/css; charset=utf-8']],
   ['/projects.css', ['projects/style.css', 'text/css; charset=utf-8']],
   ['/fonts/inter-latin.woff2', ['today/fonts/inter-latin-wght-normal.woff2', 'font/woff2']],
@@ -87,7 +94,7 @@ export async function startWorkspaceServer(options: {
   let linkChanging = false;
   let independent: Awaited<ReturnType<typeof openWorkspaceStore>> | undefined;
   try {
-    if (windowsClient?.status().configured) {
+    if (windowsClient?.status().configured || windowsClient?.status().disconnected) {
       mirror = await openWorkspaceStore(join(profileDirectory, 'mac-replica', 'tracker.db'), () => workspaceDate(clock(), replica?.timeZone() ?? ''), true);
       replica = createReplicaClient(mirror, windowsClient);
     }
@@ -99,21 +106,31 @@ export async function startWorkspaceServer(options: {
     }
   } catch (failure) { mirror?.close(); independent?.close(); throw failure; }
   const mainStore = independent ?? mirror!;
+  let activeWrites = 0;
+  const databaseIdentity = deviceDatabaseIdentity(options.dataDirectory);
+  const access = options.deviceSharing && createDeviceAccess(profileDirectory, databaseIdentity,
+    options.deviceSharing.port, options.deviceSharing.networks, options.deviceSharing.certificate, options.deviceSharing.browserAddress);
   // Daily backups stay with the data; exports go to the profile folder.
-  const care = createDataCare(mainStore, { data: options.dataDirectory, exports: join(profileDirectory, 'exports') }, options.desktop, options.clock);
+  const care = createDataCare({ ...mainStore, beginDataTransition() {
+    if (activeWrites > 1) throw new CareInputError('Wait for the current save before switching data.');
+    return mainStore.beginDataTransition();
+  } }, { data: options.dataDirectory, exports: join(profileDirectory, 'exports'),
+    keepTrustForCopy: directory => access && access.keepTrustForCopy(deviceDatabaseIdentity(directory)),
+  }, options.desktop, options.clock);
   const standalone = () => !windowsClient?.status().configured && !windowsClient?.status().disconnected;
   care.schedule(standalone);
+  const stopReminders = desktopReminders(profileDirectory, clock, () => standalone() && care.reminders(),
+    mainStore.personal.reminders, () => mainStore.interfaceSettings().language, options.desktop?.notify);
   const aiFolder = createAiFolder(mainStore.insights, { read: mainStore.careSettings, save: change => {
     const saved = mainStore.careSettings();
     mainStore.saveCareSettings({ ...(saved && typeof saved === 'object' ? saved : {}), ...change });
   } }, options.desktop?.chooseFolder, options.desktop?.reveal, options.clock, mainStore.projectTables);
   const trace = (stage: ShutdownStage) => { options.onShutdown?.(stage); };
-  const databaseIdentity = deviceDatabaseIdentity(options.dataDirectory);
-  const access = options.deviceSharing && createDeviceAccess(profileDirectory, databaseIdentity,
-    options.deviceSharing.port, options.deviceSharing.networks, options.deviceSharing.certificate, options.deviceSharing.browserAddress);
   const epoch = randomUUID();
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const replicaHost = access && createReplicaHost(mainStore, createHash('sha256').update(databaseIdentity).digest('hex'), timeZone);
+  const replicaHost = access && createReplicaHost(mainStore, createHash('sha256').update(access.workspaceIdentity()).digest('hex'), timeZone);
+  const browserSync = replicaHost && createBrowserSync(mainStore, replicaHost, clock);
+  const multipart = windowsReplicaUploads();
   const notes = createNotes(options.notesDirectory ?? join(profileDirectory, 'notes'), mainStore.split, options.desktop, options.clock);
   void notes.tidy();
   const publications = createPublicationService(mainStore.publications, mainStore.projects, mainStore.projectTransaction, options.github?.issues);
@@ -125,6 +142,7 @@ export async function startWorkspaceServer(options: {
   let projectRequests = 0;
   async function handle(request: IncomingMessage, response: ServerResponse, upstream: string, remote = false) {
     let projectRequest = false;
+    let writing = false;
     try {
       if (Object.keys(request.headers).some(name => name === 'forwarded' || name.startsWith('x-forwarded-'))) {
         throw new HttpError(403, 'Open FocusFlow directly on its local address.');
@@ -134,18 +152,23 @@ export async function startWorkspaceServer(options: {
       if (remote) response.setHeader('Referrer-Policy', 'no-referrer');
       const resource = request.url ?? '';
       const method = request.method;
-      if (!remote && windowsClient && replica && (resource === '/api/windows-link' || /^\/api\/windows-link\/(?:find|start|confirm|cancel|disconnect|sync|use-mac|show-backups)$/.test(resource))) {
+      if (method === 'POST' && resource !== '/api/runtime/ready') { writing = true; activeWrites++; }
+      if (!remote && windowsClient && replica && (resource === '/api/windows-link' || /^\/api\/windows-link\/(?:find|start|confirm|cancel|disconnect|open-copy|review-note|sync|use-mac|show-backups)$/.test(resource))) {
         if (method === 'GET' && resource === '/api/windows-link') sendJson(response, 200, windowsClient.status());
         else if (method === 'GET' && resource === '/api/windows-link/sync') sendJson(response, 200, replica.status());
         else if (method === 'POST' && resource !== '/api/windows-link') {
-          const input = await readJson(request, origin, 1024);
           const action = resource.split('/').at(-1)!;
+          const input = await readJson(request, origin, action === 'review-note' ? 131072 : 1024);
           if (action === 'sync' || action === 'use-mac') {
             if (linkChanging || !windowsClient.status().configured) throw new HttpError(409, 'Connect to Mac');
             if (action === 'use-mac' && (requestFields(input).confirm !== true || !['conflict', 'different'].includes(replica.status().phase))) {
               throw new HttpError(409, 'Review the Windows copy before using the Mac data.');
             }
             await replica.sync(action === 'use-mac');
+            sendJson(response, 200, replica.status());
+          } else if (action === 'review-note') {
+            if (linkChanging) throw new HttpError(409, 'Wait for the current Windows connection step.');
+            await replica.resolveNote(input);
             sendJson(response, 200, replica.status());
           } else if (action === 'show-backups') {
             if (!replica.ready() && !replica.status().pending) throw new HttpError(409, 'Waiting for the first copy from the Mac.');
@@ -154,6 +177,9 @@ export async function startWorkspaceServer(options: {
             sendJson(response, 200, { opened: true });
           } else {
             if (linkChanging) throw new HttpError(409, 'Wait for the current Windows connection step.');
+            if (action === 'open-copy' && (!windowsClient.status().disconnected || !replica.ready())) {
+              throw new HttpError(409, 'No verified Windows copy is available.');
+            }
             linkChanging = true;
             try {
               await replica.close();
@@ -167,12 +193,12 @@ export async function startWorkspaceServer(options: {
       }
       const link = !remote ? windowsClient?.status() : undefined;
       const localRequest = resource === '/api/runtime/ready' || method === 'GET' && assets.has(resource);
-      const onMirror = !!link?.configured && !localRequest;
+      const onMirror = !!(link?.configured || link?.savedCopy) && !localRequest;
       if (onMirror) {
         if (!sharedRoute(method, resource)) throw new HttpError(403, 'This action is available on the Mac only.');
         if (!replica?.ready()) throw new HttpError(503, 'Waiting for the first copy from the Mac.');
       }
-      if (link?.disconnected && !localRequest) {
+      if (link?.disconnected && !link.savedCopy && !localRequest) {
         throw new HttpError(401, 'Connect to Mac');
       }
       const store = onMirror ? mirror! : mainStore;
@@ -186,7 +212,16 @@ export async function startWorkspaceServer(options: {
         };
         authorize();
         const known = /^\/api\/windows-replica\/(-|[a-f0-9]{64})$/.exec(resource)?.[1];
-        if (method === 'GET' && known) sendJson(response, 200, replicaHost.read(known));
+        const part = /^\/api\/windows-replica\/part\/([a-f0-9]{64})\/(\d{1,3})$/.exec(resource);
+        const upload = /^\/api\/windows-replica\/(upload|chunk|commit)$/.exec(resource)?.[1];
+        if (method === 'GET' && resource === '/api/windows-replica/head') sendJson(response, 200, browserSync!.head());
+        else if (method === 'GET' && part) sendJson(response, 200, { data: browserSync!.chunk(part[1]!, Number(part[2])).toString('base64') });
+        else if (method === 'POST' && upload) {
+          const input = await readJson(request, origin, 600_000);
+          authorize();
+          sendJson(response, 200, await multipart(upload, access!.device(request)!.id, input, value => replicaHost.push(value, authorize)));
+        }
+        else if (method === 'GET' && known) sendJson(response, 200, replicaHost.read(known));
         else if (method === 'POST' && resource === '/api/windows-replica') {
           const input = await readJson(request, origin, REPLICA_LIMIT);
           authorize();
@@ -247,6 +282,26 @@ export async function startWorkspaceServer(options: {
         sendJson(response, 200, { paired: !!actor });
         return;
       }
+      if (remote && resource.startsWith('/api/browser-workspace/')) {
+        const pairedBrowser = () => {
+          const device = access!.device(request);
+          if (!browserSync || device?.kind !== 'browser' || !access!.isBrowserOrigin(origin) || device.id !== actor) throw new HttpError(401, 'Pair this browser on the Mac.');
+          return device.id;
+        };
+        pairedBrowser();
+        const part = /^\/api\/browser-workspace\/([a-f0-9]{64})\/(\d{1,3})$/.exec(resource);
+        if (method === 'GET' && resource === '/api/browser-workspace/head') sendJson(response, 200, browserSync!.head());
+        else if (method === 'GET' && part) {
+          const bytes = browserSync!.chunk(part[1]!, Number(part[2]));
+          response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': bytes.byteLength });
+          response.end(bytes);
+        } else if (method === 'POST' && resource === '/api/browser-workspace/change') {
+          const input = await readJson(request, origin, 1024 * 1024);
+          const reply = browserSync!.apply(input, pairedBrowser());
+          sendJson(response, reply.status, reply.body);
+        } else throw new HttpError(404, 'Not found');
+        return;
+      }
       if (remote && !(method === 'GET' && assets.has(resource))) {
         if (!actor) throw new HttpError(401, 'Pair this device on the Mac.');
         const deviceResource = method === 'GET' && (resource === '/api/device-status' || resource.startsWith('/api/device-receipts/'));
@@ -286,10 +341,8 @@ export async function startWorkspaceServer(options: {
         sendJson(response, 200, reply);
         return;
       }
-      function write(input: unknown, operation: () => unknown, status = 200) {
-        result(input, () => ({ status, body: operation() }));
-      }
       function result(input: unknown, operation: () => { status: number; body: unknown }) {
+        if (method === 'POST') store.checkAvailable();
         const make = () => {
           const reply = operation();
           return { ...reply, body: remote ? publicData(reply.body) : reply.body };
@@ -307,10 +360,12 @@ export async function startWorkspaceServer(options: {
         sendJson(response, reply.status, reply.body);
         if (onMirror && method === 'POST' && reply.status >= 200 && reply.status < 300) queueReplicaSync(350);
       }
+      projectRequest = /^\/api\/(?:projects|milestones|project-tickets|project-ideas|project-log)(?:[/?]|$)/.test(resource);
+      if (projectRequest) projectRequests++;
       const actionLimit = workspaceActionLimit(method, resource);
       if (actionLimit !== undefined) {
         const input = method === 'POST' ? await readJson(request, origin, actionLimit) : undefined;
-        result(input, () => dispatchWorkspace(store, method, resource, input, remote)
+        result(input, () => dispatchWorkspace(store, method, resource, input, remote || onMirror)
           ?? { status: 404, body: { error: 'Not found' } });
         return;
       }
@@ -318,8 +373,6 @@ export async function startWorkspaceServer(options: {
         await readJson(request, origin, 4096);
         sendJson(response, 201, { name: (await store.snapshot()).name }); return;
       }
-      projectRequest = /^\/api\/(?:projects|milestones|project-tickets|project-ideas|project-log)(?:[/?]|$)/.test(resource);
-      if (projectRequest) projectRequests++;
       // Cutting a project, stage or step: the note for an AI app, what came back, and what was chosen from it.
       const split = /^\/api\/notes\/([a-z]+)\/([a-f0-9-]{36})(?:\/(prepare|open|apply|close))?$/.exec(resource);
       if (split && NOTE_KINDS.includes(split[1] as NoteKind) && request.method === (split[3] ? 'POST' : 'GET')) {
@@ -336,10 +389,9 @@ export async function startWorkspaceServer(options: {
         return;
       }
       // Hands a coding ticket to the owner's AI app, in the project folder.
-      const work = /^\/api\/project-tickets\/([a-f0-9-]{36})\/(work|today|habit)$/.exec(resource);
+      const work = /^\/api\/project-tickets\/([a-f0-9-]{36})\/work$/.exec(resource);
       if (request.method === 'POST' && work) {
         const id = work[1]!, input = await readJson(request, origin, 262144) as Record<string, unknown> | null;
-        if (work[2] !== 'work') { write(input, () => ({ view: projectView(work[2] === 'today' ? store.putIntoToday(id) : store.ticketHabits.set(id, input)) })); return; }
         const ticket = store.projectRepository.findTicket(id);
         if (!ticket) throw new ProjectNotFoundError('Ticket not found.');
         if (ticket.executionMode !== 'codex') throw new ProjectInputError('Choose a coding ticket.');
@@ -360,22 +412,12 @@ export async function startWorkspaceServer(options: {
         if (!ready) { ready = true; options.onInterfaceReady?.(); }
         sendJson(response, 200, { ready: true }); return;
       }
-      if (resource === '/api/interface' && (request.method === 'GET' || request.method === 'POST')) {
-        if (request.method === 'POST') {
-          const settings = await readJson(request, origin, 512);
-          if (!isInterface(settings)) throw new HttpError(400, 'Invalid interface settings.');
-          write(settings, () => {
-            const current = store.interfaceSettings();
-            store.saveInterface(remote || onMirror ? { ...current, language: settings.language, start: settings.start } : settings);
-            return store.interfaceSettings();
-          });
-        } else sendJson(response, 200, store.interfaceSettings());
-        return;
-      }
       const asset = assets.get(resource);
       if (request.method === 'GET' && asset) {
         const [name, type] = asset;
-        if (type!.startsWith('font/') || type === 'image/png') {
+        if (resource === '/browser-workspace.js') response.setHeader('Content-Security-Policy',
+          "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; object-src 'none'");
+        if (type!.startsWith('font/') || type === 'image/png' || type === 'application/wasm') {
           // Fonts are binary and change only with a dependency update.
           const font = await readFile(new URL(`../../public/${name}`, import.meta.url));
           response.writeHead(200, { 'Content-Type': type!, 'Cache-Control': 'max-age=86400' });
@@ -386,10 +428,11 @@ export async function startWorkspaceServer(options: {
         if (resource === '/') {
           if (remote || windowsClient || access) {
             const attributes = (windowsClient ? ' data-windows-client="true"' : '')
-              + (link?.disconnected ? ' data-windows-disconnected="true"' : '')
+              + (link?.disconnected && !link.savedCopy ? ' data-windows-disconnected="true"' : '')
+              + (link?.savedCopy ? ' data-windows-copy="true"' : '')
               + (!remote && access ? ' data-device-host="true"' : '')
               + (remote && access!.isBrowserOrigin(origin) ? ' data-browser-address="true"' : '')
-              + (remote || link?.configured ? ' data-remote="true"' : '');
+              + (remote || link?.configured || link?.savedCopy ? ' data-remote="true"' : '');
             content = content.replace('<html lang="en">', '<html lang="en"' + attributes + '>');
           }
           const label = (options.workspaceLabel ?? '').replace(/[&<>"']/g, character => ({
@@ -451,59 +494,6 @@ export async function startWorkspaceServer(options: {
         sendJson(response, 200, { revision, files } satisfies RepositoryContext);
         return;
       }
-      const settings = /^\/api\/projects\/([a-f0-9-]{36})\/settings$/.exec(resource);
-      if (settings?.[1] && (request.method === 'GET' || request.method === 'POST')) {
-        const id = settings[1];
-        store.projects.view(id);
-        const input = request.method === 'POST' ? await readJson(request, origin, 100000) : undefined;
-        if (request.method === 'POST') write(input, () => {
-          const fields = requestFields(input), current = store.projectSettings.read(id);
-          if (typeof fields.revision === 'number' && fields.revision !== current.revision) {
-            throw new EditConflict('Settings changed on another device. Compare with the Mac before saving.', remote ? publicData(current) : current);
-          }
-          return store.projectSettings.save(id, remote ? { revision: fields.revision, requirements: fields.requirements,
-            decisions: fields.decisions, references: current.references, sourcePath: current.sourcePath } : input);
-        });
-        else sendJson(response, 200, remote ? publicData(store.projectSettings.read(id)) : store.projectSettings.read(id));
-        return;
-      }
-      // Every change of a project, for its book.
-      const trail = /^\/api\/projects\/([a-f0-9-]{36})\/trail$/.exec(resource);
-      if (request.method === 'GET' && trail) { sendJson(response, 200, store.projects.trail(trail[1]!)); return; }
-      // The book of a project: answers before the start, and lines added since.
-      const book = /^\/api\/(?:projects\/([a-f0-9-]{36})\/(book|log|habit|path)|project-log\/([a-f0-9-]{36})\/remove)$/.exec(resource);
-      if (request.method === 'POST' && book) {
-        const input = await readJson(request, origin, 262144);
-        const { save, add, link, route, remove } = store.books;
-        write(input, () => {
-          const actions = { book: save, habit: link, path: route, log: add };
-          const id = book[3] ? remove(book[3]) : actions[book[2] as keyof typeof actions](book[1]!, input);
-          return { view: projectView(id) };
-        });
-        return;
-      }
-      // The steps of a stage wait in Later until each one gets a day.
-      const later = /^\/api\/milestones\/([a-f0-9-]{36})\/later$/.exec(resource);
-      if (request.method === 'POST' && later) {
-        const input = await readJson(request, origin, 64);
-        write(input, () => ({ view: projectView(store.putIntoLater(later[1]!)) }));
-        return;
-      }
-      // Who the owner works like, and the life they want. They belong to no single project.
-      const self = /^\/api\/self(?:\/(personas|life)|\/(persona|trait)\/([a-f0-9-]{36})\/(name|remove|traits|text|away))?$/.exec(resource);
-      if (self && request.method === (self[1] || self[2] ? 'POST' : 'GET')) {
-        const input = request.method === 'POST' ? await readJson(request, origin, 131072) : undefined, id = self[3] ?? '', { personas } = store;
-        const actions: Record<string, () => ReturnType<typeof personas.view>> = {
-          '': personas.view, life: () => personas.saveLife(input), personas: () => personas.addPersona(input),
-          'persona/name': () => personas.renamePersona(id, input), 'persona/remove': () => personas.removePersona(id),
-          'persona/traits': () => personas.addTrait(id, input), 'trait/text': () => personas.editTrait(id, input),
-          'trait/away': () => personas.retireTrait(id, input),
-        };
-        const act = actions[self[1] ?? (self[2] ? self[2] + '/' + self[4] : '')];
-        if (!act) throw new HttpError(404, 'Not found');
-        write(input, act);
-        return;
-      }
       const projectFolder = /^\/api\/projects\/([a-f0-9-]{36})\/folder$/.exec(resource);
       if (request.method === 'POST' && projectFolder?.[1]) {
         const id = projectFolder[1];
@@ -533,38 +523,11 @@ export async function startWorkspaceServer(options: {
       const folder = /^\/api\/ai-folder(?:\/(choose|clear|open|titles|write|ask|analysis|report)(?:\/(\d{4}-\d{2}))?)?$/.exec(resource);
       if (folder && (request.method === 'GET' ? !folder[1] || /^(?:analysis|report)$/.test(folder[1]) : request.method === 'POST' && folder[1] && !/^(?:analysis|report)$/.test(folder[1]))) {
         if (request.method === 'GET') { sendJson(response, 200, folder[1] === 'report' ? aiFolder.report(folder[2]) : folder[1] ? await aiFolder.analysis(folder[2]) : aiFolder.status()); return; }
-        const input = await readJson(request, origin, folder[1] === 'write' ? 2_000_000 : 1024);
+        const input = await readJson(request, origin, 1024);
         const value = input && typeof input === 'object' ? input as Record<string, unknown> : {};
         sendJson(response, 200, folder[1] === 'choose' ? await aiFolder.choose() : folder[1] === 'clear' ? aiFolder.clear() : folder[1] === 'open' ? aiFolder.open()
-          : folder[1] === 'titles' ? aiFolder.hideTitles(value.hide) : folder[1] === 'ask' ? await notes.ask(value.app, aiFolder.status().folder, value.prompt) : await aiFolder.write(input));
+          : folder[1] === 'titles' ? await aiFolder.hideTitles(value.hide, mainStore.interfaceSettings().language) : folder[1] === 'ask' ? await notes.ask(value.app, aiFolder.status().folder, value.prompt) : await aiFolder.write(input));
         return;
-      }
-      // Quarterly goals: list, add, and close or carry on at the quarterly review.
-      const goal = /^\/api\/goals(?:\/([a-f0-9-]{36})\/(done|drop|carry))?$/.exec(resource);
-      if (goal && (request.method === 'GET' ? !goal[1] : request.method === 'POST')) {
-        const input = request.method === 'POST' ? await readJson(request, origin, 2048) : undefined;
-        write(input, () => !goal[1] ? (request.method === 'GET' ? store.goals.view() : store.goals.add(input)) : store.goals.act(goal[1], goal[2]!));
-        return;
-      }
-      // Ideas without a date: list, add, plan as a task, or remove.
-      const someday = /^\/api\/someday(?:\/([a-f0-9-]{36})\/(schedule|remove|project))?$/.exec(resource);
-      if (someday && (request.method === 'GET' ? !someday[1] : request.method === 'POST')) {
-        const input = request.method === 'POST' ? await readJson(request, origin, 2048) : undefined;
-        write(input, () => !someday[1] ? (request.method === 'GET' ? store.someday.list() : store.someday.add(input))
-          : someday[2] === 'schedule' ? store.someday.schedule(someday[1], input) : someday[2] === 'project' ? store.makeProject(someday[1]) : store.someday.remove(someday[1]));
-        return;
-      }
-      // Reminders: the interface checks each minute and writes the text in the chosen language;
-      // the desktop app shows it from the tray.
-      if (request.method === 'GET' && resource === '/api/reminders') {
-        sendJson(response, 200, { enabled: care.reminders(), ...store.personal.reminders() }); return;
-      }
-      if (request.method === 'POST' && resource === '/api/reminders/show') {
-        const input = await readJson(request, origin, 1024);
-        const { title, body } = input && typeof input === 'object' ? input as Record<string, unknown> : {};
-        if (typeof title !== 'string' || typeof body !== 'string' || !title.trim() || title.length > 200 || body.length > 300) throw new HttpError(400, 'Invalid reminder.');
-        options.desktop?.notify?.(title, body);
-        sendJson(response, 200, { shown: !!options.desktop?.notify }); return;
       }
       const route = matchTaskRoute(request.method, resource);
       const projectRoute = matchProjectRoute(request.method, resource);
@@ -587,15 +550,16 @@ export async function startWorkspaceServer(options: {
         response.end();
         return;
       }
-      const known = error instanceof HttpError || error instanceof TaskInputError || error instanceof ProjectInputError || error instanceof ProjectNotFoundError || error instanceof PublicationError || error instanceof LinkedWorkError || error instanceof GitFailure || error instanceof CareInputError;
-      const status = error instanceof HttpError ? error.status : error instanceof ProjectNotFoundError ? 404
+      const known = error instanceof HttpError || error instanceof WorkspaceSwitching || error instanceof TaskInputError || error instanceof ProjectInputError || error instanceof ProjectNotFoundError || error instanceof PublicationError || error instanceof LinkedWorkError || error instanceof GitFailure || error instanceof CareInputError;
+      const status = error instanceof HttpError ? error.status : error instanceof BookDraftConflict ? 412 : error instanceof WorkspaceSwitching ? 423 : error instanceof ProjectNotFoundError ? 404
         : error instanceof TaskInputError || error instanceof ProjectInputError || error instanceof PublicationError || error instanceof LinkedWorkError || error instanceof GitFailure || error instanceof CareInputError ? 400 : 500;
       sendJson(response, status, {
         error: known ? error.message : 'Could not save local data. Check disk space and try again.',
-        ...(error instanceof EditConflict ? { current: error.current } : {}),
+        ...(error instanceof BookDraftConflict ? { current: error.current } : {}),
         ...(error instanceof WriteBusy ? { retry: true } : {}),
       });
     } finally {
+      if (writing) activeWrites--;
       if (projectRequest) projectRequests--;
     }
   }
@@ -643,6 +607,7 @@ export async function startWorkspaceServer(options: {
     return closing ??= (async () => {
       trace('transport:begin');
       shuttingDown = true;
+      stopReminders();
       clearTimeout(syncTimer);
       try { await access?.close(); } finally { await local.close(); }
       trace('workspace:closed');
@@ -657,10 +622,6 @@ function publicData(value: unknown): unknown {
   return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, key === 'sourcePath' ? '' : publicData(entry)]));
 }
 
-class EditConflict extends HttpError {
-  readonly current: unknown;
-  constructor(message: string, current: unknown) { super(412, message); this.current = current; }
-}
 
 function requestFields(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? value as Record<string, unknown> : {};

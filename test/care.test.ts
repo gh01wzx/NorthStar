@@ -48,10 +48,10 @@ test('the data folder moves to an empty folder with a verified copy and restarts
   const target = join(f.root, 'second drive');
   f.pick(target);
   const move = await f.care.chooseDataFolder();
-  assert.deepEqual(move, { directory: resolve(target), existing: null });
-  await assert.rejects(Promise.resolve().then(() => f.care.moveData({ directory: move!.directory, mode: 'switch' })), /how to use/);
+  assert.deepEqual(move && { directory: move.directory, existing: move.existing }, { directory: resolve(target), existing: null });
+  await assert.rejects(Promise.resolve().then(() => f.care.moveData({ confirmation: move!.confirmation, mode: 'switch' })), /how to use/);
   await assert.rejects(Promise.resolve().then(() => f.care.moveData({ directory: join(f.root, 'other'), mode: 'copy' })), /again/);
-  assert.deepEqual(await f.care.moveData({ directory: move!.directory, mode: 'copy' }), { restarting: true });
+  assert.deepEqual(await f.care.moveData({ confirmation: move!.confirmation, mode: 'copy' }), { restarting: true });
   assert.deepEqual(titles(join(target, 'tracker.db')), ['Kept across folders']);
   assert.deepEqual(titles(join(f.data, 'tracker.db')), ['Kept across folders'], 'The previous folder keeps its copy.');
   assert.deepEqual(f.saved, [resolve(target)]);
@@ -80,8 +80,8 @@ test('a folder with other files gets a FocusFlow folder; FocusFlow data is used 
   const move = await f.care.chooseDataFolder();
   assert.equal(move?.directory, resolve(other));
   assert.ok(move?.existing);
-  await assert.rejects(Promise.resolve().then(() => f.care.moveData({ directory: move!.directory, mode: 'copy' })), /how to use/);
-  await f.care.moveData({ directory: move!.directory, mode: 'replace' });
+  await assert.rejects(Promise.resolve().then(() => f.care.moveData({ confirmation: move!.confirmation, mode: 'copy' })), /how to use/);
+  await f.care.moveData({ confirmation: move!.confirmation, mode: 'replace' });
   assert.deepEqual(titles(join(other, 'tracker.db')), ['Kept across folders']);
   const replaced = (await readdir(join(other, 'backups'))).filter(name => name.startsWith('replaced-') && name.endsWith('.db'));
   assert.equal(replaced.length, 1);
@@ -111,7 +111,7 @@ test('the saved data folder is read back and counts only while its database is t
   assert.equal(readDataLocation(root), null);
   assert.equal(existsSync(join(root, 'data-location.json')), false);
   await writeFile(join(root, 'data-location.json'), '{"directory":"relative/path"}');
-  assert.equal(readDataLocation(root), null);
+  assert.throws(() => readDataLocation(root), /could not read its saved data location/);
 });
 
 test('a data file exports as one verified copy, and an import waits for the next start', async t => {
@@ -142,7 +142,7 @@ test('a data file exports as one verified copy, and an import waits for the next
   const chosen = await f.care.chooseImport();
   assert.equal(chosen?.file, resolve(other));
   await assert.rejects(Promise.resolve().then(() => f.care.importData({ file: foreign })), /again/);
-  assert.deepEqual(await f.care.importData({ file: chosen!.file }), { restarting: true });
+  assert.deepEqual(await f.care.importData({ confirmation: chosen!.confirmation }), { restarting: true });
   assert.deepEqual(titles(join(f.data, 'tracker.db.import')), ['From the other file']);
   await settle();
   assert.equal(f.restarts(), 1);
@@ -181,7 +181,7 @@ test('an import keeps changes the source still holds in its -wal file', async t 
     running.exec("PRAGMA journal_mode=WAL; INSERT INTO someday_items SELECT 'wal-row','Only in the log',created_at FROM someday_items LIMIT 1");
     f.pickFile(other);
     const chosen = await f.care.chooseImport();
-    await f.care.importData({ file: chosen!.file });
+    await f.care.importData({ confirmation: chosen!.confirmation });
     assert.deepEqual(titles(join(f.data, 'tracker.db.import')).sort(), ['In the main file', 'Only in the log']);
     assert.deepEqual((await readdir(f.data)).filter(name => name.startsWith('tracker.db.import')), ['tracker.db.import']);
     assert.equal(running.prepare('SELECT COUNT(*) AS n FROM someday_items').get()?.n, 2, 'The source is not changed.');
@@ -195,6 +195,45 @@ test('a backup that goes well leaves the data file as it was', async t => {
   await f.care.backupNow();
   assert.deepEqual(await readFile(join(f.data, 'tracker.db')), before);
   assert.equal(f.store.careSettings(), null);
+});
+
+test('a restored workspace includes every write accepted before the move fence', async t => {
+  const f = await fixture(t), target = join(f.root, 'move-fence');
+  f.pick(target);
+  const care = createDataCare({ ...f.store, async snapshot(label) {
+    const snapshot = await f.store.snapshot(label);
+    assert.throws(() => f.store.tasks.add({ title: 'Late write', plannedDate: '2026-11-27' }), /switching data/);
+    return snapshot;
+  } }, { data: f.data, exports: join(f.root, 'exports') }, {
+    dataLocation: { defaultDirectory: f.data, choose: async () => target, save() {}, restart() {} },
+  });
+  f.store.tasks.add({ title: 'Accepted first', plannedDate: '2026-11-27' });
+  const move = await care.chooseDataFolder();
+  await care.moveData({ confirmation: move!.confirmation, mode: 'copy' });
+  const restored = new DatabaseSync(join(target, 'tracker.db'), { readOnly: true });
+  try { assert.deepEqual(restored.prepare('SELECT title FROM tasks').all().map(row => row.title), ['Accepted first']); }
+  finally { restored.close(); await care.close(); }
+});
+
+test('import confirmation uses the checked copy after the original filename changes', async t => {
+  const f = await fixture(t), selected = join(f.root, 'selected.db');
+  const initial = await openWorkspaceStore(selected);
+  initial.someday.add({ title: 'Checked copy' }); initial.close();
+  f.pickFile(selected);
+  const choice = await f.care.chooseImport();
+  await rm(selected);
+  const different = await openWorkspaceStore(selected);
+  different.someday.add({ title: 'Later replacement' }); different.close();
+  await f.care.importData({ confirmation: choice!.confirmation });
+  assert.deepEqual(titles(join(f.data, 'tracker.db.import')), ['Checked copy']);
+});
+
+test('an unlisted daily database does not count as a backup', async t => {
+  const f = await fixture(t), incomplete = await f.store.snapshot('daily-2026-11-27');
+  await rm(incomplete.manifestPath);
+  assert.equal((await f.care.status()).backups, 0);
+  assert.equal((await f.care.backupNow()).backups, 1);
+  assert.ok((await f.care.status()).lastBackup);
 });
 
 test('backups can wait until the app quits', async t => {

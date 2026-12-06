@@ -33,12 +33,17 @@ import { calendarTimeZone, localDay } from '../shared/calendar.ts';
 import { inTransaction } from '../database/workspace-transaction.ts';
 import type { WorkspaceDatabase } from '../database/workspace-db.ts';
 import { createTimerRepository } from './timer-repository.ts';
+import { createSettingsService } from '../projects/settings-service.ts';
+import { createProjectSettingsRepository } from '../projects/settings-repository.ts';
+import type { HistoryRange } from '../shared/history.ts';
 
 export function createWorkspaceModel(db: WorkspaceDatabase, clock: () => Date, replica: boolean,
-  nextId: () => string, occurrenceId: (rule: string, day: string) => string) {
+  nextId: () => string, occurrenceId: (rule: string, day: string) => string, checkAvailable = () => {},
+  validSourcePath = (_path: string) => false) {
   const repository = createTaskRepository(db);
   const dayOf = (date: Date) => replica ? localDay(date, calendarTimeZone(clock())) : localDay(date);
   const taskTransaction: TaskTransaction = operation => inTransaction(db, () => {
+    checkAvailable();
     const now = clock();
     const pauses = personalRepository.pauses();
     reconcileRecurrences(repository, now, occurrenceId, personal.reachedTarget, day => pauses.some(pause => pause.start <= day && day <= pause.end));
@@ -49,6 +54,7 @@ export function createWorkspaceModel(db: WorkspaceDatabase, clock: () => Date, r
   const personalRepository = createPersonalRepository(db);
   const personal = createPersonalService(personalRepository, repository, taskTransaction, nextId);
   const projectTransaction: ProjectTransaction = operation => inTransaction(db, () => {
+    checkAvailable();
     const now = clock(), result = operation(now);
     followTickets(now);
     return result;
@@ -79,6 +85,7 @@ export function createWorkspaceModel(db: WorkspaceDatabase, clock: () => Date, r
     (id, now) => { const effort = books.effort(id, localDay(now)); return { book: books.read(id), log: books.log(id), effort, activeOn: books.activeOn(id, effort, calendarTimeZone(now)) }; });
   const someday = createSomeday(createSomedayRepository(db), tasks.add, nextId, clock,
     { labels: ticketToday.laterLabels, link: ticketToday.linkLater, ticketOf: ticketToday.laterOf, planned: (taskId, ticketId) => ticketToday.link(taskId, ticketId, clock()) });
+  const settings = createSettingsService(createProjectSettingsRepository(db), validSourcePath);
   return {
     taskNote(id: string) {
       const ticketId = ticketToday.ticketOf(id);
@@ -119,6 +126,8 @@ export function createWorkspaceModel(db: WorkspaceDatabase, clock: () => Date, r
     books,
     goals: createGoals(createGoalRepository(db), nextId, clock, localDay),
     personal,
+    taskHistory: (range: HistoryRange) => repository.historyPage(range),
+    pointsHistory: (range: HistoryRange) => personalRepository.historyPage(range),
     insights: createInsights(createInsightRepository(db, dayOf), taskTransaction),
     interfaceSettings() {
       const row = db.prepare("SELECT value FROM personal_preferences WHERE key='interface'").get();
@@ -139,5 +148,6 @@ export function createWorkspaceModel(db: WorkspaceDatabase, clock: () => Date, r
     split: createSplit(createSplitRepository(db), projectRepository, projectTransaction, nextId),
     projectRepository,
     projectTransaction,
+    projectSettings: { read: settings.read, save: (id: string, input: unknown) => { checkAvailable(); return settings.save(id, input); } },
   };
 }

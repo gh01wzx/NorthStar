@@ -9,7 +9,10 @@ function record(value: unknown): Record<string, unknown> {
 }
 class GitHubFailure extends Error {
   readonly refused: boolean;
-  constructor(message: string, refused = false) { super(message); this.refused = refused; }
+  readonly temporary: boolean;
+  constructor(message: string, refused = false, temporary = false) {
+    super(message); this.refused = refused; this.temporary = temporary;
+  }
 }
 function providerRepository(value: unknown) {
   const item = record(value);
@@ -34,25 +37,25 @@ export function createGitHubService(vault: GitHubVault, transport: typeof fetch 
       preview: preview?.projectId === projectId ? { id: preview.id, fullName: preview.fullName, private: preview.private } : null,
       repositories: [...repositories],
       userCode: device?.userCode ?? null, nextPollAt: device?.next ?? 0,
-      message: !connected && saved?.token && !device ? 'GitHub access expired. Authorize again; saved task data stays intact.' : message };
+      message };
   }
   async function request(url: string, options: RequestInit = {}) {
     let response: Response;
     try { response = await transport(url, { ...options, redirect: 'error',
       signal: AbortSignal.any([shutdown.signal, AbortSignal.timeout(15000)]) }); }
-    catch { throw new GitHubFailure('GitHub could not connect. Check your network, then retry.'); }
+    catch { throw new GitHubFailure('GitHub could not connect. Check your network, then retry.', false, true); }
     if (!response.ok) {
       if (response.status === 401) {
         if (saved && new Headers(options.headers).get('Authorization') === 'Bearer ' + saved.token) { saved = { ...saved, token: '', expiresAt: 0 }; await vault.write(saved); }
         throw new GitHubFailure('GitHub access expired or was revoked. Authorize again.', options.method === 'POST');
       }
-      if (response.status === 403 || response.status === 429) throw new GitHubFailure('GitHub refused access or reached a rate limit. Check the App permissions, repository access and retry time.', options.method === 'POST');
+      if (response.status === 403 || response.status === 429) throw new GitHubFailure('GitHub refused access or reached a rate limit. Check the App permissions, repository access and retry time.', options.method === 'POST', response.status === 429);
       if (response.status === 404) throw new GitHubFailure('Repository not accessible. Check owner/name and the GitHub App installation.', options.method === 'POST');
       if (response.status === 400 || response.status === 422) throw new GitHubFailure('GitHub rejected the Issue content. Correct the ticket before another publication.', options.method === 'POST');
-      throw new GitHubFailure('GitHub could not complete the request. Retry later.');
+      throw new GitHubFailure('GitHub could not complete the request. Retry later.', false, response.status >= 500);
     }
     try { return await response.json() as unknown; }
-    catch { throw new GitHubFailure('GitHub returned an unreadable response. Retry later.'); }
+    catch { throw new GitHubFailure('GitHub returned an unreadable response. Retry later.', false, true); }
   }
   const oauth = (path: string, fields: Record<string, string>) => request('https://github.com/login/' + path, {
     method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -64,21 +67,36 @@ export function createGitHubService(vault: GitHubVault, transport: typeof fetch 
       || reply.refresh_token_expires_in <= 0) return {};
     return { refreshToken: reply.refresh_token, refreshExpiresAt: now() + reply.refresh_token_expires_in * 1000 };
   }
-  let attemptedToken = '';
+  let refreshAttempt: { token: string; retryAt: number; failures: number } | undefined;
   async function renew() {
     const current = saved;
-    if (!current || current.expiresAt === null || current.expiresAt > now() || !current.refreshToken
-      || !current.refreshExpiresAt || current.refreshExpiresAt <= now() || attemptedToken === current.refreshToken) return;
-    attemptedToken = current.refreshToken;
-    const reply = record(await oauth('oauth/access_token', { client_id: current.clientId,
-      grant_type: 'refresh_token', refresh_token: current.refreshToken }));
+    if (!current || current.expiresAt === null || current.expiresAt > now()) return;
+    if (!current.refreshToken || !current.refreshExpiresAt || current.refreshExpiresAt <= now()) {
+      throw new GitHubFailure('GitHub access expired. Authorize again; saved task data stays intact.');
+    }
+    if (refreshAttempt?.token !== current.refreshToken) refreshAttempt = { token: current.refreshToken, retryAt: 0, failures: 0 };
+    if (refreshAttempt.retryAt > now()) return;
+    let reply: Record<string, unknown>;
+    try {
+      reply = record(await oauth('oauth/access_token', { client_id: current.clientId,
+        grant_type: 'refresh_token', refresh_token: current.refreshToken }));
+    } catch (failure) {
+      const temporary = failure instanceof GitHubFailure && failure.temporary;
+      const failures = ++refreshAttempt.failures;
+      refreshAttempt.retryAt = temporary && failures < 5 ? now() + (failures === 1 ? 0 : 1000 * 2 ** failures) : Infinity;
+      throw failure;
+    }
     const refreshed = refreshFields(reply);
     if (typeof reply.access_token !== 'string' || !/^ghu_[A-Za-z0-9_]+$/.test(reply.access_token)
       || typeof reply.expires_in !== 'number' || !Number.isFinite(reply.expires_in) || reply.expires_in <= 0
-      || !refreshed.refreshToken) throw new GitHubFailure('GitHub could not renew this authorization. Authorize again to restore access.');
+      || !refreshed.refreshToken) {
+      refreshAttempt.retryAt = Infinity;
+      throw new GitHubFailure('GitHub could not renew this authorization. Authorize again to restore access.');
+    }
     const next: StoredGitHub = { ...current, ...refreshed, token: reply.access_token, expiresAt: now() + reply.expires_in * 1000 };
     await vault.write(next);
     saved = next;
+    refreshAttempt = undefined;
     message = 'GitHub connection renewed.';
   }
   async function api(path: string, suppliedToken?: string, method = 'GET', body?: unknown) {

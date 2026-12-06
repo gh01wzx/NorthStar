@@ -24,7 +24,7 @@ cd focusflow
 .\Start-FocusFlow.cmd          # Windows
 ~~~
 
-You can also double-click the launcher in Finder or File Explorer. The first start installs dependencies and builds the app. Later starts rebuild only when something changed. On Windows, run `npm ci` after a Git update that changes dependencies; the Mac launcher does this by itself.
+You can also double-click the launcher in Finder or File Explorer. The first start installs dependencies and builds the app. The launchers update dependencies when the lockfile changes and rebuild when the inputs or outputs change. The general settings show the build version and source commit.
 
 Closing the window keeps FocusFlow running in the Windows tray or the Mac menu bar. Click the icon to open it again. To quit, choose **Quit FocusFlow** from the icon's menu, or press Cmd+Q on a Mac. On a Mac you can close the Terminal window or the editor that started FocusFlow; the app keeps running.
 
@@ -35,7 +35,7 @@ The installed app and the source launcher use the same data:
 - Mac: `~/Documents/tools data/FocusFlow`
 - Windows: `%LOCALAPPDATA%\FocusFlow`
 
-FocusFlow backs it up once a day. **Settings > Data** opens, moves, exports and imports it. Nothing leaves your computer unless you choose it: a note to your AI app, a step sent to GitHub, files written to an AI folder you pick, or browser access you enable from a Mac.
+FocusFlow makes a checked backup once a day. **Settings > Data** opens, moves, exports and imports it. Keep the live data file in a local folder. If macOS syncs Documents through iCloud, choose a local data folder in Settings and put the backup copy where you want it. Paired devices get a working copy after their first download and can use it while the Mac is offline.
 
 To try a change without touching your data, open a separate workspace: `./Start-FocusFlow.command --review my-test` (Mac) or `.\Start-FocusFlow.cmd --review my-test` (Windows). A new name starts empty.
 

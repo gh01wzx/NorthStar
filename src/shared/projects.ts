@@ -100,6 +100,18 @@ export interface TicketDetailsDraft extends EntityDraft {
   minutes?: number | null;
   executionMode?: ExecutionMode;
 }
+export function ticketEditBase(ticket: ProjectTicket, habit?: StepHabit) {
+  return { title: ticket.title, description: ticket.description, acceptanceCriteria: ticket.acceptanceCriteria,
+    firstStep: ticket.firstStep, minutes: ticket.minutes, executionMode: ticket.executionMode, reason: ticket.blockReason,
+    status: ticket.status, habitId: habit?.id ?? null, target: habit?.target ?? null };
+}
+export interface TicketEdit {
+  previous: ReturnType<typeof ticketEditBase>;
+  details?: TicketDetailsDraft;
+  blocker?: { reason: string };
+  habit?: { habitId: string | null; target: number | null };
+  status?: 'done' | 'backlog';
+}
 export function ticketLabel(ticket: ProjectTicket): string {
   return ticket.coding?.issueNumber ? '#' + ticket.coding.issueNumber + ' ' + ticket.title : ticket.title;
 }

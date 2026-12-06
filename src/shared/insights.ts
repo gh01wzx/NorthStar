@@ -167,7 +167,7 @@ export const habits = (activity: Activity) => activity.habit;
 export type Highlight =
   | { kind: 'days' | 'comeback'; activity: string; title: string; value: number }
   | { kind: 'milestone' | 'best' | 'total'; activity: string; title: string; unit: Unit; value: number }
-  | { kind: 'full' | 'kept'; value: number };
+  | { kind: 'full' | 'kept' | 'tasks'; value: number };
 const dayMarks = [3, 7, 14, 21, 30, 50, 66, 100, 150, 200, 250, 300, 365];
 const amountMarks: Record<Unit, number[]> = { minutes: [60, 180, 300, 600, 1200, 1800, 3000], count: [50, 100, 250, 500, 1000, 2500, 5000], check: [] };
 // The highest mark passed between two totals. Past the list, its last step repeats.
@@ -216,6 +216,7 @@ function highlightsOn(book: Book, day: string): Highlight[] {
   if (due.length > 1 && due.every(item => items.some(done => done.activity === item.activity))) highlights.push({ kind: 'full', value: due.length, rank: 4.5 });
   const lead = items.filter(item => item.unit !== 'check').sort((a, b) => Number(b.unit === 'minutes') - Number(a.unit === 'minutes') || b.amount - a.amount)[0] ?? items[0];
   if (lead) highlights.push({ kind: 'total', activity: lead.activity, title: lead.title, unit: lead.unit, value: lead.total, rank: 9 });
+  else if (book.data.tasksDone[day]) highlights.push({ kind: 'tasks', value: book.data.tasksDone[day]!, rank: 9 });
   else {
     const active = new Set<string>();
     for (const days of book.amounts.values()) for (const [key, value] of days) if (key <= day && value > 0) active.add(key);
@@ -482,4 +483,5 @@ export function monthReview(book: Book, month: string): MonthReview {
     rows: compareRows(book, month, to, whole), patterns: patterns(book, to),
     notes: Object.entries(book.data.notes).filter(([week]) => week <= end && addDays(week, 6) >= from).sort().map(([week, note]) => ({ week, note })) };
 }
-export const firstDay = (book: Book) => book.data.logs.reduce((day, log) => log.day < day ? log.day : day, book.times[0]?.day ?? book.data.today);
+export const firstDay = (book: Book) => Object.keys(book.data.tasksDone).reduce((first, day) => day < first ? day : first,
+  book.data.logs.reduce((day, log) => log.day < day ? log.day : day, book.times[0]?.day ?? book.data.today));

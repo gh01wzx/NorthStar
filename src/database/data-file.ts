@@ -1,6 +1,7 @@
 import { DatabaseSync, backup } from 'node:sqlite';
 import { existsSync, mkdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { APPLICATION_ID, MIGRATIONS, SCHEMA_VERSION } from './schema.ts';
 
 // The task data is one SQLite file. An import waits beside it under another name until the next
@@ -11,10 +12,12 @@ export const IMPORT_FILE = 'tracker.db.import';
 export class DataFileError extends Error {}
 
 // Checks, without changing it, that a file is complete FocusFlow data this version can open.
-export function inspectDataFile(path: string): void {
+export function inspectDataFile(path: string, immutable = false): number {
   let db: DatabaseSync | undefined;
   try {
-    db = new DatabaseSync(path, { readOnly: true });
+    const file = pathToFileURL(path);
+    if (immutable) file.searchParams.set('immutable', '1');
+    db = new DatabaseSync(file, { readOnly: true });
     const id = db.prepare('PRAGMA application_id').get()?.application_id;
     const version = db.prepare('PRAGMA user_version').get()?.user_version;
     if (id !== APPLICATION_ID || typeof version !== 'number' || version < 1) throw new DataFileError('This file is not FocusFlow data.');
@@ -37,6 +40,7 @@ export function inspectDataFile(path: string): void {
     const format = db.prepare('SELECT format FROM tracker_meta').all();
     if (format.length !== 1 || format[0]?.format !== 'focusflow-tasks') throw new DataFileError('This file is not FocusFlow data.');
     if (db.prepare('PRAGMA foreign_key_check').all().length) throw new DataFileError('This file has incomplete FocusFlow data.');
+    return version;
   } catch (error) {
     throw error instanceof DataFileError ? error : new DataFileError('This file could not be opened as FocusFlow data.');
   } finally { db?.close(); }
@@ -53,14 +57,27 @@ export async function copyDataFile(source: string, target: string): Promise<void
 
 // Moves the data file and any journal beside it into backups as replaced-<time>.db, so nothing is
 // deleted when other data takes its place.
-export function setAside(directory: string): void {
+export function setAside(directory: string): () => void {
   const backups = join(directory, 'backups');
   mkdirSync(backups, { recursive: true });
   const name = 'replaced-' + Date.now() + '.db';
-  for (const suffix of ['', '-wal', '-shm', '-journal']) {
-    const from = join(directory, DATA_FILE + suffix);
-    if (existsSync(from)) renameSync(from, join(backups, name + suffix));
+  const moved: [string, string][] = [];
+  const undo = () => {
+    for (const [from, to] of moved.reverse()) renameSync(to, from);
+  };
+  try {
+    for (const suffix of ['', '-wal', '-shm', '-journal']) {
+      const from = join(directory, DATA_FILE + suffix), to = join(backups, name + suffix);
+      if (!existsSync(from)) continue;
+      if (existsSync(to)) throw new DataFileError('A replacement backup already exists. Try again.');
+      renameSync(from, to);
+      moved.push([from, to]);
+    }
+  } catch (error) {
+    undo();
+    throw error;
   }
+  return undo;
 }
 
 // Puts an import in place before the data opens. Returns whether there was one.
@@ -68,7 +85,8 @@ export function applyPendingImport(directory: string): boolean {
   const pending = join(directory, IMPORT_FILE);
   if (!existsSync(pending)) return false;
   inspectDataFile(pending);
-  setAside(directory);
-  renameSync(pending, join(directory, DATA_FILE));
+  const undo = setAside(directory);
+  try { renameSync(pending, join(directory, DATA_FILE)); }
+  catch (error) { undo(); throw error; }
   return true;
 }

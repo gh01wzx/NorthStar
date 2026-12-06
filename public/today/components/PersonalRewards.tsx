@@ -1,10 +1,11 @@
 import { t } from '../../workspace/locale.ts';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { isGoalBonus, points } from '../../../src/shared/personal.ts';
 import type { ActivityEntry, Reward } from '../../../src/shared/personal.ts';
 import type { PersonalController } from '../usePersonal.ts';
 import { CloseIcon, PencilIcon, StarIcon, UndoIcon } from './Icons.tsx';
-import { PAGE, ShowMore } from './ShowMore.tsx';
+import type { HistoryPoint } from '../../../src/shared/history.ts';
+import { HistoryBrowser } from './HistoryBrowser.tsx';
 
 function RewardForm({ initial, state, onClose }: { initial: Reward; state: PersonalController; onClose: () => void }) {
   const [draft, setDraft] = useState(initial);
@@ -73,31 +74,18 @@ export function RewardShop({ state }: { state: PersonalController }) {
         </div>}
       </li>;
     })}</ul>}
-    <ActivityHistory state={state} />
+    <HistoryBrowser kind="points" today={data.day} revision={data} render={page => <ActivityHistory state={state} page={page} />} />
   </section>;
 }
 
-export function ActivityHistory({ state }: { state: PersonalController }) {
+export function ActivityHistory({ state, page }: { state: PersonalController; page: HistoryPoint[] }) {
   const [edit, setEdit] = useState<{ entry: ActivityEntry; id: string; minutes: string; day: string }>();
   // Undo is permanent for that entry, so it takes a second click.
   const [undoing, setUndoing] = useState<string>();
-  // The newest entries first; older ones on request.
-  const [limit, setLimit] = useState(PAGE);
-  const entries = state.data?.entries;
-  // One pass over the ledger instead of searching it again for every row.
-  const adjustments = useMemo(() => {
-    const reversed = new Set<string>(), minutes = new Map<string, number>();
-    for (const item of entries ?? []) {
-      if (!item.reference) continue;
-      if (item.kind === 'reverse') reversed.add(item.reference);
-      minutes.set(item.reference, (minutes.get(item.reference) ?? 0) + item.minutes);
-    }
-    return { reversed, minutes };
-  }, [entries]);
   return <section className="activity-history"><h2>{t("Points history")}</h2>
-    {!entries?.length && <p className="list-note">{t("No points activity yet.")}</p>}
-    {!!entries?.length && <ul className="reward-list glass">{entries.slice(0, limit).map(entry => {
-      const undone = adjustments.reversed.has(entry.id);
+    {!page.length && <p className="list-note">{t("No points activity yet.")}</p>}
+    {!!page.length && <ul className="reward-list glass">{page.map(entry => {
+      const undone = !!entry.reversed;
       const original = entry.kind === 'earn' || entry.kind === 'redeem';
       return <li key={entry.id} className="reward-row">
         <div className="reward-info"><strong>{entry.title}</strong><p>{[entry.day,
@@ -111,7 +99,7 @@ export function ActivityHistory({ state }: { state: PersonalController }) {
           }}>{t("Undo")}</button>
         </div> : <div className="row-actions">
           {entry.minutes > 0 && <button type="button" className="icon-button" disabled={state.busy} aria-label={t("Correct the log of {0}", entry.title)} title={t("Correct log")} onClick={() => setEdit({
-            entry, id: crypto.randomUUID(), day: entry.day, minutes: String(entry.minutes + (adjustments.minutes.get(entry.id) ?? 0)),
+            entry, id: crypto.randomUUID(), day: entry.day, minutes: String(entry.minutes + entry.correction),
           })}><PencilIcon /></button>}
           <button type="button" className="icon-button" disabled={state.busy} aria-label={t("Undo {0}", entry.title)} title={t("Undo")} onClick={() => setUndoing(entry.id)}><UndoIcon /></button>
         </div>)}
@@ -127,6 +115,5 @@ export function ActivityHistory({ state }: { state: PersonalController }) {
         </form>}
       </li>;
     })}</ul>}
-    <ShowMore hidden={(entries?.length ?? 0) - limit} onMore={() => setLimit(current => current + PAGE)} />
   </section>;
 }

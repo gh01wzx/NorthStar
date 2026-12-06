@@ -2,15 +2,16 @@ import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/
 import { basename, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { toCsv } from '../database/export.ts';
-import { codesOf, sessions, unitOf } from '../shared/insights.ts';
-import type { AiFolderStatus, AiTexts } from '../shared/ai-folder.ts';
+import { codesOf, firstDay, monthReview, openBook, sessions, shiftMonth, unitOf, withoutWords } from '../shared/insights.ts';
+import { aiReportText } from '../shared/ai-report.ts';
+import type { AiFolderStatus } from '../shared/ai-folder.ts';
 import type { Insights } from '../tasks/insights-service.ts';
 import { CareInputError } from './care.ts';
 
 const NAME = 'FocusFlow-AI', MARK = '.focusflow-ai';
 const MONTH = /^\d{4}-(?:0[1-9]|1[0-2])$/;
 const TEXT_LIMIT = 200_000;
-interface Settings { aiFolder: string; aiHideTitles: boolean; aiWritten: string }
+interface Settings { aiFolder: string; aiHideTitles: boolean; aiWritten: string; aiFormat: number }
 
 // Files an AI tool of the owner's choice can read. FocusFlow only writes them, and only after a
 // folder was chosen. It never sends them anywhere or starts an AI, and reads back only the written
@@ -26,7 +27,7 @@ export function createAiFolder(insights: Insights, settings: { read(): unknown; 
   function saved(): Settings {
     const value = settings.read(), record = value && typeof value === 'object' ? value as Record<string, unknown> : {};
     return { aiFolder: typeof record.aiFolder === 'string' ? record.aiFolder : '', aiHideTitles: record.aiHideTitles === true,
-      aiWritten: typeof record.aiWritten === 'string' ? record.aiWritten : '' };
+      aiWritten: record.aiFormat === 2 && typeof record.aiWritten === 'string' ? record.aiWritten : '', aiFormat: 2 };
   }
   function status(): AiFolderStatus {
     const { aiFolder, aiHideTitles, aiWritten } = saved();
@@ -48,11 +49,17 @@ export function createAiFolder(insights: Insights, settings: { read(): unknown; 
     const temporary = path + '.' + randomUUID() + '.tmp';
     try { await writeFile(temporary, text, { flag: 'wx' }); await rename(temporary, path); } finally { await rm(temporary, { force: true }); }
   }
-  async function write(texts: AiTexts): Promise<void> {
-    const { aiFolder: folder, aiHideTitles: hide } = saved();
+  async function write(language: string, hide: boolean, withdraw: boolean): Promise<void> {
+    const { aiFolder: folder } = saved();
     if (!folder) throw new CareInputError('Choose a folder for AI files first.');
     await own(folder);
     const { book, plans, pauses, goals } = insights.book();
+    const render = aiReportText(language), monthBook = hide ? openBook(withoutWords(book.data)) : book;
+    const reports: { month: string; text: string }[] = [];
+    const first = firstDay(book).slice(0, 7);
+    for (let month = book.data.today.slice(0, 7); reports.length < 12 && month >= first; month = shiftMonth(month, -1)) {
+      reports.push({ month, text: render.monthReport(monthReview(monthBook, month)) });
+    }
     const code = codesOf(book.data);
     const name = (id: string) => hide ? code.get(id)! : book.byId.get(id)!.title;
     const known = sessions(book.data);
@@ -71,28 +78,28 @@ export function createAiFolder(insights: Insights, settings: { read(): unknown; 
     };
     await put(join(folder, MARK), 'FocusFlow writes this folder. Only the ai folder is yours and your AI tool\'s.\n');
     const csv = Object.entries(tables).map(([file, [rows, columns]]) => [file, toCsv(rows, columns)] as const);
+    const reportFolder = join(folder, 'reports');
+    const oldReports = (await readdir(reportFolder)).filter(file => file.endsWith('.md') && MONTH.test(file.slice(0, -3)));
+    // Withdraw the preceding private generation before publishing under a stronger privacy choice.
+    if (withdraw) {
+      await rm(join(folder, 'ONE-FILE.md'), { force: true });
+      for (const file of oldReports) await rm(join(reportFolder, file), { force: true });
+      for (const [file] of csv) await rm(join(folder, 'data', file), { force: true });
+    }
     for (const [file, text] of csv) await put(join(folder, 'data', file), text);
     // An earlier build wrote this table; its notes should not stay behind.
     await rm(join(folder, 'data', 'experiments.csv'), { force: true });
-    for (const [file, text] of [['ASK.md', texts.ask], ['SCHEMA.md', texts.schema], ['CLAUDE.md', texts.pointer], ['AGENTS.md', texts.pointer]] as const) await put(join(folder, file), text);
-    for (const report of texts.reports) await put(join(folder, 'reports', report.month + '.md'), report.text);
+    for (const [file, text] of [['ASK.md', render.ask], ['SCHEMA.md', render.schema], ['CLAUDE.md', render.pointer], ['AGENTS.md', render.pointer]] as const) await put(join(folder, file), text);
+    for (const report of reports) await put(join(reportFolder, report.month + '.md'), report.text);
     // A report written before titles were hidden, and too old to be written again, still names them.
-    if (hide) for (const file of await readdir(join(folder, 'reports'))) {
-      if (MONTH.test(file.replace(/.md$/, '')) && !texts.reports.some(report => report.month + '.md' === file)) await rm(join(folder, 'reports', file), { force: true });
+    if (hide) for (const file of oldReports) {
+      if (!reports.some(report => report.month + '.md' === file)) await rm(join(reportFolder, file), { force: true });
     }
     // One file with everything, for an app that takes a file but does not open a folder.
     const plain = (text: string) => text.replace(/^﻿/, '').trimEnd();
-    await put(join(folder, 'ONE-FILE.md'), [texts.ask, texts.schema, ...texts.reports.map(report => report.text),
+    await put(join(folder, 'ONE-FILE.md'), [render.ask, render.schema, ...reports.map(report => report.text),
       ...csv.map(([file, text]) => '## data/' + file + '\n\n```csv\n' + plain(text).replaceAll('```', "'''") + '\n```')].map(text => text.trimEnd()).join('\n\n---\n\n') + '\n');
-    settings.save({ aiWritten: clock().toISOString() });
-  }
-  function texts(value: unknown): AiTexts {
-    const input = value && typeof value === 'object' ? value as Record<string, unknown> : {};
-    const text = (item: unknown): item is string => typeof item === 'string' && item.length > 0 && item.length <= TEXT_LIMIT;
-    const reports = Array.isArray(input.reports) ? input.reports as Record<string, unknown>[] : [];
-    if (!text(input.ask) || !text(input.schema) || !text(input.pointer) || reports.length > 24
-      || !reports.every(item => item && typeof item === 'object' && typeof item.month === 'string' && MONTH.test(item.month) && text(item.text))) throw new CareInputError('The AI files could not be prepared.');
-    return input as unknown as AiTexts;
+    settings.save({ aiHideTitles: hide, aiFormat: 2, aiWritten: clock().toISOString() });
   }
   return {
     status,
@@ -100,19 +107,39 @@ export function createAiFolder(insights: Insights, settings: { read(): unknown; 
       const chosen = await chooseFolder?.();
       if (!chosen) return status();
       const folder = basename(resolve(chosen)) === NAME ? resolve(chosen) : join(resolve(chosen), NAME);
-      await serial(() => own(folder).then(() => put(join(folder, MARK), 'FocusFlow writes this folder. Only the ai folder is yours and your AI tool\'s.\n')));
-      settings.save({ aiFolder: folder, aiWritten: '' });
-      return status();
+      return serial(async () => {
+        await own(folder);
+        await put(join(folder, MARK), 'FocusFlow writes this folder. Only the ai folder is yours and your AI tool\'s.\n');
+        settings.save({ aiFolder: folder, aiWritten: '' });
+        return status();
+      });
     },
     // Stops writing. The files stay where they are; deleting them is the owner's choice.
-    clear() { settings.save({ aiFolder: '', aiWritten: '' }); return status(); },
-    hideTitles(value: unknown) {
+    clear() { return serial(async () => { settings.save({ aiFolder: '', aiWritten: '' }); return status(); }); },
+    hideTitles(value: unknown, language: string) {
       if (typeof value !== 'boolean') throw new CareInputError('Choose whether to hide titles.');
-      settings.save({ aiHideTitles: value });
+      return serial(async () => {
+        const current = saved();
+        if (current.aiFolder) await write(language, value, value && (!current.aiHideTitles || !current.aiWritten));
+        else settings.save({ aiHideTitles: value });
+        return status();
+      });
+    },
+    write(input: unknown) {
+      const language = input && typeof input === 'object' && 'language' in input ? input.language : undefined;
+      if (language !== 'en' && language !== 'zh-CN') throw new CareInputError('The AI files could not be prepared.');
+      return serial(async () => {
+        const current = saved();
+        await write(language, current.aiHideTitles, current.aiHideTitles && !current.aiWritten);
+        return status();
+      });
+    },
+    open() {
+      const { aiFolder, aiHideTitles, aiWritten } = saved();
+      if (aiHideTitles && !aiWritten) throw new CareInputError('Update the AI files before opening this folder.');
+      if (aiFolder) reveal?.(join(aiFolder, 'ASK.md'));
       return status();
     },
-    write: (input: unknown) => { const value = texts(input); return serial(() => write(value)).then(status); },
-    open() { const { aiFolder } = saved(); if (aiFolder) reveal?.(join(aiFolder, 'ASK.md')); return status(); },
     // A month for the report, with codes instead of words when they are hidden.
     report: (month: unknown) => insights.month(month, saved().aiHideTitles),
     // The analysis an AI tool wrote back for a month, shown as plain text. It is never acted on.

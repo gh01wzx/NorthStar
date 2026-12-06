@@ -1,4 +1,4 @@
-import { cleanAnswers, cleanPath, endOf, isAnswers, isEntry, isPath, missingAnswers, readAnswers, REMOVABLE } from '../shared/book.ts';
+import { cleanAnswers, cleanPath, emptyAnswers, endOf, isAnswers, isEntry, isPath, mergeAnswers, missingAnswers, readAnswers, REMOVABLE } from '../shared/book.ts';
 import type { Answers, Effort, PlanStage } from '../shared/book.ts';
 import type { HabitChoice } from '../shared/projects.ts';
 import { localDay } from '../shared/calendar.ts';
@@ -9,6 +9,11 @@ import type { ProjectRepository } from './repository.ts';
 import type { ProjectTransaction } from './service.ts';
 import { ProjectInputError, ProjectNotFoundError } from './validation.ts';
 import type { createBookRepository } from './book-repository.ts';
+
+export class BookDraftConflict extends ProjectInputError {
+  readonly current: Answers;
+  constructor(current: Answers) { super('Another editor changed these answers. Compare its draft with yours.'); this.current = current; }
+}
 
 export function createBooks(repository: ReturnType<typeof createBookRepository>, projects: ProjectRepository, transaction: ProjectTransaction, nextId: () => string, habits: () => HabitChoice[], personas: Pick<Personas, 'ensure' | 'learn' | 'count'>) {
   function project(id: string) {
@@ -58,13 +63,20 @@ export function createBooks(repository: ReturnType<typeof createBookRepository>,
     },
     // Saves a draft, or with `lock` starts the project. After that the answers never change.
     save: (projectId: string, input: unknown): string => transaction(now => {
-      const { answers, lock } = input && typeof input === 'object' ? input as Record<string, unknown> : {};
+      const { answers, lock, previous } = input && typeof input === 'object' ? input as Record<string, unknown> : {};
       const book = repository.find(project(projectId));
       if (book?.lockedAt) throw new ProjectInputError('This was locked when the project started. You can add to it.');
       if (!isAnswers(answers)) throw new ProjectInputError('Shorten your answers.');
-      const at = now.toISOString(), clean = cleanAnswers(answers);
+      const blank = { ...emptyAnswers, want: projects.findProject(projectId)!.description };
+      const saved = book?.answers ?? blank, base = previous === null || previous === undefined && !book ? blank : previous;
+      if (!isAnswers(base)) throw new BookDraftConflict(saved);
+      const merged = mergeAnswers(base, readAnswers(answers), saved);
+      if (merged.conflicts.length || lock === true && JSON.stringify(readAnswers(base)) !== JSON.stringify(readAnswers(saved))) {
+        throw new BookDraftConflict(saved);
+      }
+      const at = now.toISOString(), clean = cleanAnswers(merged.answers);
       if (lock === true && missingAnswers(clean, projects.listMilestones(projectId).length > 0).length) throw new ProjectInputError('Write what it will be, the way there, and one way it may fail.');
-      const final = lock === true ? begin(projectId, clean, at) : answers;
+      const final = lock === true ? begin(projectId, clean, at) : merged.answers;
       repository.save(projectId, { answers: readAnswers(final), startedAt: book?.startedAt ?? at, lockedAt: lock === true ? at : null });
       // What it looks like when it is done shows at its name.
       if (lock === true && !projects.findProject(projectId)!.description) projects.editProject(projectId, { ...projects.findProject(projectId)!, description: final.want });

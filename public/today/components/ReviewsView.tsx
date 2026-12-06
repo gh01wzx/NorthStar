@@ -31,6 +31,7 @@ export function MonthPrompt({ month, busy, onOpen, onDismiss }: { month: string;
 function Summary({ stats }: { stats: Stats }) {
   const tiles: [string | number, string][] = [];
   if (stats.minutes) tiles.push([amountText('minutes', stats.minutes), t("of focused time")]);
+  if (stats.tasksDone) tiles.push([stats.tasksDone, t("one-off tasks finished")]);
   if (stats.days) tiles.push([stats.days, t("active days")]);
   if (stats.comebacks) tiles.push([stats.comebacks, t("comebacks after a miss")]);
   return <section className="review-card glass" aria-label={t("What you achieved")}>
@@ -94,14 +95,13 @@ interface ReviewsProps {
   folds: Folds;
   // Past tasks with their rows, and the points ledger with its corrections.
   past: ReactNode;
-  pastCount: number;
   ledger: ReactNode;
   onResume(id: string, title: string): Promise<string>;
 }
 
 // Looks back over all time, a week, a month or a year. Data is counted and always in the same
 // places; analysis compares.
-export function ReviewsView({ today, initial, revision, busy, folds, past, pastCount, ledger, onResume }: ReviewsProps) {
+export function ReviewsView({ today, initial, revision, busy, folds, past, ledger, onResume }: ReviewsProps) {
   const now: Record<Scope, string> = { all: '', week: mondayOf(today), month: today.slice(0, 7), year: today.slice(0, 4) };
   const [view, setView] = useState(() => initial ? { scope: 'month' as Scope, mode: 'data' as ReviewMode } : readReviews());
   const [values, setValues] = useState(() => initial ? { ...now, month: initial } : now);
@@ -154,7 +154,7 @@ export function ReviewsView({ today, initial, revision, busy, folds, past, pastC
   ].filter(Boolean) : [
     repeats.length > 0 && <More key="repeats" id="repeats" title={t("Repeating tasks")} count={repeats.length} folds={folds}>
       <ul className="more-list">{repeats.map(row => <li key={row.activity}><strong>{row.title}</strong><span>{figures(row)}</span></li>)}</ul></More>,
-    loaded.scope === 'all' && pastCount > 0 && <More key="past" id="past" title={t("Past tasks")} count={pastCount} folds={folds}>{past}</More>,
+    loaded.scope === 'all' && <More key="past" id="past" title={t("Past tasks")} folds={folds}>{past}</More>,
     loaded.scope === 'all' && <More key="points" id="points" title={t("Points and corrections")} folds={folds}>{ledger}</More>,
     stopped.length > 0 && <More key="stopped" id="stopped" title={t("Graduated and stopped habits")} count={stopped.length} folds={folds}>
       <StoppedHabits habits={stopped} from={loaded.habits!.from} to={loaded.habits!.to} busy={busy} onResume={async (id, title) => {
@@ -186,7 +186,7 @@ export function ReviewsView({ today, initial, revision, busy, folds, past, pastC
         {running && <p className="review-note">{t("Analysis counts through yesterday; today is not over.")}</p>}
         {loaded.scope === 'week' && <p className="review-note">{t("A week has only seven days, so this lists differences without judging them.")}</p>}
         {analysis.needed > 0 && <p className="review-note">{t("Patterns need about {0} more weeks of records.", analysis.needed)}</p>}
-        {!remoteWorkspace() && <AskAi key={month} today={today} month={month} about={scope === 'week' || scope === 'year' ? periodText(scope, value) : ''} />}
+        {!remoteWorkspace() && <AskAi key={month} month={month} about={scope === 'week' || scope === 'year' ? periodText(scope, value) : ''} />}
       </section> : <Summary stats={stats} />}
       {rows.length > 0 && <section className="review-card glass habit-reviews" aria-label={t("Habits")}>
         <ul>{rows.map(row => {

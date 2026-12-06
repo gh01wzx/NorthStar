@@ -69,10 +69,10 @@ function goalInput(value: unknown, saved: string | null | undefined, active: (id
 
 // A timed session: its start is known, and it ended after the confirmed minutes, but not later
 // than now. A timer left running keeps its true start, so only the confirmed time counts.
-function sessionTimes(value: unknown, minutes: number, now: Date): { startedAt?: string; endedAt?: string } {
+function sessionTimes(value: unknown, minutes: number, now: Date, savedTimer = false): { startedAt?: string; endedAt?: string } {
   if (value === undefined || value === null) return {};
   const start = typeof value === 'string' ? Date.parse(value) : NaN;
-  if (!Number.isFinite(start) || start > now.getTime() || start < now.getTime() - 48 * 3_600_000) throw new TaskInputError('Start the timer again.');
+  if (!Number.isFinite(start) || start > now.getTime() || !savedTimer && start < now.getTime() - 48 * 3_600_000) throw new TaskInputError('Start the timer again.');
   return { startedAt: new Date(start).toISOString(), endedAt: new Date(Math.min(start + minutes * 60_000, now.getTime())).toISOString() };
 }
 
@@ -133,6 +133,42 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
   function adjustHistory(id: string) {
     const task = tasks.findTask(id), rule = task && taskRule(task);
     if (rule?.mode === 'minutes') tasks.adjustDurationHistory(id, met(id, rule));
+  }
+  function bonusCheck(subject: string, day: string, rate: number) {
+    const task = tasks.findTask(subject), rule = task && taskRule(task);
+    if (!task || task.category !== 'habit' || rule?.mode !== 'minutes') return undefined;
+    const plan = repository.durationPlan(rule.subject, day);
+    const target = plan?.target ?? rule.target, flexible = plan ? plan.timesPerWeek : rule.timesPerWeek;
+    const amount = () => flexible ? repository.minutesOn(subject, day) : repository.minutes(subject);
+    const before = amount();
+    return { key: subject + (flexible ? ':' + day : ''), apply(now: Date) {
+      const credits = repository.goalCredits(subject, flexible ? day : null);
+      if (amount() < target) {
+        for (const credit of credits) record(now, { ...credit, id: nextId(), kind: 'reverse', reference: credit.id, amount: -credit.amount }, credit.day);
+        return 0;
+      }
+      const bonus = goalBonus({ ...rule, target, rate });
+      if (before >= target || credits.length || !bonus) return 0;
+      record(now, { id: nextId(), kind: 'earn', subject, title: task.title, minutes: 0, rate: 0, amount: bonus, reference: null }, day);
+      return bonus;
+    } };
+  }
+  function addLog(now: Date, value: Record<string, unknown>, day: string, savedTimer = false): number {
+    const id = operationId(value.id);
+    if (repository.entry(id)) return 0;
+    const task = tasks.findTask(operationId(value.subject)), rule = task && taskRule(task);
+    const canLog = task?.status === 'pending' || savedTimer && (task?.status === 'missed' || task?.status === 'completed');
+    if (!task || !canLog || task.plannedDate > day || rule?.mode !== 'minutes') {
+      throw new TaskInputError('This habit is no longer available today.');
+    }
+    if ((value.unit ?? 'minutes') !== (rule.unit ?? 'minutes')) throw new TaskInputError('The recording unit changed. Reopen this activity.');
+    const quantity = integer(value.minutes, 1, 1440, 'Enter a whole amount from 1 to 1440.');
+    const bonus = bonusCheck(task.id, day, rule.rate);
+    record(now, { id, kind: 'earn', subject: task.id, title: task.title, minutes: quantity,
+      rate: rule.rate, unit: rule.unit ?? 'minutes', amount: quantity * rule.rate, reference: null,
+      ...sessionTimes(value.startedAt, quantity, now, savedTimer) }, day);
+    if (savedTimer && (task.status !== 'pending' || day !== localDay(now))) adjustHistory(task.id);
+    return quantity * rule.rate + (bonus?.apply(now) ?? 0);
   }
   function mutate(action: string, input: unknown) {
     return transaction(now => {
@@ -231,28 +267,7 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
         if (repository.entry(id)) return { view: view(now), award };
         if (action === 'log') {
           if (value.day !== day) throw new TaskInputError('The local date changed. Reopen this activity before saving.');
-          const task = tasks.findTask(operationId(value.subject));
-          const rule = task && taskRule(task);
-          if (!task || task.status !== 'pending' || task.plannedDate > day || rule?.mode !== 'minutes') {
-            throw new TaskInputError('This habit is no longer available today.');
-          }
-          if ((value.unit ?? 'minutes') !== (rule.unit ?? 'minutes')) throw new TaskInputError('The recording unit changed. Reopen this activity.');
-          const quantity = integer(value.minutes, 1, 1440, 'Enter a whole amount from 1 to 1440.');
-          // A flexible weekly habit reaches its goal day by day.
-          const before = rule.timesPerWeek ? repository.minutesOn(task.id, day) : repository.minutes(task.id);
-          award = quantity * rule.rate;
-          record(now, { id, kind: 'earn', subject: task.id, title: task.title, minutes: quantity,
-            rate: rule.rate, unit: rule.unit ?? 'minutes', amount: award, reference: null, ...sessionTimes(value.startedAt, quantity, now) });
-          // Reaching a habit's goal earns a small bonus once. It is saved as its own entry with no
-          // minutes and no rate, so Points history shows it apart and it can be undone on its own.
-          const bonus = goalBonus(rule);
-          const credited = repository.activeCompletion(task.id);
-          if (task.category === 'habit' && bonus > 0 && before < rule.target && before + quantity >= rule.target
-            && (!credited || rule.timesPerWeek && credited.day !== day)) {
-            record(now, { id: nextId(), kind: 'earn', subject: task.id, title: task.title, minutes: 0, rate: 0,
-              amount: bonus, reference: null });
-            award += bonus;
-          }
+          award = addLog(now, value, day);
         } else if (action === 'redeem') {
           const reward = repository.reward(operationId(value.subject));
           if (!reward || reward.archived || (reward.onceOnly && reward.used)) throw new TaskInputError('This reward is unavailable.');
@@ -276,10 +291,14 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
           }
           const newDay = action === 'edit' && validDate(requestedDay) ? requestedDay : entry.day;
           const subject = newDay === entry.day ? entry.subject : correctionSubject(entry, newDay);
+          const before = entry.minutes > 0 ? bonusCheck(entry.subject, entry.day, entry.rate) : undefined;
+          const after = entry.minutes > 0 && newDay !== entry.day ? bonusCheck(subject, newDay, entry.rate) : undefined;
           record(now, { id, kind: action, subject: entry.subject, title: entry.title, rate: entry.rate, unit: entry.unit ?? 'minutes', reference: entry.id,
             minutes: minutes - currentQuantity, amount: (action === 'edit' ? minutes * entry.rate : 0) - currentPoints }, entry.day);
           if (newDay !== entry.day) repository.moveActivity(entry, newDay, subject, id);
           if (entry.kind === 'earn' && entry.minutes > 0) {
+            before?.apply(now);
+            if (after?.key !== before?.key) after?.apply(now);
             adjustHistory(entry.subject);
             if (subject !== entry.subject) adjustHistory(subject);
           }
@@ -345,7 +364,14 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
       return { today: day, paused, habits };
     });
   }
-  return { preferences, view: () => transaction(view), history, reminders, mutate, complete, reopen,
+  return { preferences, view: () => transaction(view), history, reminders, mutate, complete, reopen, taskRule,
+    recordTimer: (value: Record<string, unknown>, day: string) => transaction(now => addLog(now, value, day, true)),
+    replayLog: (input: unknown) => transaction(now => {
+      const value = fields(input), day = localDay(now);
+      if (value.day !== day) throw new TaskInputError('The saved activity day does not match the Mac calendar.');
+      const award = addLog(now, value, day, true);
+      return { view: view(now), award };
+    }),
     // Runs inside the task transaction, so an invalid plan also discards the new task.
     createRule(subject: string, repeating: boolean, input: unknown, now: Date) {
       const value = fields(input);

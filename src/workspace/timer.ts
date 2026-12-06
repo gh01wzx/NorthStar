@@ -35,14 +35,14 @@ export function createWorkspaceTimer(repository: ReturnType<typeof createTimerRe
       if (action === 'stop') {
         const task = tasks.findTask(running.taskId);
         const day = localDay(now);
-        if (day !== running.day) throw new TaskInputError('The host date changed. Cancel this timer and record the activity separately.');
-        if (!task || task.status !== 'pending' || task.plannedDate > day) throw new TaskInputError('This task is no longer available today.');
-        const rule = personal.view().rules.find(item => item.subject === (task.recurrenceId ?? task.id));
+        if (!task || task.status === 'cancelled' || running.day > day) throw new TaskInputError('This task is no longer available today.');
+        const rule = personal.taskRule(task);
         if (rule?.mode === 'minutes') {
           const unit = rule.unit ?? 'minutes';
-          personal.mutate('log', { id: running.id, day, subject: task.id, unit,
-            minutes: unit === 'count' ? 1 : value.minutes, startedAt: new Date(running.startedAt).toISOString() });
-        } else service.resolve(task.id, 'completed');
+          personal.recordTimer({ id: running.id, subject: task.id, unit,
+            minutes: unit === 'count' ? 1 : value.minutes, startedAt: new Date(running.startedAt).toISOString() }, running.day);
+        } else if (task.status === 'pending') service.resolve(task.id, 'completed');
+        else if (task.status !== 'completed') throw new TaskInputError('This task is no longer available today.');
       }
       repository.clearTimer();
       return null;

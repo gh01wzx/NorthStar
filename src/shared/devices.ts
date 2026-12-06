@@ -43,6 +43,7 @@ export interface WindowsLinkStatus {
   configured: boolean;
   disconnected: boolean;
   address: string;
+  savedCopy?: true;
 }
 
 export interface WindowsReplicationStatus {
@@ -52,4 +53,6 @@ export interface WindowsReplicationStatus {
   lastSync: number;
   revision: number;
   timeZone: string;
+  notes?: WindowsNoteConflict[];
 }
+export interface WindowsNoteConflict { key: string; label: string; windows: string; mac: string }

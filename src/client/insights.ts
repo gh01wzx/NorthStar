@@ -1,7 +1,6 @@
 import { jsonOptions, requestJson } from './request.ts';
 import { parseAiFolder } from '../shared/ai-folder.ts';
-import type { AiTexts } from '../shared/ai-folder.ts';
-import type { DayReview, MonthReview, WeekReview } from '../shared/insights.ts';
+import type { DayReview, WeekReview } from '../shared/insights.ts';
 import type { Analysis, Scope, Stats } from '../shared/periods.ts';
 
 async function request(path: string, body?: unknown): Promise<Record<string, unknown>> {
@@ -26,8 +25,7 @@ export const chooseAiFolder = async () => parseAiFolder(await request('ai-folder
 export const clearAiFolder = async () => parseAiFolder(await request('ai-folder/clear', {}));
 export const openAiFolder = async () => parseAiFolder(await request('ai-folder/open', {}));
 export const hideAiTitles = async (hide: boolean) => parseAiFolder(await request('ai-folder/titles', { hide }));
-export const writeAiFolder = async (texts: AiTexts) => parseAiFolder(await request('ai-folder/write', texts));
-export const readAiReport = async (month: string) => review<MonthReview>(await request('ai-folder/report/' + month), 'rows', 'notes');
+export const writeAiFolder = async (language: 'en' | 'zh-CN') => parseAiFolder(await request('ai-folder/write', { language }));
 export async function readAnalysis(month: string): Promise<string | null> {
   const { text } = await request('ai-folder/analysis/' + month);
   return typeof text === 'string' ? text : null;

@@ -239,7 +239,7 @@ test('old plans are found again in backups, without touching the backups', async
   assert.deepEqual((await readdir(backups)).sort(), before, 'Reading leaves no files beside the backups.');
 });
 
-const texts = { ask: '# Ask', schema: '# Schema', pointer: '# Pointer', reports: [{ month: '2026-11', text: '# Report' }] };
+const texts = { language: 'en' };
 test('the AI folder is off until chosen, writes only its own files and hides words when asked', async t => {
   const { root, own } = await folder(t);
   let now = new Date(2026, 10, 4, 9);
@@ -275,21 +275,21 @@ test('the AI folder is off until chosen, writes only its own files and hides wor
   assert.equal((await ai.analysis('2026-11')).text, 'Analysis <b>as written</b>');
   assert.equal((await ai.analysis('2026-10')).text, null);
   await assert.rejects(ai.analysis('../../x'), /month/);
-  for (const bad of [{}, { ...texts, reports: [{ month: '../evil', text: 'x' }] }, { ...texts, ask: '' }]) await assert.rejects(Promise.resolve().then(() => ai.write(bad)), /prepared/);
+  for (const bad of [{}, { language: 'xx' }]) await assert.rejects(Promise.resolve().then(() => ai.write(bad)), /prepared/);
   now = new Date(2026, 10, 5, 9);
   await writeFile(join(home, 'data', 'experiments.csv'), 'Secret plan');
   // A report from before titles were hidden, older than the ones written again, goes; other files stay.
   await writeFile(join(home, 'reports', '2024-01.md'), 'Secret habit'); await writeFile(join(home, 'reports', 'notes.txt'), 'mine');
-  ai.hideTitles(true);
+  await ai.hideTitles(true, 'en');
   assert.equal(ai.report('2026-11').rows.find(row => row.activity !== null)?.title, 'A01');
-  await ai.write(texts);
+  await ai.write({ ...texts, reports: [{ month: '2026-11', text: 'Secret stale report' }] });
   for (const part of ['', 'data', 'reports']) for (const name of await readdir(join(home, part))) if (/\.(md|csv)$/.test(name)) {
     assert.doesNotMatch(await readFile(join(home, part, name), 'utf8'), /Secret/, part + '/' + name);
   }
   assert.ok(!(await readdir(join(home, 'reports'))).includes('2024-01.md'));
   assert.ok(!(await readdir(join(home, 'data'))).includes('experiments.csv'), 'A table from an earlier build goes.');
   assert.ok((await readdir(join(home, 'reports'))).includes('notes.txt'));
-  ai.clear();
+  await ai.clear();
   assert.equal(ai.status().folder, '');
   assert.ok((await readdir(home)).includes('ASK.md'), 'Stopping leaves the files.');
   // A link in place of a folder could lead anywhere.

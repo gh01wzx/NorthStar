@@ -45,6 +45,18 @@ export const emptyAnswers: Answers = {
   until: null, hours: null, habitIds: [], have: [], lacks: [], earlier: null,
 };
 
+export function mergeAnswers(base: Answers, edited: Answers, saved: Answers) {
+  const merged = { ...saved }, conflicts: (keyof Answers)[] = [];
+  const equal = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
+  function apply<Key extends keyof Answers>(key: Key) {
+    if (equal(edited[key], base[key])) return;
+    if (!equal(saved[key], base[key]) && !equal(saved[key], edited[key])) conflicts.push(key);
+    else merged[key] = edited[key];
+  }
+  for (const key of Object.keys(emptyAnswers) as (keyof Answers)[]) apply(key);
+  return { answers: merged, conflicts };
+}
+
 type Fields = Record<string, unknown>;
 const fields = (value: unknown): Fields => value && typeof value === 'object' ? value as Fields : {};
 const isText = (value: unknown, max = 2000): value is string => typeof value === 'string' && value.length <= max;

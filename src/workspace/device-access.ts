@@ -23,7 +23,7 @@ const MAX_INVITATIONS = 8;
 const DEVICE_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 type Device = DeviceSettings['devices'][number] & { digest: string; expiresAt: number | null; kind?: 'windows' | 'browser'; key?: string };
-type Configuration = { address: string; enabled: boolean; database: string; devices: Device[]; network?: { name: string; networkAddress: string; netmask: string } };
+type Configuration = { address: string; enabled: boolean; database: string; devices: Device[]; workspace?: string; network?: { name: string; networkAddress: string; netmask: string } };
 type OpenSharing = (binding: SecureBinding) => Promise<LocalServer>;
 const blank: Configuration = { address: '', enabled: false, database: '', devices: [] };
 const own = (value: unknown) => value && typeof value === 'object' ? value as Record<string, unknown> : {};
@@ -88,10 +88,11 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
         });
         const network = own(value.network);
         config = { address: value.address, enabled: value.enabled, database: value.database, devices,
+          ...(typeof value.workspace === 'string' && value.workspace ? { workspace: value.workspace } : {}),
           ...(typeof network.name === 'string' && typeof network.networkAddress === 'string' && typeof network.netmask === 'string'
             ? { network: { name: network.name, networkAddress: network.networkAddress, netmask: network.netmask } } : {}) };
         if (config.database !== database || !database) {
-          config = { ...config, enabled: false, devices: [] };
+          config = { ...config, enabled: false, devices: [], workspace: database };
           error = 'The host database changed. Check the data before enabling sharing again.';
         }
       }
@@ -104,6 +105,14 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
       renameSync(path + '.tmp', path);
     } catch { throw new HttpError(500, 'Could not save device sharing settings.'); }
     config = next;
+  }
+
+  const workspaceIdentity = () => config.database === database && config.workspace ? config.workspace : database;
+  function keepTrustForCopy(destination: string) {
+    if (!destination || !database || config.database !== database || !config.address) return undefined;
+    const previous = config;
+    save({ ...config, database: destination, workspace: workspaceIdentity() });
+    return () => save(previous);
   }
 
   function status(): DeviceSettings {
@@ -231,7 +240,7 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
         await stopListening();
         invitations.clear(); stopWindows();
       }
-      save({ address, enabled: true, database, devices: config.database === database ? config.devices : [],
+      save({ address, enabled: true, database, devices: config.database === database ? config.devices : [], workspace: workspaceIdentity(),
         network: { name: network.name, networkAddress: network.address, netmask: network.netmask } });
       error = '';
       return start(host);
@@ -368,6 +377,6 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
     await stopListening();
   }
 
-  return { start: watch, configure, status, revoke, originFor, isBrowserOrigin: (value: string) => value === browserOrigin(), device, browserLink, pairBrowser, renewBrowser, refreshBrowser,
+  return { start: watch, configure, status, revoke, originFor, isBrowserOrigin: (value: string) => value === browserOrigin(), device, browserLink, pairBrowser, renewBrowser, refreshBrowser, workspaceIdentity, keepTrustForCopy,
     publicCertificate, windows, openWindows, beginWindows, stopWindows, close };
 }

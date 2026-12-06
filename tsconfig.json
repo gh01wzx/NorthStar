@@ -17,6 +17,7 @@
   ],
   "exclude": [
     "src/desktop/**",
+    "src/browser/**",
     "scripts/installed-entry.ts",
     "scripts/build-renderer.ts",
     "scripts/smoke-today.ts",

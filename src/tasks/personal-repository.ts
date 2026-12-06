@@ -4,6 +4,8 @@ import { identityKey, outcomeOf } from '../shared/habits.ts';
 import type { PlanVersion } from '../shared/insights.ts';
 import type { ActivityEntry, Outcome, Reward, ScoringRule } from '../shared/personal.ts';
 import type { TaskStatus } from '../shared/tasks.ts';
+import { HISTORY_PAGE } from '../shared/history.ts';
+import type { HistoryPoint, HistoryRange } from '../shared/history.ts';
 
 const entryColumns = 'id,kind,subject,title,day,logged_at AS loggedAt,minutes,rate,amount,reference,unit,started_at AS startedAt,ended_at AS endedAt';
 const ruleColumns = 'subject,mode,rate,target,cue,identity,plan_time AS time,place,starter,bundle,unit,start_amount AS start,maintain_amount AS maintain,goal_id AS goalId,times_per_week AS timesPerWeek';
@@ -120,9 +122,28 @@ export function createPersonalRepository(db: WorkspaceDatabase) {
     entries() {
       return recentEntries.all() as unknown as ActivityEntry[];
     },
+    historyPage({ from, to, after, id }: HistoryRange) {
+      return db.prepare(`SELECT ${entryColumns},
+        EXISTS(SELECT 1 FROM personal_entries a WHERE a.reference=e.id AND a.kind='reverse') AS reversed,
+        COALESCE((SELECT SUM(a.minutes) FROM personal_entries a WHERE a.reference=e.id),0) AS correction
+        FROM personal_entries e WHERE e.day BETWEEN ? AND ? AND (e.day,e.id)<(?,?)
+        ORDER BY e.day DESC,e.id DESC LIMIT ?`).all(from, to, after, id, HISTORY_PAGE + 1) as unknown as HistoryPoint[];
+    },
     // The latest completion credit for a task that has not been undone.
     activeCompletion(subject: string) {
       return completionCredit.get(subject) as ActivityEntry | undefined;
+    },
+    goalCredits(subject: string, day: string | null) {
+      return db.prepare(`SELECT ${entryColumns} FROM personal_entries e
+        WHERE e.subject=? AND e.kind='earn' AND e.minutes=0 AND e.rate=0 AND e.amount>0
+          AND (? IS NULL OR e.day=?)
+          AND NOT EXISTS (SELECT 1 FROM personal_entries x WHERE x.reference=e.id AND x.kind='reverse')`)
+        .all(subject, day, day) as unknown as ActivityEntry[];
+    },
+    durationPlan(subject: string, day: string) {
+      return db.prepare(`SELECT target, times_per_week AS timesPerWeek FROM personal_plan_versions
+        WHERE subject=? AND day<=? AND mode='minutes' ORDER BY day DESC, saved_at DESC, id DESC LIMIT 1`)
+        .get(subject, day) as { target: number; timesPerWeek: number | null } | undefined;
     },
     insert(entry: ActivityEntry, now: Date) {
       db.prepare('INSERT INTO personal_entries(id,kind,subject,title,day,logged_at,time_zone,offset_minutes,minutes,rate,amount,reference,unit,started_at,ended_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
