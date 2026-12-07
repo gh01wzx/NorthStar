@@ -57,6 +57,7 @@ test('on a Mac everything lives in Documents/tools data under the name of the ap
   // What an earlier version kept in Application Support is copied once; the old folder stays.
   const earlier = join(home, 'Library', 'Application Support', 'FocusFlow', 'desktop', 'data');
   await mkdir(earlier, { recursive: true }); writeFileSync(join(earlier, 'tracker.db'), 'kept');
+  await mkdir(first, { recursive: true });
   prepareRoot(first, home, 'darwin');
   assert.equal(await readFile(join(first, 'desktop', 'data', 'tracker.db'), 'utf8'), 'kept');
   assert.equal((await readFile(join(first, '.app-id'), 'utf8')).trim(), APP_ID);

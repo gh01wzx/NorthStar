@@ -1,5 +1,5 @@
 export const APPLICATION_ID = 0x46464c57;
-export const SCHEMA_VERSION = 42;
+export const SCHEMA_VERSION = 43;
 // Schema 1 is an explicit synthetic prior product schema, not a historic release.
 export const MIGRATIONS = [
   { version: 1, sql: `PRAGMA application_id=${APPLICATION_ID};
@@ -410,4 +410,8 @@ export const MIGRATIONS = [
   CREATE TABLE windows_sync_receipts (
     id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL
   );` },
+  { version: 43, sql: `ALTER TABLE personal_plan_versions ADD COLUMN rate INTEGER CHECK(rate BETWEEN 0 AND 100000);
+    UPDATE personal_plan_versions AS p SET rate=(SELECT rate FROM personal_scoring WHERE subject=p.subject)
+    WHERE id=(SELECT id FROM personal_plan_versions WHERE subject=p.subject ORDER BY day DESC,saved_at DESC,id DESC LIMIT 1);
+    UPDATE OR IGNORE windows_sync_receipts SET id='browser:'||substr(id,-36) WHERE id LIKE 'browser:%:%';` },
 ] as const;

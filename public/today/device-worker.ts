@@ -35,5 +35,7 @@ worker.addEventListener('fetch', event => {
   if (event.request.mode !== 'navigate' || url.pathname !== '/') return;
   const offline = async () => await caches.match('/browser-shell.html', { cacheName })
     ?? await caches.match('/offline.html', { cacheName }) ?? Response.error();
-  event.respondWith(fetch(event.request).then(response => response.status >= 500 ? offline() : response, offline));
+  // An installed workspace opens locally while the app checks the Mac.
+  event.respondWith(caches.match('/browser-shell.html', { cacheName }).then(saved =>
+    saved ?? fetch(event.request).then(response => response.status >= 500 ? offline() : response, offline)));
 });

@@ -66,6 +66,7 @@ export function createWorkspaceModel(db: WorkspaceDatabase, clock: () => Date, r
   const ticketHabits = createTicketHabits(habitRepository, projectRepository, projectTransaction);
   // Whatever changed a task or a ticket, the other one follows in the same transaction.
   function followTickets(now: Date) {
+    projectRepository.followParts(now.toISOString());
     ticketToday.follow(now, taskId => {
       const task = repository.findTask(taskId);
       if (task?.status !== 'pending') return;

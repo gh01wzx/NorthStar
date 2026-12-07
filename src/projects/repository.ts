@@ -75,6 +75,7 @@ export function createProjectRepository(db: WorkspaceDatabase) {
     while (Number(closeParts.run(at).changes) + Number(openParts.run(at).changes) > 0);
   }
   return {
+    followParts,
     archive(id: string, at: string | null) { db.prepare('UPDATE projects SET archived_at=? WHERE id=?').run(at, id); },
     trail: (id: string): TrailEntry[] => db.prepare('SELECT subject,subject_id AS subjectId,change,before_json AS before,after_json AS after,at FROM project_trail WHERE project_id=? ORDER BY id').all(id)
       .map(row => ({ ...row, before: row.before === null ? null : JSON.parse(String(row.before)), after: row.after === null ? null : JSON.parse(String(row.after)) })) as unknown as TrailEntry[],

@@ -3,7 +3,7 @@ import type { BrowserSqlite } from '../database/browser-sqlite.ts';
 import { MIGRATIONS, SCHEMA_VERSION } from '../database/schema.ts';
 import { inTransaction } from '../database/workspace-transaction.ts';
 import { createReplicaRepository } from '../database/windows-replica.ts';
-import type { BrowserChange, BrowserSeed } from '../shared/browser-workspace.ts';
+import { upgradeReplicaImage, type BrowserChange, type BrowserSeed } from '../shared/browser-workspace.ts';
 import { workspaceDate } from '../shared/calendar.ts';
 import { commandIds, occurrenceId } from '../shared/workspace-ids.ts';
 import { sharedRoute } from '../shared/device-routes.ts';
@@ -21,7 +21,7 @@ class UncommittedReply {
 }
 
 export function browserWorkspaceEngine(sqlite: SQLiteModule, seed: BrowserSeed, now = Date.now) {
-  if (seed.head.version !== SCHEMA_VERSION) throw new Error('Reconnect to the Mac to update this workspace.');
+  if (seed.head.version !== SCHEMA_VERSION && seed.head.version !== 42) throw new Error('Reconnect to the Mac to update this workspace.');
   new Intl.DateTimeFormat('en', { timeZone: seed.head.timeZone });
   const memory = new sqlite.Database(), db = browserSqlite(memory);
   try {
@@ -29,7 +29,7 @@ export function browserWorkspaceEngine(sqlite: SQLiteModule, seed: BrowserSeed, 
     for (const migration of MIGRATIONS) db.exec(migration.sql);
     db.exec('PRAGMA user_version=' + SCHEMA_VERSION);
     const replica = createReplicaRepository(db);
-    replica.update(replica.image(), replica.parse(seed.image), () => {});
+    replica.update(replica.image(), replica.parse(seed.head.version === 42 ? upgradeReplicaImage(seed.image) : seed.image), () => {});
     let acting: { time: number; id: () => string } | undefined;
     const model = createWorkspaceModel(db, () => workspaceDate(new Date(acting?.time ?? now()), seed.head.timeZone),
       true, () => acting?.id() ?? crypto.randomUUID(), occurrenceId);
@@ -39,6 +39,9 @@ export function browserWorkspaceEngine(sqlite: SQLiteModule, seed: BrowserSeed, 
       try {
         return inTransaction(db, () => {
           model.catchUp();
+          const log = change.path === '/api/personal/log' && change.input && typeof change.input === 'object'
+            ? change.input as Record<string, unknown> : undefined;
+          const rate = log && log.recordedRate === undefined ? model.personal.logRate(log.subject) : undefined;
           const before = replica.image(), reply = dispatchWorkspace(model, 'POST', change.path, change.input, true, compare);
           if (!reply || reply.status >= 300) throw new UncommittedReply(reply ?? { status: 404, body: { error: 'This action is unavailable.' } });
           const guards = replica.changes(before, replica.image());
@@ -48,7 +51,7 @@ export function browserWorkspaceEngine(sqlite: SQLiteModule, seed: BrowserSeed, 
               throw new UncommittedReply({ status: 412, body: { error: 'This record changed. Your saved edits can be recovered in Device sharing.' } });
             }
           }
-          return { reply, guards };
+          return { reply, guards, ...(rate === undefined ? {} : { input: { ...log, recordedRate: rate } }) };
         });
       } catch (error) {
         const reply = error instanceof UncommittedReply ? error.reply

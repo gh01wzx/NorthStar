@@ -517,7 +517,7 @@ test('replacement of the host database shuts sharing down and old sessions canno
 });
 
 
-test('Windows keeps a readable local task when the saved wire version is older', async context => {
+test('Windows preserves and sends its local work after upgrading a schema 42 baseline', async context => {
   const w = await windowsFixture(context);
   assert.equal((await w.pair()).ready, true);
   w.goOffline();
@@ -528,15 +528,20 @@ test('Windows keeps a readable local task when the saved wire version is older',
     try {
       const row = db.prepare('SELECT state FROM windows_replica WHERE singleton=1').get()!;
       const metadata = JSON.parse(String(row.state));
-      metadata.version--;
+      metadata.version = 42;
+      delete metadata.base.ticket_ai;
+      metadata.base.personal_plan_versions = metadata.base.personal_plan_versions.map((row: unknown[]) => row.slice(0, 12));
       db.prepare('UPDATE windows_replica SET state=? WHERE singleton=1').run(JSON.stringify(metadata));
     } finally { db.close(); }
   });
   const state = await w.sync();
   assert.equal(state.ready, true);
-  assert.equal(state.phase, 'update');
+  assert.equal(state.phase, 'offline');
   assert.equal(state.pending, true);
   assert.ok((await json<TaskView>(w.local('/api/tasks'))).due.some(item => item.id === task.id));
+  w.goOnline();
+  assert.equal((await w.sync()).phase, 'connected');
+  assert.ok((await json<TaskView>(w.f.local('/api/tasks'))).due.some(item => item.id === task.id));
 });
 
 test('independent offline observations and a shared recurring day converge', async context => {

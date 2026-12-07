@@ -79,6 +79,8 @@ On a paired browser, wait for the first copy to finish. Quit the Mac app, close 
 
 Before a schema change, FocusFlow makes a checked backup. It also makes a `daily-` backup once a day or at each quit, and keeps the newest 30 in `backups` beside the database. Exports go to `exports` in the profile. New schema changes add a migration; never edit one that has run.
 
+Browser settings can keep the device's note after a conflict, import a recovery file for the same workspace, or keep a checked copy before switching to a new Mac workspace. Export the previous workspace as a data file to open its saved records on a desktop. A data file imported through desktop settings keeps this device's external folder and privacy choices.
+
 On Windows, the shared copy is in `mac-replica/tracker.db` inside the profile. Its `mac-replica/backups` folder holds checked copies of pending work and snapshots saved before using the Mac version. The Mac takes a checked backup before receiving Windows changes, at most once per ten minutes of incoming sync. Conflict backups are kept until the owner removes them. Use the restore script below to open any checked backup in a separate review workspace.
 
 Old backups may be in WAL mode. Open them read-only with SQLite's `immutable=1`, or a plain read can write `-wal` and `-shm` files beside them.

@@ -66,13 +66,12 @@ export function DeviceSettings() {
           await navigator.clipboard.writeText(invitation.link); setMessage('Address copied.');
         })}>{t('Copy link')}</button>
       </>}
-      {state.enabled && state.browserNeedsTrust && <details>
-        <summary>{t('First time on this device?')}</summary>
-        <p>{t('AirDrop this certificate from your own Mac. Install the profile in Settings, then turn on trust in General, About, Certificate Trust Settings. Open a fresh invitation in Safari.')}</p>
+      {invitation && state.browserNeedsTrust && <section className="settings-section">
+        <p>{t('AirDrop this certificate from your own Mac. Install the profile in Settings, then turn on trust in General, About, Certificate Trust Settings. Then open the invitation in Safari.')}</p>
         <button type="button" className="secondary-button" disabled={busy} onClick={() => void run(async () => {
           await shareBrowserProfile();
         })}>{t('Share certificate with AirDrop')}</button>
-      </details>}
+      </section>}
       <h3>{t('Windows')}</h3>
       <div className="actions">
         <button type="button" className="primary" disabled={busy || (!state.enabled && !address)} onClick={() => void run(async () => {

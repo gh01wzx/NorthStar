@@ -109,8 +109,13 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
   function record(now: Date, entry: Omit<ActivityEntry, 'day' | 'loggedAt'>, day = localDay(now)) {
     repository.insert({ ...entry, day, loggedAt: now.toISOString() }, now);
   }
-  function complete(task: NonNullable<ReturnType<TaskRepository['findTask']>>, now: Date) {
+  type SavedTask = NonNullable<ReturnType<TaskRepository['findTask']>>;
+  function ruleForTime(task: SavedTask, date: Date) {
     const rule = taskRule(task);
+    const plan = rule && repository.ruleAt(rule.subject, localDay(date), date.toISOString());
+    return plan && rule ? { ...rule, ...plan, rate: plan.rate ?? rule.rate } : rule;
+  }
+  function complete(task: SavedTask, now: Date, rule = taskRule(task)) {
     if (rule?.mode === 'minutes') throw new TaskInputError('Use Log minutes to record this activity.');
     if (rule && rule.rate > 0) record(now, { id: nextId(), kind: 'earn', subject: task.id, title: task.title,
       minutes: 0, rate: rule.rate, amount: rule.rate, reference: null });
@@ -132,12 +137,15 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
     ? repository.sessions(subject, tiersOf(rule).start) >= rule.timesPerWeek : repository.minutes(subject) >= rule.target;
   function adjustHistory(id: string) {
     const task = tasks.findTask(id), rule = task && taskRule(task);
-    if (rule?.mode === 'minutes') tasks.adjustDurationHistory(id, met(id, rule));
+    if (!task || !rule) return;
+    const plan = repository.durationPlan(rule.subject, task.plannedDate);
+    if ((plan?.mode ?? rule.mode) === 'minutes') tasks.adjustDurationHistory(id, met(id, { ...rule, ...plan }));
   }
   function bonusCheck(subject: string, day: string, rate: number) {
     const task = tasks.findTask(subject), rule = task && taskRule(task);
-    if (!task || task.category !== 'habit' || rule?.mode !== 'minutes') return undefined;
+    if (!task || task.category !== 'habit' || !rule) return undefined;
     const plan = repository.durationPlan(rule.subject, day);
+    if ((plan?.mode ?? rule.mode) !== 'minutes') return undefined;
     const target = plan?.target ?? rule.target, flexible = plan ? plan.timesPerWeek : rule.timesPerWeek;
     const amount = () => flexible ? repository.minutesOn(subject, day) : repository.minutes(subject);
     const before = amount();
@@ -153,10 +161,16 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
       return bonus;
     } };
   }
-  function addLog(now: Date, value: Record<string, unknown>, day: string, savedTimer = false): number {
+  function addLog(now: Date, value: Record<string, unknown>, day: string, savedTimer = false, replay = false): number {
     const id = operationId(value.id);
     if (repository.entry(id)) return 0;
-    const task = tasks.findTask(operationId(value.subject)), rule = task && taskRule(task);
+    const task = tasks.findTask(operationId(value.subject)), current = task && taskRule(task);
+    const ruleTime = replay && typeof value.startedAt === 'string' ? value.startedAt : now.toISOString();
+    const plan = replay && current ? repository.ruleAt(current.subject, day, ruleTime) : undefined;
+    const rule = plan && current ? { ...current, ...plan, rate: plan.rate ?? current.rate } : current;
+    if (replay && value.recordedRate !== undefined && rule?.rate !== value.recordedRate) {
+      throw new TaskInputError('The points rule changed. Compare this activity before syncing it.');
+    }
     const canLog = task?.status === 'pending' || savedTimer && (task?.status === 'missed' || task?.status === 'completed');
     if (!task || !canLog || task.plannedDate > day || rule?.mode !== 'minutes') {
       throw new TaskInputError('This habit is no longer available today.');
@@ -332,7 +346,7 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
         if (!entry || day > to) continue;
         if (status === 'cancelled') entry.days[day] = 'rest';
         else if (status === 'missed') entry.days[day] = 'missed';
-        else if (status === 'completed' && entry.schedule.mode === 'complete') entry.days[day] = 'goal';
+        else if (status === 'completed' && (planOn(versions.get(habit), day) ?? entry.schedule).mode === 'complete') entry.days[day] = 'goal';
       }
       for (const { habit, day, amount } of repository.dailyAmounts(from)) {
         const entry = byId.get(habit);
@@ -365,11 +379,16 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
     });
   }
   return { preferences, view: () => transaction(view), history, reminders, mutate, complete, reopen, taskRule,
-    recordTimer: (value: Record<string, unknown>, day: string) => transaction(now => addLog(now, value, day, true)),
+    logRate(subject: unknown) {
+      const task = typeof subject === 'string' ? tasks.findTask(subject) : undefined;
+      return task ? taskRule(task)?.rate : undefined;
+    },
+    completeTimer: complete, ruleForTime,
+    recordTimer: (value: Record<string, unknown>, day: string) => transaction(now => addLog(now, value, day, true, true)),
     replayLog: (input: unknown) => transaction(now => {
       const value = fields(input), day = localDay(now);
       if (value.day !== day) throw new TaskInputError('The saved activity day does not match the Mac calendar.');
-      const award = addLog(now, value, day, true);
+      const award = addLog(now, value, day, true, true);
       return { view: view(now), award };
     }),
     // Runs inside the task transaction, so an invalid plan also discards the new task.

@@ -38,9 +38,9 @@ export function createLinkedWorkService(repository: LinkedWorkRepository, projec
       matches: !!remoteFields && same(local, remoteFields), remoteFields };
   }
   // An open pull request asks for a review; a merged one finishes the ticket.
-  function follow(id: string, pull: LinkedPull | null, now: Date) {
+  function follow(id: string, pull: LinkedPull | null, issueClosed: boolean, now: Date) {
     const status = projects.findTicket(id)?.status;
-    if (pull?.merged && status !== 'done') projects.setStatus(id, 'done', now.toISOString());
+    if (pull?.merged && issueClosed && status !== 'done') projects.setStatus(id, 'done', now.toISOString());
     else if (pull?.state === 'open' && (status === 'backlog' || status === 'in_progress')) projects.setStatus(id, 'review', now.toISOString());
   }
   const looked = new Map<string, number>();
@@ -62,10 +62,10 @@ export function createLinkedWorkService(repository: LinkedWorkRepository, projec
       if (remote.number !== link.number || pull && saved.pullNumber && pull.number !== saved.pullNumber) throw new Error('Identity mismatch');
       transaction(now => {
         // An open pull request found by its text only asks for a look. A merged one is the ticket's.
-        const own = saved.pullNumber || pull?.merged ? pull : null;
+        const own = saved.pullNumber || pull?.merged && remote.state === 'closed' ? pull : null;
         if (own && !saved.pullNumber) repository.linkPull(id, own);
         repository.refresh(id, remote, own, now.toISOString());
-        follow(id, pull, now);
+        follow(id, pull, remote.state === 'closed', now);
         const fields = issueFields(remote, id), current = state(id);
         if (!saved.baseline && fields && same(current.local, fields)) repository.baseline(id, fields);
       });
@@ -113,7 +113,7 @@ export function createLinkedWorkService(repository: LinkedWorkRepository, projec
       if (pull.number !== value.number || !closesIssue(pull.body, link.repository, link.number)) {
         throw new LinkedWorkError('The pull request must explicitly close this Issue in the same repository.');
       }
-      transaction(now => { consent(id, input); invalidate(id); repository.linkPull(id, pull); follow(id, pull, now); });
+      transaction(now => { consent(id, input); invalidate(id); repository.linkPull(id, pull); follow(id, pull, state(id).remote?.state === 'closed', now); });
       return state(id);
     },
   };

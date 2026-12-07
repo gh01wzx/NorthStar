@@ -19,7 +19,7 @@ export interface Occurrence { id: string; activity: string; day: string; status:
 // One log, corrections included. `moved` logs were given another date, so their time says nothing.
 export interface Log {
   activity: string; occurrence: string; day: string; amount: number; loggedAt: string; offset: number;
-  startedAt: string | null; endedAt: string | null; moved: boolean;
+  startedAt: string | null; endedAt: string | null; moved: boolean; unit?: 'minutes' | 'count';
 }
 export interface InsightData {
   today: string; activities: Activity[]; occurrences: Occurrence[]; logs: Log[]; versions: PlanVersion[];
@@ -114,10 +114,11 @@ const GAP = 10 * 60_000;
 // records were written down later and say nothing about the time of day.
 export function sessions(data: InsightData): Session[] {
   const units = new Map(data.activities.map(activity => [activity.id, unitOf(activity)]));
+  const versions = versionsBySubject(data.versions);
   const open: (Session & { from: number; to: number })[] = [];
   const last = new Map<string, (typeof open)[number]>();
   for (const log of [...data.logs].sort((a, b) => a.loggedAt.localeCompare(b.loggedAt))) {
-    const unit = units.get(log.activity);
+    const unit = log.unit ?? planOn(versions.get(log.activity), log.day)?.unit ?? units.get(log.activity);
     if (!unit || log.amount <= 0) continue;
     const timed = !!log.startedAt && !!log.endedAt;
     const to = Date.parse(log.endedAt ?? log.loggedAt), minutes = unit === 'minutes' ? log.amount : 0;

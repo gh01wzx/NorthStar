@@ -36,7 +36,9 @@ async function hashInputs(): Promise<string> {
 const current = await hashInputs();
 const outputs = ['src/desktop/main.js', 'public/today/index.html', 'public/today/app.js', 'public/today/style.css',
   'public/projects/style.css', 'public/today/device-worker.js', 'public/today/touch-icon.png',
-  'public/today/browser-workspace.js', 'public/today/browser-shell.html', 'public/today/browser-sql.js', 'public/today/browser-sql.wasm'];
+  'public/today/browser-workspace.js', 'public/today/browser-shell.html', 'public/today/browser-sql.js', 'public/today/browser-sql.wasm',
+  'public/today/manifest.webmanifest', 'public/today/offline.html', 'public/today/fonts/inter-latin-wght-normal.woff2',
+  'public/today/fonts/inter-latin-ext-wght-normal.woff2', 'src/workspace/server.js'];
 const present = await Promise.all(outputs.map(path => stat(join('dist', path)).then(value => value.isFile() && value.size > 0, () => false)));
 if (present.every(Boolean) && (await readFile(record, 'utf8').catch(() => '')).trim() === current) {
   // The compiled app already matches the source. Only the Git details shown in the app can be newer.

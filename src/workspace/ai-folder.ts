@@ -11,7 +11,7 @@ import { CareInputError } from './care.ts';
 const NAME = 'FocusFlow-AI', MARK = '.focusflow-ai';
 const MONTH = /^\d{4}-(?:0[1-9]|1[0-2])$/;
 const TEXT_LIMIT = 200_000;
-interface Settings { aiFolder: string; aiHideTitles: boolean; aiWritten: string; aiFormat: number }
+interface Settings { aiFolder: string; aiHideTitles: boolean; aiWritten: string; aiFormat: number; aiError: string }
 
 // Files an AI tool of the owner's choice can read. FocusFlow only writes them, and only after a
 // folder was chosen. It never sends them anywhere or starts an AI, and reads back only the written
@@ -27,11 +27,12 @@ export function createAiFolder(insights: Insights, settings: { read(): unknown; 
   function saved(): Settings {
     const value = settings.read(), record = value && typeof value === 'object' ? value as Record<string, unknown> : {};
     return { aiFolder: typeof record.aiFolder === 'string' ? record.aiFolder : '', aiHideTitles: record.aiHideTitles === true,
-      aiWritten: record.aiFormat === 2 && typeof record.aiWritten === 'string' ? record.aiWritten : '', aiFormat: 2 };
+      aiWritten: record.aiFormat === 2 && typeof record.aiWritten === 'string' ? record.aiWritten : '', aiFormat: 2,
+      aiError: typeof record.aiError === 'string' ? record.aiError : '' };
   }
   function status(): AiFolderStatus {
-    const { aiFolder, aiHideTitles, aiWritten } = saved();
-    return { folder: aiFolder, hideTitles: aiHideTitles, written: aiWritten || null, canChoose: !!chooseFolder, canReveal: !!reveal };
+    const { aiFolder, aiHideTitles, aiWritten, aiError } = saved();
+    return { folder: aiFolder, hideTitles: aiHideTitles, written: aiWritten || null, canChoose: !!chooseFolder, canReveal: !!reveal, ...(aiError ? { error: aiError } : {}) };
   }
   // Only a folder FocusFlow made, or an empty one, is written to. A link could lead elsewhere.
   async function own(folder: string): Promise<void> {
@@ -63,11 +64,18 @@ export function createAiFolder(insights: Insights, settings: { read(): unknown; 
     const code = codesOf(book.data);
     const name = (id: string) => hide ? code.get(id)! : book.byId.get(id)!.title;
     const known = sessions(book.data);
+    const dates = new Map(book.data.occurrences.filter(item => book.byId.has(item.activity)).map(item =>
+      [item.activity + ':' + item.day, { day: item.day, id: code.get(item.activity),
+        status: item.status === 'cancelled' ? 'rest' : item.status === 'missed' ? 'below goal' : item.status,
+        amount: book.amounts.get(item.activity)?.get(item.day) ?? 0 }]));
+    for (const [activity, amounts] of book.amounts) for (const [day, amount] of amounts) {
+      const key = activity + ':' + day;
+      if (!dates.has(key)) dates.set(key, { day, id: code.get(activity), status: 'recorded', amount });
+    }
     const tables: Record<string, [Record<string, unknown>[], string[]]> = {
       'activities.csv': [book.data.activities.map(item => ({ id: code.get(item.id), title: name(item.id), type: item.habit ? 'habit' : 'repeating task', measure: unitOf(item), target: item.target,
         frequency: item.frequency, startDate: item.startDate, stopped: item.stopped ? 'yes' : 'no', planTime: item.time })), ['id', 'title', 'type', 'measure', 'target', 'frequency', 'startDate', 'stopped', 'planTime']],
-      'days.csv': [book.data.occurrences.filter(item => book.byId.has(item.activity)).map(item => ({ day: item.day, id: code.get(item.activity),
-        status: item.status === 'cancelled' ? 'rest' : item.status === 'missed' ? 'below goal' : item.status, amount: book.amounts.get(item.activity)?.get(item.day) ?? 0 })), ['day', 'id', 'status', 'amount']],
+      'days.csv': [[...dates.values()].sort((a, b) => a.day.localeCompare(b.day) || String(a.id).localeCompare(String(b.id))), ['day', 'id', 'status', 'amount']],
       'sessions.csv': [known.map(item => ({ day: item.day, id: code.get(item.activity), start: `${String(Math.floor(item.clock / 60)).padStart(2, '0')}:${String(item.clock % 60).padStart(2, '0')}`,
         minutes: item.minutes, source: item.timed ? 'timer' : 'worked out', trusted: item.trusted ? 'yes' : 'no' })), ['day', 'id', 'start', 'minutes', 'source', 'trusted']],
       'plans.csv': [plans.map(item => ({ ...item, id: code.get(String(item.activity)) })), ['id', 'day', 'mode', 'unit', 'target', 'checkIn', 'maintain', 'timesPerWeek', 'planTime', 'source']],
@@ -99,7 +107,7 @@ export function createAiFolder(insights: Insights, settings: { read(): unknown; 
     const plain = (text: string) => text.replace(/^﻿/, '').trimEnd();
     await put(join(folder, 'ONE-FILE.md'), [render.ask, render.schema, ...reports.map(report => report.text),
       ...csv.map(([file, text]) => '## data/' + file + '\n\n```csv\n' + plain(text).replaceAll('```', "'''") + '\n```')].map(text => text.trimEnd()).join('\n\n---\n\n') + '\n');
-    settings.save({ aiHideTitles: hide, aiFormat: 2, aiWritten: clock().toISOString() });
+    settings.save({ aiHideTitles: hide, aiFormat: 2, aiWritten: clock().toISOString(), aiError: '' });
   }
   return {
     status,
@@ -110,12 +118,12 @@ export function createAiFolder(insights: Insights, settings: { read(): unknown; 
       return serial(async () => {
         await own(folder);
         await put(join(folder, MARK), 'FocusFlow writes this folder. Only the ai folder is yours and your AI tool\'s.\n');
-        settings.save({ aiFolder: folder, aiWritten: '' });
+        settings.save({ aiFolder: folder, aiWritten: '', aiError: '' });
         return status();
       });
     },
     // Stops writing. The files stay where they are; deleting them is the owner's choice.
-    clear() { return serial(async () => { settings.save({ aiFolder: '', aiWritten: '' }); return status(); }); },
+    clear() { return serial(async () => { settings.save({ aiFolder: '', aiWritten: '', aiError: '' }); return status(); }); },
     hideTitles(value: unknown, language: string) {
       if (typeof value !== 'boolean') throw new CareInputError('Choose whether to hide titles.');
       return serial(async () => {
@@ -130,7 +138,11 @@ export function createAiFolder(insights: Insights, settings: { read(): unknown; 
       if (language !== 'en' && language !== 'zh-CN') throw new CareInputError('The AI files could not be prepared.');
       return serial(async () => {
         const current = saved();
-        await write(language, current.aiHideTitles, current.aiHideTitles && !current.aiWritten);
+        try { await write(language, current.aiHideTitles, current.aiHideTitles && !current.aiWritten); }
+        catch (error) {
+          settings.save({ aiError: 'The AI files could not be updated. Check the folder and try again.' });
+          throw error;
+        }
         return status();
       });
     },

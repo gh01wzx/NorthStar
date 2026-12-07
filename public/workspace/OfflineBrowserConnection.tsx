@@ -1,25 +1,25 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { BrowserSyncState } from '../../src/shared/browser-workspace.ts';
 import { deviceSession } from '../../src/client/devices.ts';
-import { BrowserConnectionStatus } from './BrowserConnectionStatus.tsx';
+import { BrowserConnectionStatus, BrowserDevices } from './BrowserConnectionStatus.tsx';
 import { browserSaved, BrowserLocalFailure, BrowserSyncFailure, readBrowserWorkspace, syncBrowserWorkspace } from './browser-workspace.ts';
 import { updateReplicaCalendar } from './device-connection.ts';
 import { enrolBrowser, renewBrowserSession } from './browser-enrolment.ts';
 import { translate } from '../../src/shared/translate.ts';
-import { t } from './locale.ts';
 
 export function OfflineBrowserConnection({ children }: { children: ReactNode }) {
   const [state, setState] = useState<BrowserSyncState>();
   const [status, setStatus] = useState<'opening' | 'wireless' | 'online' | 'pair' | 'blocked'>('opening');
   const [error, setError] = useState('');
+  const [different, setDifferent] = useState(false);
   const [prepared, setPrepared] = useState(!!navigator.serviceWorker?.controller);
   const active = useRef(false), polling = useRef(false);
   function display(next: BrowserSyncState) {
     if (!active.current) return;
-    updateReplicaCalendar({ timeZone: next.timeZone, ready: next.ready, revision: next.lastSync });
-    setState(next);
+    updateReplicaCalendar({ timeZone: next.timeZone, ready: next.ready, revision: next.revision ?? 0 });
+    setState(previous => previous?.authority === next.authority && previous.lastSync > next.lastSync ? { ...next, lastSync: previous.lastSync } : next);
   }
-  async function poll() {
+  async function poll(replace = false) {
     if (polling.current) return;
     polling.current = true;
     try {
@@ -35,11 +35,12 @@ export function OfflineBrowserConnection({ children }: { children: ReactNode }) 
       if (invite && paired) history.replaceState(null, '', location.pathname + location.search);
       if (!active.current) return;
       if (!paired) { setStatus('pair'); return; }
-      const updated = await syncBrowserWorkspace();
+      const updated = await syncBrowserWorkspace(replace);
       display(updated);
-      if (active.current) { setStatus('online'); setError(''); }
+      if (active.current) { setStatus('online'); setDifferent(false); setError(''); }
     } catch (failure) {
       if (!active.current) return;
+      setDifferent(failure instanceof BrowserSyncFailure && failure.status === 412);
       const blocked = failure instanceof BrowserLocalFailure || failure instanceof BrowserSyncFailure && failure.status !== 401;
       setStatus(blocked ? 'blocked' : failure instanceof BrowserSyncFailure ? 'pair' : 'wireless');
       if (blocked || location.hash.startsWith('#pair=')) setError(failure instanceof Error ? failure.message : 'Could not pair this device.');
@@ -77,17 +78,19 @@ export function OfflineBrowserConnection({ children }: { children: ReactNode }) 
       document.removeEventListener('visibilitychange', check);
     };
   }, []);
+  const connection = { offline: status === 'wireless', refresh: false, check: () => void poll(),
+    received: 0, unconfirmed: 0, ...(state ? { replica: state } : {}), prepared, pair: status === 'pair', opening: status === 'opening',
+    error: status === 'blocked' ? error : '', changed: display, ...(different ? { replace: () => void poll(true) } : {}) };
   if (!state?.ready) {
     const message = error || (status === 'opening' ? 'Opening your workspace.' : status === 'pair'
       ? 'Open a browser link from your Mac to connect this device.' : status === 'online'
         ? 'Waiting for the first copy from the Mac.' : 'The Mac is unreachable. Check its connection and try again.');
-    return <main className="pairing-card glass"><h1>FocusFlow</h1>
+    return <BrowserConnectionStatus.Provider value={connection}><main className="pairing-card glass"><h1>FocusFlow</h1>
       <p role={error ? 'alert' : 'status'}>{translate(document.documentElement.lang, message)}</p>
-      {status !== 'opening' && <button type="button" className="secondary-button" onClick={() => void poll()}>{t('Retry')}</button>}
-    </main>;
+      <BrowserDevices />
+    </main></BrowserConnectionStatus.Provider>;
   }
-  return <BrowserConnectionStatus.Provider value={{ offline: status === 'wireless', refresh: false, check: () => void poll(),
-    received: 0, unconfirmed: 0, replica: state, prepared, pair: status === 'pair', error: status === 'blocked' ? error : '', changed: display }}>
+  return <BrowserConnectionStatus.Provider value={connection}>
     {children}
   </BrowserConnectionStatus.Provider>;
 }

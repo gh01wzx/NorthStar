@@ -1,4 +1,4 @@
-import { calendarTimeZone, localDay } from '../shared/calendar.ts';
+import { calendarTimeZone, localDay, workspaceDate } from '../shared/calendar.ts';
 import { TaskInputError } from '../tasks/validation.ts';
 import type { createTimerRepository } from './timer-repository.ts';
 import type { TaskTransaction } from '../tasks/service.ts';
@@ -11,7 +11,9 @@ export function createWorkspaceTimer(repository: ReturnType<typeof createTimerRe
   nextId: () => string) {
   const view = () => {
     const running = repository.timer();
-    return running ? { id: running.id, taskId: running.taskId, startedAt: running.startedAt } : null;
+    if (!running) return null;
+    const task = tasks.findTask(running.taskId);
+    return { id: running.id, taskId: running.taskId, startedAt: running.startedAt, ...(task ? { task } : {}) };
   };
 
   function change(action: string, input: unknown, local: boolean) {
@@ -36,13 +38,17 @@ export function createWorkspaceTimer(repository: ReturnType<typeof createTimerRe
         const task = tasks.findTask(running.taskId);
         const day = localDay(now);
         if (!task || task.status === 'cancelled' || running.day > day) throw new TaskInputError('This task is no longer available today.');
-        const rule = personal.taskRule(task);
+        const started = workspaceDate(new Date(running.startedAt), calendarTimeZone(now));
+        const rule = personal.ruleForTime(task, started);
         if (rule?.mode === 'minutes') {
           const unit = rule.unit ?? 'minutes';
           personal.recordTimer({ id: running.id, subject: task.id, unit,
-            minutes: unit === 'count' ? 1 : value.minutes, startedAt: new Date(running.startedAt).toISOString() }, running.day);
-        } else if (task.status === 'pending') service.resolve(task.id, 'completed');
-        else if (task.status !== 'completed') throw new TaskInputError('This task is no longer available today.');
+            minutes: unit === 'count' ? 1 : value.minutes, startedAt: started.toISOString() }, running.day);
+        } else if (task.status === 'pending' && running.day === day) service.resolve(task.id, 'completed');
+        else if (task.status !== 'completed' && (task.status === 'pending' || task.status === 'missed')) {
+          personal.completeTimer(task, started, rule);
+          tasks.completeFromTimer(task.id, started.toISOString());
+        } else if (task.status !== 'completed') throw new TaskInputError('This task is no longer available today.');
       }
       repository.clearTimer();
       return null;

@@ -138,9 +138,11 @@ export function createGitHubService(vault: GitHubVault, transport: typeof fetch 
       if (!linked) throw new GitHubFailure('Connect this project to GitHub first.');
       if (expected && JSON.stringify(linked) !== JSON.stringify(expected)) throw new GitHubFailure('Repository changed. Inspect and confirm it again.');
       const path = '/repos/' + linked.fullName.split('/').map(encodeURIComponent).join('/');
-      const checked = providerRepository(await api(path));
+      const response = record(await api(path));
+      const checked = providerRepository(response);
       if (JSON.stringify(checked) !== JSON.stringify(linked)) throw new GitHubFailure('Repository identity or visibility changed. No write was authorized.');
-      return operation(checked, (suffix, method = 'GET', body) => api(path + suffix, undefined, method, body));
+      return operation(checked, (suffix, method = 'GET', body) => api(path + suffix, undefined, method, body),
+        typeof response.default_branch === 'string' ? response.default_branch : undefined);
     });
     queue = pending.catch(() => {});
     return pending;

@@ -1,4 +1,4 @@
-import type { BrowserChange, BrowserSeed } from '../shared/browser-workspace.ts';
+import type { BrowserArchive, BrowserChange, BrowserSeed } from '../shared/browser-workspace.ts';
 
 export interface Journal {
   revision: number;
@@ -6,13 +6,16 @@ export interface Journal {
   entries: { change: BrowserChange; failure?: { reason: string; current?: unknown } }[];
 }
 export interface SavedWorkspace { seed: BrowserSeed | null; journal: Journal }
+export interface RecoveryCopy extends SavedWorkspace { format: 'focusflow-browser-recovery'; version: 1 }
 const initial: Journal = { revision: 0, seedRevision: 0, entries: [] };
 export class BrowserWorkspaceChanged extends Error {}
 
 export function browserWorkspaceStorage() {
   return new Promise<{
     read(known?: SavedWorkspace): Promise<SavedWorkspace>;
-    commit(previous: number, entries: Journal['entries'], seed?: BrowserSeed): Promise<Journal>;
+    commit(previous: number, entries: Journal['entries'], seed?: BrowserSeed, archive?: SavedWorkspace): Promise<Journal>;
+    archive(id: string): Promise<RecoveryCopy | undefined>;
+    archives(): Promise<BrowserArchive[]>;
   }>((resolve, reject) => {
     const request = indexedDB.open('focusflow-workspace', 1);
     request.onupgradeneeded = () => request.result.createObjectStore('workspace');
@@ -35,7 +38,19 @@ export function browserWorkspaceStorage() {
           tx.oncomplete = () => finish({ seed, journal });
           tx.onabort = () => fail(tx.error);
         }),
-        commit: (previous, entries, seed) => new Promise((finish, fail) => {
+        archives: () => new Promise((finish, fail) => {
+          const tx = db.transaction('workspace', 'readonly');
+          const request = tx.objectStore('workspace').get('workspace-archives');
+          tx.oncomplete = () => finish((request.result as BrowserArchive[] | undefined) ?? []);
+          tx.onabort = () => fail(tx.error);
+        }),
+        archive: id => new Promise((finish, fail) => {
+          const tx = db.transaction('workspace', 'readonly');
+          const request = tx.objectStore('workspace').get('workspace-archive:' + id);
+          tx.oncomplete = () => finish(request.result as RecoveryCopy | undefined);
+          tx.onabort = () => fail(tx.error);
+        }),
+        commit: (previous, entries, seed, archive) => new Promise((finish, fail) => {
           const tx = db.transaction('workspace', 'readwrite', { durability: 'strict' }), table = tx.objectStore('workspace');
           const known = table.get('journal'), journal = { revision: previous + 1, seedRevision: 0, entries };
           let stale = false;
@@ -45,6 +60,12 @@ export function browserWorkspaceStorage() {
             journal.seedRevision = seed ? journal.revision : current.seedRevision;
             table.put(journal, 'journal');
             if (seed) table.put(seed, 'confirmed');
+            if (archive) {
+              const id = crypto.randomUUID(), list = table.get('workspace-archives');
+              table.put({ format: 'focusflow-browser-recovery', version: 1, ...archive }, 'workspace-archive:' + id);
+              list.onsuccess = () => table.put([{ id, savedAt: Date.now(), pending: archive.journal.entries.length },
+                ...((list.result as BrowserArchive[] | undefined) ?? [])], 'workspace-archives');
+            }
           };
           tx.oncomplete = () => finish(journal);
           tx.onabort = () => fail(stale ? new BrowserWorkspaceChanged() : tx.error);

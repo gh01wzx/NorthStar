@@ -11,6 +11,18 @@ export const IMPORT_FILE = 'tracker.db.import';
 
 export class DataFileError extends Error {}
 
+// Restoring records must not restore a different device's permission to write files.
+export function keepLocalCare(path: string, current: unknown): void {
+  const db = new DatabaseSync(path);
+  try {
+    if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='personal_preferences'").get()) return;
+    if (current && typeof current === 'object') {
+      const local = { ...current, aiWritten: '' };
+      db.prepare("INSERT INTO personal_preferences(key,value) VALUES('care',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(local));
+    } else db.prepare("DELETE FROM personal_preferences WHERE key='care'").run();
+  } finally { db.close(); }
+}
+
 // Checks, without changing it, that a file is complete FocusFlow data this version can open.
 export function inspectDataFile(path: string, immutable = false): number {
   let db: DatabaseSync | undefined;

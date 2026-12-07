@@ -73,9 +73,9 @@ export function createPersonalRepository(db: WorkspaceDatabase) {
     GROUP BY s.identity`);
   const identityList = db.prepare("SELECT DISTINCT identity FROM personal_scoring WHERE identity<>'' ORDER BY identity COLLATE NOCASE, identity");
   const storedPreferences = db.prepare("SELECT value FROM personal_preferences WHERE key='settings'");
-  const versionColumns = ['mode', 'unit', 'target', 'start_amount', 'maintain_amount', 'times_per_week', 'plan_time'] as const;
+  const versionColumns = ['mode', 'unit', 'target', 'start_amount', 'maintain_amount', 'times_per_week', 'plan_time', 'rate'] as const;
   const latestVersion = db.prepare(`SELECT ${versionColumns.join(',')} FROM personal_plan_versions WHERE subject=? ORDER BY day DESC,saved_at DESC,id DESC LIMIT 1`);
-  const insertVersion = db.prepare(`INSERT INTO personal_plan_versions(subject,saved_at,day,${versionColumns.join(',')},source) VALUES (?,?,?,?,?,?,?,?,?,?,'saved')`);
+  const insertVersion = db.prepare(`INSERT INTO personal_plan_versions(subject,saved_at,day,${versionColumns.join(',')},source) VALUES (?,?,?,?,?,?,?,?,?,?,?,'saved')`);
   function reward(row: Record<string, unknown>): Reward {
     return { id: String(row.id), title: String(row.title), cost: Number(row.cost), note: String(row.note),
       onceOnly: !!row.onceOnly, archived: !!row.archived, used: !!row.used };
@@ -95,7 +95,7 @@ export function createPersonalRepository(db: WorkspaceDatabase) {
     rules() { return currentRules.all() as unknown as ScoringRule[]; },
     // The plan as saved now, and as a version of its own when the amounts or the time changed.
     saveRule(rule: ScoringRule, now: Date) {
-      const version = [rule.mode, rule.unit ?? 'minutes', rule.target, rule.start ?? null, rule.maintain ?? null, rule.timesPerWeek ?? null, rule.time];
+      const version = [rule.mode, rule.unit ?? 'minutes', rule.target, rule.start ?? null, rule.maintain ?? null, rule.timesPerWeek ?? null, rule.time, rule.rate];
       const last = latestVersion.get(rule.subject);
       if (!last || versionColumns.some((column, index) => last[column] !== version[index])) {
         insertVersion.run(rule.subject, now.toISOString(), localDay(now), ...version);
@@ -140,10 +140,15 @@ export function createPersonalRepository(db: WorkspaceDatabase) {
           AND NOT EXISTS (SELECT 1 FROM personal_entries x WHERE x.reference=e.id AND x.kind='reverse')`)
         .all(subject, day, day) as unknown as ActivityEntry[];
     },
+    ruleAt(subject: string, day: string, at: string) {
+      return db.prepare(`SELECT mode, unit, rate, target, times_per_week AS timesPerWeek, start_amount AS start,
+        maintain_amount AS maintain FROM personal_plan_versions WHERE subject=? AND day<=? AND saved_at<=? ORDER BY day DESC,saved_at DESC,id DESC LIMIT 1`)
+        .get(subject, day, at) as Pick<ScoringRule, 'mode' | 'unit' | 'target' | 'timesPerWeek' | 'start' | 'maintain'> & { rate: number | null } | undefined;
+    },
     durationPlan(subject: string, day: string) {
-      return db.prepare(`SELECT target, times_per_week AS timesPerWeek FROM personal_plan_versions
-        WHERE subject=? AND day<=? AND mode='minutes' ORDER BY day DESC, saved_at DESC, id DESC LIMIT 1`)
-        .get(subject, day) as { target: number; timesPerWeek: number | null } | undefined;
+      return db.prepare(`SELECT mode, target, start_amount AS start, maintain_amount AS maintain, times_per_week AS timesPerWeek FROM personal_plan_versions
+        WHERE subject=? AND day<=? ORDER BY day DESC, saved_at DESC, id DESC LIMIT 1`)
+        .get(subject, day) as Pick<ScoringRule, 'mode' | 'target' | 'start' | 'maintain' | 'timesPerWeek'> | undefined;
     },
     insert(entry: ActivityEntry, now: Date) {
       db.prepare('INSERT INTO personal_entries(id,kind,subject,title,day,logged_at,time_zone,offset_minutes,minutes,rate,amount,reference,unit,started_at,ended_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')

@@ -110,7 +110,7 @@ export interface TicketEdit {
   details?: TicketDetailsDraft;
   blocker?: { reason: string };
   habit?: { habitId: string | null; target: number | null };
-  status?: 'done' | 'backlog';
+  status?: TicketStatus;
 }
 export function ticketLabel(ticket: ProjectTicket): string {
   return ticket.coding?.issueNumber ? '#' + ticket.coding.issueNumber + ' ' + ticket.title : ticket.title;

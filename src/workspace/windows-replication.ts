@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { REPLICA_HASH, REPLICA_LIMIT, REPLICA_VERSION, ReplicaConflict, type ReplicaImage } from '../database/windows-replica.ts';
 import { replicaHash } from '../database/replica-hash.ts';
-import { BROWSER_CHUNK_BYTES, BROWSER_MAX_CHUNKS, parseBrowserHead } from '../shared/browser-workspace.ts';
+import { BROWSER_CHUNK_BYTES, BROWSER_MAX_CHUNKS, parseBrowserHead, upgradeReplicaImage } from '../shared/browser-workspace.ts';
 import type { BrowserHead } from '../shared/browser-workspace.ts';
 import { pruneSnapshots } from '../database/backup.ts';
 import { HttpError } from '../http/request.ts';
@@ -90,18 +90,27 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
   const repository = store.replica();
   const raw = repository.state();
   let saved: Saved | undefined;
-  let recovery = false;
+  let recovery = false, upgrading = false;
   if (typeof raw === 'string') {
     try {
       const value = JSON.parse(raw) as Saved;
       if (typeof value.authority !== 'string' || !REPLICA_HASH.test(value.authority) || typeof value.timeZone !== 'string') throw new Error('INVALID_REPLICA_STATE');
       new Intl.DateTimeFormat('en', { timeZone: value.timeZone });
-      repository.parse(value.base);
-      if (value.pending) {
+      if (value.version === 42) {
+        saved = { ...value, version, base: repository.parse(upgradeReplicaImage(value.base)) };
+        upgrading = true;
+        // The previous request is still in the migration backup. Reconcile the
+        // live copy with the new Mac image before issuing a fresh receipt.
+        delete saved.pending;
+      } else {
+        repository.parse(value.base);
+        if (value.version !== version) throw new Error('INVALID_REPLICA_VERSION');
+        saved = value;
+      }
+      if (value.pending && value.version !== 42) {
         repository.parse(value.pending.local);
         repository.parse(value.pending.image);
       }
-      saved = value;
     } catch { recovery = true; }
   }
   let phase: WindowsReplicationStatus['phase'] = recovery ? 'error' : 'connecting';
@@ -109,7 +118,7 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
   let running: Promise<void> | undefined;
   let backingUp: Promise<unknown> | undefined;
   let backupAt = -Infinity;
-  let localVersion = 0;
+  let localVersion = 0, lastContact = 0;
   const detected = () => store.devices.revision();
   const set = (next: Saved) => { repository.save(next); saved = next; };
   const ready = () => !!saved;
@@ -151,13 +160,12 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
       revision = detected();
     }
     const notes = saved?.held?.length ? repository.noteReview(saved.base, localImage(), saved.base, saved.held).slice(0, 30) : [];
-    return { phase, ready: ready(), pending: dirty || recovery, lastSync: saved?.syncedAt ?? 0, revision: localVersion + detected(),
+    return { phase, ready: ready(), pending: dirty || recovery, lastSync: Math.max(saved?.syncedAt ?? 0, lastContact), revision: localVersion + detected(),
       timeZone: saved?.timeZone ?? '', ...(notes.length ? { notes } : {}) };
   }
 
   async function exchange(replace: boolean) {
-    if (!link.status().configured || recovery) return;
-    if (saved && saved.version !== version) { phase = 'update'; return; }
+    if (!link.status().configured || recovery && !replace) return;
     try {
       const replacementBase = replace && replicaHash(localImage());
       if (saved?.pending && !replace) {
@@ -185,10 +193,11 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
       if (replace) {
         const beforeBackup = replicaHash(localImage());
         if (replacementBase !== beforeBackup) throw new ReplicaConflict();
-        if (saved) await store.replicaBackup('before-using-mac-copy');
+        if (saved || recovery) await store.replicaBackup('before-using-mac-copy');
         const current = localImage();
         if (replicaHash(current) !== beforeBackup) throw new ReplicaConflict();
         install(current, host, { version, authority, timeZone, base: host, syncedAt: Date.now() });
+        recovery = false;
         return;
       }
       const current = localImage();
@@ -196,8 +205,12 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
       const cleared = repository.takeNotes(current, host, held);
       const merged = saved ? repository.merge(saved.base, cleared, host) : host;
       if (replicaHash(merged) === digest) {
-        if ((phase === 'connected' || phase === 'conflict') && baseDigest === digest && saved?.timeZone === timeZone && !saved.pending &&
-          JSON.stringify(saved.held ?? []) === JSON.stringify(held)) return;
+        lastContact = Date.now();
+        if (!upgrading && saved && baseDigest === digest && saved.timeZone === timeZone && !saved.pending
+          && JSON.stringify(saved.held ?? []) === JSON.stringify(held) && replicaHash(current) === replicaHash(repository.takeNotes(host, current, held))) {
+          phase = held.length ? 'conflict' : 'connected';
+          return;
+        }
         install(current, repository.takeNotes(host, current, held), { version, authority, timeZone, base: host, syncedAt: Date.now(), held });
         return;
       }
@@ -222,6 +235,7 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
   function install(before: ReplicaImage, image: ReplicaImage, next: Saved) {
     repository.update(before, image, () => repository.save(next));
     saved = next;
+    upgrading = false;
     revision = -1;
     localVersion++;
     phase = next.held?.length ? 'conflict' : 'connected';
