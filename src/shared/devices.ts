@@ -24,7 +24,8 @@ export interface DeviceSettings {
   address: string;
   networks: { name: string; address: string }[];
   error: string;
-  devices: { id: string; name: string }[];
+  // `online` marks a Windows PC that asked the Mac for news in the last few seconds.
+  devices: { id: string; name: string; kind?: 'windows' | 'browser'; online?: boolean }[];
 }
 
 export interface WorkspaceTimer {

@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { deviceSession, windowsReplication } from '../../src/client/devices.ts';
 import type { WindowsReplicationStatus } from '../../src/shared/devices.ts';
 import { setWorkspaceSender } from '../../src/client/request.ts';
-import { readDeviceStatus, recoverReceipts, remoteWorkspace, sendWorkspaceRequest, updateReplicaCalendar } from './device-connection.ts';
+import { deviceRefresh, readDeviceStatus, recoverReceipts, remoteWorkspace, sendWorkspaceRequest, updateReplicaCalendar } from './device-connection.ts';
 import { t } from './locale.ts';
 import { enrolBrowser, renewBrowserSession } from './browser-enrolment.ts';
 import { BrowserConnectionStatus } from './BrowserConnectionStatus.tsx';
@@ -129,6 +129,32 @@ function BrowserConnection({ children }: { children: ReactNode }) {
     }
     return undefined;
   }, [remote, browser]);
+  useEffect(() => {
+    if (remote) return;
+    // A paired Windows PC or browser can save into this computer's data. Pages that show
+    // points and habit amounts refresh only when told, so tell them when the data changes.
+    let active = true, last: number | undefined;
+    async function look() {
+      if (document.hidden) return;
+      try {
+        const response = await fetch('/api/device-status', { cache: 'no-store' });
+        if (!response.ok) return;
+        const { revision } = await response.json() as { revision: unknown };
+        if (!active || typeof revision !== 'number') return;
+        if (last !== undefined && revision !== last) window.dispatchEvent(new Event(deviceRefresh));
+        last = revision;
+      } catch { /* The next look tries again. */ }
+    }
+    void look();
+    const interval = setInterval(() => void look(), 3000);
+    window.addEventListener('focus', look);
+    document.addEventListener('visibilitychange', look);
+    return () => {
+      active = false; clearInterval(interval);
+      window.removeEventListener('focus', look);
+      document.removeEventListener('visibilitychange', look);
+    };
+  }, [remote]);
   useEffect(() => {
     if (!remote || !paired) return;
     let active = true, running = false, first = true, wasOffline = false;

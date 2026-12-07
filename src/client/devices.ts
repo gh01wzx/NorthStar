@@ -30,8 +30,10 @@ export const findMacs = async () => await request('windows-link/find', {}) as { 
 export const windowsLink = async () => await request('windows-link') as WindowsLinkStatus;
 export const startWindowsLink = async (address: string) => await request('windows-link/start', { address }) as { code: string };
 export const finishWindowsLink = (action: 'confirm' | 'cancel' | 'disconnect' | 'open-copy' | 'standalone') => request('windows-link/' + action, {});
-export const windowsReplication = async (action?: 'sync' | 'use-mac') =>
-  await request('windows-link/' + (action ?? 'sync'), action ? { confirm: action === 'use-mac' } : undefined) as WindowsReplicationStatus;
+export const windowsReplication = async (action?: 'sync' | 'use-mac' | 'use-windows') =>
+  await request('windows-link/' + (action ?? 'sync'), action ? { confirm: action !== 'sync' } : undefined) as WindowsReplicationStatus;
+// On the Mac: `mac`, or the ID of a connected Windows PC whose copy is the latest.
+export const chooseLatestCopy = async (source: string) => await request('device-settings/latest', { source }) as { synced: string[] };
 export const showWindowsBackups = () => request('windows-link/show-backups', {});
 export const resolveWindowsNote = (input: { key: string; windows: string; mac: string; take: 'windows' | 'mac' }) =>
   request('windows-link/review-note', input) as Promise<WindowsReplicationStatus>;

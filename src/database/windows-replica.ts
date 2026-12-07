@@ -380,9 +380,23 @@ export function createReplicaRepository(db: WorkspaceDatabase) {
     return combined;
   }
 
-  function update(before: ReplicaImage, after: ReplicaImage, finish: () => void, isHost = false) {
+  const published = (row: Row) => !!(row[1] || row[2]);
+  // The owner chose the Windows copy as the latest. It replaces the shared records, while
+  // GitHub publication records stay as the Mac keeps them, because only the Mac publishes.
+  function adopt(local: ReplicaImage, host: ReplicaImage): ReplicaImage {
+    const result: ReplicaImage = { ...local };
+    for (const name of macReads) result[name] = host[name]!;
+    const coding = new Map([...byKey([0], local.coding_tickets!)].filter(([, row]) => !published(row)));
+    for (const [key, row] of byKey([0], host.coding_tickets!)) if (published(row)) coding.set(key, row);
+    result.coding_tickets = sorted(coding);
+    return result;
+  }
+
+  // `replace` is set when the owner chose another copy as the latest: records the Mac
+  // already had may then change or disappear. New points records are still checked.
+  function update(before: ReplicaImage, after: ReplicaImage, finish: () => void, isHost = false, replace = false) {
     if (isHost && macReads.some(name => !same(before[name], after[name]))) throw new ReplicaConflict();
-    if (isHost && !same(before.coding_tickets!.filter(row => row[1] || row[2]), after.coding_tickets!.filter(row => row[1] || row[2]))) {
+    if (isHost && !same(before.coding_tickets!.filter(published), after.coding_tickets!.filter(published))) {
       throw new ReplicaConflict();
     }
     const changed = tables.filter(({ name }) => !same(before[name], after[name]));
@@ -390,7 +404,7 @@ export function createReplicaRepository(db: WorkspaceDatabase) {
     const ledger = changed.find(table => table.name === 'personal_entries');
     if (isHost && ledger) {
       const original = byKey([0], before.personal_entries!), proposed = byKey([0], after.personal_entries!);
-      for (const [key, row] of original) {
+      for (const [key, row] of replace ? [] : original) {
         const next = proposed.get(key);
         if (!next || ledger.columns.some((name, index) => name !== 'day' && name !== 'subject' && row[index] !== next[index])) throw new ReplicaConflict();
       }
@@ -438,7 +452,7 @@ export function createReplicaRepository(db: WorkspaceDatabase) {
       });
     } finally { db.exec('PRAGMA foreign_keys=ON'); }
   }
-  return { image, parse, merge, update, changes, noteReview, takeNotes, state: () => state.get()?.state,
+  return { image, parse, merge, adopt, update, changes, noteReview, takeNotes, state: () => state.get()?.state,
     save: (value: unknown) => save.run(JSON.stringify(value)),
     receipt: (id: string) => receipt.get(id)?.fingerprint,
     saveReceipt: (id: string, fingerprint: string) => saveReceipt.run(id, fingerprint) };

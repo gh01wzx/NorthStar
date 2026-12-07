@@ -126,7 +126,7 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
       browserLinkPending: invitations.size > 0,
       networks: available.map(({ name, address }) => ({ name, address })),
       error: error || (config.enabled && !attached ? 'This Mac has a different local network address. Choose the current address and enable sharing again.' : ''),
-      devices: config.devices.filter(device => active(device) || !!device.key).map(({ id, name }) => ({ id, name })),
+      devices: config.devices.filter(device => active(device) || !!device.key).map(({ id, name, kind }) => ({ id, name, ...kind ? { kind } : {} })),
     };
   }
 

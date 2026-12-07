@@ -217,9 +217,13 @@ Connect your devices to the same Wi-Fi or local network. The Mac keeps the tasks
 2. On Windows, open **Settings > Device sharing > Connect to Mac**. FocusFlow looks for the Mac right away. If it does not appear, use **Enter the Mac address** with the local address shown on the Mac.
 3. Compare the number on both screens. If it matches, choose **Allow** on the Mac and **Numbers match** on Windows. Otherwise, cancel and start a new request.
 
-The first connection downloads a separate Windows copy. After that, Windows can reopen it and save new changes while the Mac is offline. **Settings > Device sharing** shows the connection, last confirmed sync and whether Windows has pending changes. **Sync now** checks immediately. FocusFlow looks for the same approved Mac if its local address changes. An old Windows link without a recorded device role may need one more approval on the Mac.
+The first connection downloads a separate Windows copy. After that, Windows can reopen it and save new changes while the Mac is offline. **Settings > Device sharing** shows the connection, last confirmed sync and whether Windows has pending changes. FocusFlow looks for the same approved Mac if its local address changes. An old Windows link without a recorded device role may need one more approval on the Mac.
 
-The Mac is the main copy. After reconnecting, independent changes can merge. For a conflicting task or week note, both versions appear in Settings. Choose the note to keep while other tasks can sync. When related work still needs review, **Save a copy and show backups** keeps a checked Windows snapshot. **Back up Windows and use Mac data** keeps the Windows version before switching to the Mac.
+The Mac is the main copy. After reconnecting, independent changes can merge. For a conflicting task or week note, both versions appear in Settings. Choose the note to keep while other tasks can sync. **Save a copy and show backups** keeps a checked Windows snapshot.
+
+**Sync now** asks which device has the latest data. Its data replaces the other copy, so both show the same tasks, habits and points. The replaced copy is backed up first: on the Mac in its daily backup folder, on Windows in the backups of its Mac copy. On Windows, choose **This Windows PC** or **The Mac**. On the Mac, **Sync now** appears under **Windows** while sharing is on. Choose **This Mac**, or a Windows PC that has FocusFlow open. Paired iPhones and iPads keep sending their own changes as before.
+
+The Mac desktop window refreshes within a few seconds when another device saves a change.
 
 **Disconnect** removes the Windows link. Choose **Open saved copy** to continue using the last verified Windows workspace locally. **Remove access** on the Mac ends a paired session and prevents it from sending more changes.
 

@@ -132,6 +132,11 @@ export async function startWorkspaceServer(options: {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const replicaHost = access && createReplicaHost(mainStore, createHash('sha256').update(access.workspaceIdentity()).digest('hex'), timeZone);
   const browserSync = replicaHost && createBrowserSync(mainStore, replicaHost, clock);
+  const deviceView = () => {
+    const state = access!.status();
+    return { ...state, devices: state.devices.map(device => replicaHost && device.kind === 'windows'
+      ? { ...device, online: replicaHost.online(device.id) } : device) };
+  };
   const multipart = windowsReplicaUploads();
   const notes = createNotes(options.notesDirectory ?? join(profileDirectory, 'notes'), mainStore.split, options.desktop, options.clock);
   void notes.tidy();
@@ -155,18 +160,17 @@ export async function startWorkspaceServer(options: {
       const resource = request.url ?? '';
       const method = request.method;
       if (method === 'POST' && resource !== '/api/runtime/ready') { writing = true; activeWrites++; }
-      if (!remote && windowsClient && replica && (resource === '/api/windows-link' || /^\/api\/windows-link\/(?:find|start|confirm|cancel|disconnect|open-copy|standalone|review-note|sync|use-mac|show-backups)$/.test(resource))) {
+      if (!remote && windowsClient && replica && (resource === '/api/windows-link' || /^\/api\/windows-link\/(?:find|start|confirm|cancel|disconnect|open-copy|standalone|review-note|sync|use-mac|use-windows|show-backups)$/.test(resource))) {
         if (method === 'GET' && resource === '/api/windows-link') sendJson(response, 200, windowsClient.status());
         else if (method === 'GET' && resource === '/api/windows-link/sync') sendJson(response, 200, replica.status());
         else if (method === 'POST' && resource !== '/api/windows-link') {
           const action = resource.split('/').at(-1)!;
           const input = await readJson(request, origin, action === 'review-note' ? 131072 : 1024);
-          if (action === 'sync' || action === 'use-mac') {
+          if (action === 'sync' || action === 'use-mac' || action === 'use-windows') {
             if (linkChanging || !windowsClient.status().configured) throw new HttpError(409, 'Connect to Mac');
-            if (action === 'use-mac' && (requestFields(input).confirm !== true || !['conflict', 'different', 'error'].includes(replica.status().phase))) {
-              throw new HttpError(409, 'Review the Windows copy before using the Mac data.');
-            }
-            await replica.sync(action === 'use-mac');
+            // The owner said which device has the latest data. Its copy replaces the other one.
+            if (action !== 'sync' && requestFields(input).confirm !== true) throw new HttpError(409, 'Choose the device with the latest data.');
+            await replica.sync(action === 'use-mac' ? 'mac' : action === 'use-windows' ? 'windows' : 'merge');
             sendJson(response, 200, replica.status());
           } else if (action === 'review-note') {
             if (linkChanging) throw new HttpError(409, 'Wait for the current Windows connection step.');
@@ -217,21 +221,30 @@ export async function startWorkspaceServer(options: {
           }
         };
         authorize();
+        const device = access!.device(request)!.id;
+        replicaHost.seen(device);
         const known = /^\/api\/windows-replica\/(-|[a-f0-9]{64})$/.exec(resource)?.[1];
         const part = /^\/api\/windows-replica\/part\/([a-f0-9]{64})\/(\d{1,3})$/.exec(resource);
         const upload = /^\/api\/windows-replica\/(upload|chunk|commit)$/.exec(resource)?.[1];
         if (method === 'GET' && resource === '/api/windows-replica/head') sendJson(response, 200, browserSync!.head());
+        else if (method === 'GET' && resource === '/api/windows-replica/request') sendJson(response, 200, { request: replicaHost.request(device) });
+        else if (method === 'POST' && resource === '/api/windows-replica/loaded') {
+          const input = await readJson(request, origin, 1024);
+          authorize();
+          replicaHost.loaded(device, requestFields(input).digest);
+          sendJson(response, 200, { received: true });
+        }
         else if (method === 'GET' && part) sendJson(response, 200, { data: browserSync!.chunk(part[1]!, Number(part[2])).toString('base64') });
         else if (method === 'POST' && upload) {
           const input = await readJson(request, origin, 600_000);
           authorize();
-          sendJson(response, 200, await multipart(upload, access!.device(request)!.id, input, value => replicaHost.push(value, authorize)));
+          sendJson(response, 200, await multipart(upload, device, input, value => replicaHost.push(value, authorize, device)));
         }
         else if (method === 'GET' && known) sendJson(response, 200, replicaHost.read(known));
         else if (method === 'POST' && resource === '/api/windows-replica') {
           const input = await readJson(request, origin, REPLICA_LIMIT);
           authorize();
-          sendJson(response, 200, await replicaHost.push(input, authorize));
+          sendJson(response, 200, await replicaHost.push(input, authorize, device));
         } else throw new HttpError(404, 'Not found');
         return;
       }
@@ -325,7 +338,18 @@ export async function startWorkspaceServer(options: {
         sendJson(response, 200, { received: store.devices.received(actor!, id) }); return;
       }
       if (!remote && access && resource === '/api/device-settings' && method === 'GET') {
-        sendJson(response, 200, access.status()); return;
+        sendJson(response, 200, deviceView()); return;
+      }
+      if (!remote && access && replicaHost && method === 'POST' && resource === '/api/device-settings/latest') {
+        // The owner said on the Mac which device has the latest data. Connected Windows PCs
+        // either load the Mac copy, or the chosen PC sends its copy to replace the Mac's.
+        const { source } = requestFields(await readJson(request, origin, 1024));
+        const connected = deviceView().devices.filter(device => device.online);
+        const chosen = connected.find(device => device.id === source);
+        if (source !== 'mac' && !chosen) throw new HttpError(409, 'This Windows PC is not connected. Open FocusFlow on it and try again.');
+        const targets = source === 'mac' ? connected : [chosen!];
+        await Promise.all(targets.map(device => replicaHost.ask(device.id, source === 'mac' ? 'use-mac' : 'send-windows')));
+        sendJson(response, 200, { synced: targets.map(device => device.name) }); return;
       }
       if (!remote && access && method === 'POST' && /^\/api\/device-settings(?:\/(?:revoke|browser-link|browser-refresh|browser-profile))?$/.test(resource)) {
         const input = await readJson(request, origin, 1024);
@@ -597,8 +621,15 @@ export async function startWorkspaceServer(options: {
     }, delay);
     syncTimer.unref();
   }
+  const askTimer = replica && windowsClient ? setInterval(() => {
+    if (shuttingDown || replicaRunning || linkChanging || !windowsClient.status().configured) return;
+    replicaRunning = true;
+    void replica.answer().finally(() => { replicaRunning = false; });
+  }, 5000) : undefined;
+  askTimer?.unref();
   const local = await listen(handle, () => { trace('database:begin'); mirror?.close(); independent?.close(); trace('database:end'); }, async () => {
     trace('transport:stopped');
+    replicaHost?.cancel();
     const results = await Promise.allSettled([
       care.close(standalone()),
       aiFolder.close(),
@@ -618,6 +649,7 @@ export async function startWorkspaceServer(options: {
       shuttingDown = true;
       stopReminders();
       clearTimeout(syncTimer);
+      clearInterval(askTimer);
       try { await access?.close(); } finally { await local.close(); }
       trace('workspace:closed');
     })();

@@ -610,6 +610,87 @@ test('independent offline observations and a shared recurring day converge', asy
   assert.equal((await w.sync()).phase, 'connected');
 });
 
+// The Mac sleeps while Windows logs a habit and finishes a daily task, and the Mac logs
+// the same habit. Each day like this used to stop the sync until the owner reviewed it.
+async function divergedDay(context: { after(fn: () => Promise<void>): void }) {
+  const w = await windowsFixture(context);
+  const habitResponse = await w.f.local('/api/recurrences', { title: 'Reading', plannedDate: today, frequency: 'daily',
+    category: 'habit', unit: 'minutes', mode: 'minutes', plan: { target: 5, rate: 100 } });
+  assert.equal(habitResponse.status, 201);
+  const reading = (await json<{ view: TaskView }>(habitResponse)).view.due.find(item => item.title === 'Reading')!;
+  const taskResponse = await w.f.local('/api/recurrences', { title: 'Stretch', plannedDate: today, frequency: 'daily' });
+  assert.equal(taskResponse.status, 201);
+  const stretch = (await json<{ view: TaskView }>(taskResponse)).view.due.find(item => item.title === 'Stretch')!;
+  assert.equal((await w.pair()).phase, 'connected');
+  w.goOffline();
+  const mac = randomUUID(), windows = randomUUID();
+  assert.equal((await w.f.local('/api/personal/log', { id: mac, day: today, subject: reading.id, minutes: 10, unit: 'minutes' })).status, 200);
+  assert.equal((await w.local('/api/personal/log', { id: windows, day: today, subject: reading.id, minutes: 20, unit: 'minutes' })).status, 200);
+  assert.equal((await w.local('/api/tasks/' + stretch.id + '/resolve', { status: 'completed' })).status, 200);
+  w.goOnline();
+  const stuck = await w.sync();
+  assert.equal(stuck.phase, 'conflict');
+  assert.equal(stuck.pending, true);
+  const entries = async (target: typeof w.local) => (await json<PersonalView>(target('/api/personal'))).entries
+    .filter(entry => entry.id === mac || entry.id === windows).map(entry => entry.id);
+  const stretchDue = async (target: typeof w.local) => (await json<TaskView>(target('/api/tasks'))).due.some(task => task.id === stretch.id);
+  const windowsId = async () => (await json<DeviceSettings>(w.f.local('/api/device-settings'))).devices.find(device => device.kind === 'windows')!;
+  return { w, mac, windows, entries, stretchDue, windowsId };
+}
+
+test('choosing Windows as the latest replaces the Mac data and backs it up first', async context => {
+  const { w, windows, entries, stretchDue } = await divergedDay(context);
+  const before = (await snapshotsNamed(join(w.f.dataDirectory, 'backups'), 'before-windows-sync-')).length;
+  assert.equal((await w.local('/api/windows-link/use-windows', {})).status, 409);
+  const synced = await json<WindowsReplicationStatus>(w.local('/api/windows-link/use-windows', { confirm: true }));
+  assert.equal(synced.phase, 'connected');
+  assert.equal(synced.pending, false);
+  assert.deepEqual(await entries(w.f.local), [windows]);
+  assert.deepEqual(await entries(w.local), [windows]);
+  assert.equal(await stretchDue(w.f.local), false);
+  assert.ok((await snapshotsNamed(join(w.f.dataDirectory, 'backups'), 'before-windows-sync-')).length > before);
+  assert.equal((await w.sync()).phase, 'connected');
+});
+
+test('choosing the Mac as the latest on Windows loads the Mac data', async context => {
+  const { w, mac, entries, stretchDue } = await divergedDay(context);
+  const synced = await json<WindowsReplicationStatus>(w.local('/api/windows-link/use-mac', { confirm: true }));
+  assert.equal(synced.phase, 'connected');
+  assert.equal(synced.pending, false);
+  assert.deepEqual(await entries(w.local), [mac]);
+  assert.equal(await stretchDue(w.local), true);
+  assert.ok((await snapshotsNamed(join(w.windows, 'mac-replica', 'backups'), 'before-using-mac-copy')).length);
+});
+
+test('on the Mac, the owner can take the data of a connected Windows PC or send the Mac data to it', async context => {
+  const { w, mac, windows, entries, windowsId } = await divergedDay(context);
+  const device = await windowsId();
+  assert.equal(device.online, true);
+  assert.equal((await w.f.local('/api/device-settings/latest', { source: randomUUID() })).status, 409);
+
+  // Windows answers the request on its next check with the Mac.
+  const taking = w.f.local('/api/device-settings/latest', { source: device.id });
+  assert.equal((await w.sync()).phase, 'connected');
+  assert.deepEqual(await json<{ synced: string[] }>(taking), { synced: [device.name] });
+  assert.deepEqual(await entries(w.f.local), [windows]);
+
+  // Windows saves while the Mac sleeps; the owner then says the Mac copy is the latest.
+  const habit = (await json<PersonalView>(w.f.local('/api/personal'))).entries.find(entry => entry.id === windows)!.subject;
+  w.goOffline();
+  const late = randomUUID();
+  assert.equal((await w.local('/api/personal/log', { id: late, day: today, subject: habit, minutes: 5, unit: 'minutes' })).status, 200);
+  // Ask before Windows is back, so its first check with the Mac carries the request.
+  const sending = w.f.local('/api/device-settings/latest', { source: 'mac' });
+  w.goOnline();
+  assert.equal((await w.sync()).phase, 'connected');
+  assert.deepEqual(await json<{ synced: string[] }>(sending), { synced: [device.name] });
+  const ids = async (target: typeof w.local) => (await json<PersonalView>(target('/api/personal'))).entries.map(entry => entry.id).sort();
+  assert.ok(!(await ids(w.local)).includes(late));
+  assert.ok(!(await ids(w.local)).includes(mac));
+  assert.deepEqual(await ids(w.local), await ids(w.f.local));
+  assert.equal((await w.sync()).pending, false);
+});
+
 test('browser renewal uses its enrolled key after cookie expiry and stops after revocation', async context => {
   const f = await fixture(context);
   await f.enable();

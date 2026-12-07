@@ -9,7 +9,7 @@ export const disconnectedWindows = () => typeof document !== 'undefined' && docu
 export const WindowsConnectionStatus = createContext<{
   linked: boolean;
   status: WindowsReplicationStatus | undefined;
-  sync(action: 'sync' | 'use-mac'): Promise<WindowsReplicationStatus>;
+  sync(action: 'sync' | 'use-mac' | 'use-windows'): Promise<WindowsReplicationStatus>;
 }>({ linked: false, status: undefined, sync: async () => { throw new Error('Connect to Mac'); } });
 
 export function windowsStatusMessage(status?: WindowsReplicationStatus): string {
@@ -41,7 +41,6 @@ export function WindowsConnection() {
   const { linked, status, sync } = useContext(WindowsConnectionStatus);
   const savedCopy = document.documentElement.dataset.windowsCopy === 'true';
   const needsPairing = status?.phase === 'pair' || status?.phase === 'identity';
-  const canResolve = status?.phase === 'conflict' || status?.phase === 'different' || status?.phase === 'error';
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -50,7 +49,7 @@ export function WindowsConnection() {
   const [address, setAddress] = useState('');
   const [code, setCode] = useState('');
   const [pairing, setPairing] = useState(false);
-  const [replace, setReplace] = useState(false);
+  const [choosing, setChoosing] = useState(false);
 
   useEffect(() => { if (linked) void windowsLink().then(value => setHost(value.address), () => {}); }, [linked]);
 
@@ -71,6 +70,13 @@ export function WindowsConnection() {
     if (result.addresses.length === 0) setError('No Mac found. Check Wi-Fi and open Connect a Windows PC on the Mac.');
   });
   function startPairing() { setPairing(true); connect(); }
+  // The chosen device's copy replaces the other one. Each side backs up what it replaces.
+  const choose = (action: 'use-mac' | 'use-windows') => void work(async () => {
+    const next = await sync(action);
+    if (next.phase !== 'connected' || next.pending) throw new Error(windowsStatusMessage(next));
+    setChoosing(false);
+    setMessage(action === 'use-mac' ? 'Synced. Windows now has the Mac data.' : 'Synced. The Mac now has the Windows data.');
+  });
   return <section className="settings-section">
       <h3>{t('Device sharing')}</h3>
       {!pairing ? <>
@@ -94,16 +100,12 @@ export function WindowsConnection() {
         </details>)}
         <div className="actions">{linked ? <>
           {needsPairing && <button type="button" className="secondary-button" disabled={busy} onClick={startPairing}>{t('Connect to Mac')}</button>}
-          {!needsPairing && <button type="button" className="primary" disabled={busy} onClick={() => void work(async () => {
-              const next = await sync('sync');
-              if (next.phase === 'connected' && !next.pending) setMessage('Synced with your Mac.');
-            })}>{t('Sync now')}</button>}
+          {!needsPairing && <button type="button" className="primary" disabled={busy || choosing} onClick={() => {
+            setChoosing(true); setError(''); setMessage('');
+          }}>{t('Sync now')}</button>}
           {(status?.ready || status?.pending) && <button type="button" className="secondary-button" disabled={busy} onClick={() => void work(async () => {
             await showWindowsBackups();
           })}>{t('Save a copy and show backups')}</button>}
-          {canResolve && <button type="button" className="secondary-button" disabled={busy} onClick={() => setReplace(true)}>
-            {t('Use the Mac version')}
-          </button>}
           <button type="button" className="secondary-button" disabled={busy} onClick={() => void work(async () => {
             await finishWindowsLink('disconnect'); location.reload();
           })}>{t('Disconnect')}</button>
@@ -117,16 +119,15 @@ export function WindowsConnection() {
             onClick={() => void work(async () => { await showWindowsBackups(); })}>{t('Save a copy and show backups')}</button>}
         </>}
         </div>
-        {canResolve && replace && <>
-          <p>{t('FocusFlow saves a checked backup of your Windows data before loading the Mac version. Pending changes stay in that backup.')}</p>
+        {linked && choosing && <div role="group" aria-label={t('Which device has the latest data?')}>
+          <p>{t('Which device has the latest data?')}</p>
+          <p className="group-note">{t('Its data replaces the other copy. The replaced copy is backed up first.')}</p>
           <div className="actions">
-            <button type="button" className="secondary-button" disabled={busy} onClick={() => setReplace(false)}>{t('Cancel')}</button>
-            <button type="button" className="primary" disabled={busy} onClick={() => void work(async () => {
-              const next = await sync('use-mac');
-              if (next.phase === 'connected') { setReplace(false); setMessage('Synced with your Mac.'); }
-            })}>{t('Back up Windows and use Mac data')}</button>
+            <button type="button" className="secondary-button" disabled={busy} onClick={() => setChoosing(false)}>{t('Cancel')}</button>
+            <button type="button" className="secondary-button" disabled={busy} onClick={() => choose('use-mac')}>{t('The Mac')}</button>
+            <button type="button" className="secondary-button" disabled={busy} onClick={() => choose('use-windows')}>{t('This Windows PC')}</button>
           </div>
-        </>}
+        </div>}
       </> : code ? <>
         <p>{t('Check that the Mac shows the same number. On the Mac, click Allow, then confirm here.')}</p>
         <p className="device-match" aria-label={t('Pairing code')}>{code.slice(0, 4)} {code.slice(4)}</p>

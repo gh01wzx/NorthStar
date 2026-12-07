@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { deviceSettings, macWindowsPair, makeBrowserLink, refreshBrowserAddress, revokeDevice, shareBrowserProfile } from '../../src/client/devices.ts';
+import { chooseLatestCopy, deviceSettings, macWindowsPair, makeBrowserLink, refreshBrowserAddress, revokeDevice, shareBrowserProfile } from '../../src/client/devices.ts';
 import type { DeviceSettings as State, WindowsPairStatus } from '../../src/shared/devices.ts';
 import { t } from './locale.ts';
 
@@ -11,6 +11,7 @@ export function DeviceSettings() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [choosing, setChoosing] = useState(false);
 
   function read(value: State) {
     setState(value);
@@ -42,12 +43,30 @@ export function DeviceSettings() {
     if (windows?.paired) void deviceSettings().then(read, () => {});
   }, [windows?.paired]);
 
+  // Keep showing which Windows PCs are connected while the owner chooses.
+  useEffect(() => {
+    if (!choosing) return;
+    void deviceSettings().then(read, () => {});
+    const timer = setInterval(() => { void deviceSettings().then(read, () => {}); }, 3000);
+    return () => clearInterval(timer);
+  }, [choosing]);
+
   async function run(operation: () => Promise<void>) {
     setBusy(true); setError(''); setMessage('');
     try { await operation(); }
     catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not save device sharing settings.'); }
     finally { setBusy(false); }
   }
+
+  const windowsPCs = state?.devices.filter(device => device.kind === 'windows') ?? [];
+  // The chosen device's copy replaces the other one. Each side backs up what it replaces.
+  const choose = (source: string) => void run(async () => {
+    const { synced } = await chooseLatestCopy(source);
+    setChoosing(false);
+    read(await deviceSettings());
+    setMessage(source !== 'mac' ? t('Synced. This Mac now has the data from {0}.', synced.join(', '))
+      : synced.length ? t('Synced. {0} now has the Mac data.', synced.join(', ')) : 'No Windows PC is connected. The Mac data stays as it is.');
+  });
 
   return <section className="settings-section">
     <h3>{t('Device sharing')}</h3>
@@ -94,6 +113,22 @@ export function DeviceSettings() {
           <p>{t('Mac local network address')} <code>{state.address}</code></p>
         </>}
       </section>}
+      {state.enabled && windowsPCs.length > 0 && <div className="actions">
+        <button type="button" className="secondary-button" disabled={busy || choosing} onClick={() => {
+          setChoosing(true); setError(''); setMessage('');
+        }}>{t('Sync now')}</button>
+      </div>}
+      {choosing && <div role="group" aria-label={t('Which device has the latest data?')}>
+        <p>{t('Which device has the latest data?')}</p>
+        <p className="group-note">{t('Its data replaces the other copy. The replaced copy is backed up first.')}</p>
+        <div className="actions">
+          <button type="button" className="secondary-button" disabled={busy} onClick={() => setChoosing(false)}>{t('Cancel')}</button>
+          <button type="button" className="secondary-button" disabled={busy} onClick={() => choose('mac')}>{t('This Mac')}</button>
+          {windowsPCs.map(device => <button key={device.id} type="button" className="secondary-button" disabled={busy || !device.online}
+            onClick={() => choose(device.id)}>{device.online ? device.name : t('{0} (not connected)', device.name)}</button>)}
+        </div>
+        {busy && <p role="status">{t('Waiting for Windows.')}</p>}
+      </div>}
       <details open={!state.enabled && state.networks.length > 1 && !address || undefined}>
         <summary>{t('Network settings')}</summary>
         {!!state.browserOrigin && <p><code className="device-address">{state.browserOrigin}</code></p>}
