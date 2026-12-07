@@ -199,7 +199,7 @@ Choose **Claude** or **ChatGPT**. The app opens with the note filled in, or the 
 
 - Set a step's **Work type** to **Code**. **Let Claude do it** or **Let ChatGPT do it** opens Claude Code or Codex in the project folder with the step filled in. The app works on a branch and does not merge.
 - **Send to GitHub** shows the full text of one step, then creates an Issue after you tick the box. See [Connecting GitHub](GITHUB_CONNECTION.md).
-- A step moves to **Review** when an open pull request closes its Issue, and to **Done** when that pull request merges. Merge on GitHub yourself.
+- An open pull request that closes the linked Issue can move the step to **Review**. The step moves to **Done** once the pull request has merged into the verified default branch and the Issue is closed. Merge on GitHub yourself.
 
 **Archive the project** hides it and keeps its record. **All projects** lists it under **Archived**, where **Bring it back** returns it. Only an archived project can be deleted, after typing "delete". Personas and GitHub Issues stay.
 
