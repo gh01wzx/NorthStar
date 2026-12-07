@@ -16,7 +16,7 @@ export function createInsightRepository(db: WorkspaceDatabase, dayOf = localDay)
           mode: row.mode, unit: row.unit, target: Number(row.target), start: row.start, maintain: row.maintain, timesPerWeek: row.timesPerWeek, time: String(row.time) }) as Activity);
       const occurrences = db.prepare(`SELECT id,recurrence_id AS activity,planned_date AS day,status FROM visible_tasks WHERE recurrence_id IS NOT NULL AND planned_date<=? ORDER BY planned_date`)
         .all(today) as unknown as Occurrence[];
-      const logs = db.prepare(`SELECT t.recurrence_id AS activity,e.subject AS occurrence,e.day,e.logged_at AS loggedAt,e.offset_minutes AS offset,e.started_at AS startedAt,e.ended_at AS endedAt,
+      const logs = db.prepare(`SELECT t.recurrence_id AS activity,e.subject AS occurrence,e.day,e.logged_at AS loggedAt,e.offset_minutes AS offset,e.started_at AS startedAt,e.ended_at AS endedAt,e.unit,
           e.minutes+COALESCE((SELECT SUM(x.minutes) FROM personal_entries x WHERE x.reference=e.id),0) AS amount,
           EXISTS(SELECT 1 FROM personal_entries x JOIN personal_date_corrections c ON c.operation_id=x.id WHERE x.reference=e.id) AS moved
         FROM personal_entries e JOIN visible_tasks t ON t.id=e.subject WHERE e.kind='earn' AND e.minutes>0 AND t.recurrence_id IS NOT NULL ORDER BY e.logged_at,e.rowid`).all()

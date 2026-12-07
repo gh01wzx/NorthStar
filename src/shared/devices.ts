@@ -1,3 +1,5 @@
+import type { Task } from './tasks.ts';
+
 export const DEVICE_PORT = 42871;
 export const DEVICE_PROTOCOL = 1;
 export const DEVICE_COOKIE = '__Host-focusflow-device';
@@ -29,6 +31,7 @@ export interface WorkspaceTimer {
   id: string;
   taskId: string;
   startedAt: number;
+  task?: Task;
 }
 
 export interface WindowsPairStatus {

@@ -123,6 +123,8 @@ test('a pull request that closes the Issue is found: open asks for a review, clo
   // Anyone may open a pull request that names the Issue, so it does not become the ticket's own yet.
   assert.deepEqual([status(), open.pullNumber, open.pull], ['review', null, null]);
   f.setPull({ state: 'closed', merged: true, mergeCommitSha: 'c'.repeat(40) });
+  await f.service.refresh(f.ticket.id); assert.equal(status(), 'review');
+  f.setRemote({ state: 'closed' });
   await f.service.check(0); await f.service.check(1000);
   assert.deepEqual([status(), f.service.state(f.ticket.id).pullNumber], ['done', 11]);
   f.store.projects.setStatus(f.ticket.id, 'review'); f.store.projects.setStatus(f.ticket.id, 'done');

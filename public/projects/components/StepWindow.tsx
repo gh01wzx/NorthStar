@@ -3,7 +3,7 @@ import { t } from '../../workspace/locale.ts';
 import { useState } from 'react';
 import { ticketEditBase, TICKET_STATUSES, TICKET_STATUS_LABELS } from '../../../src/shared/projects.ts';
 import type { GitHubRepository } from '../../../src/shared/github.ts';
-import type { ExecutionMode, ProjectTicket, ProjectView, TicketEdit } from '../../../src/shared/projects.ts';
+import type { ExecutionMode, ProjectTicket, ProjectView, TicketEdit, TicketStatus } from '../../../src/shared/projects.ts';
 import { isTicketBlocked } from '../../../src/shared/dependencies.ts';
 import { projectClient as client } from '../useProject.ts';
 import type { ProjectController } from '../useProject.ts';
@@ -35,7 +35,7 @@ export function StepWindow({ view, step, state, coding, repository, onDone, onVi
   const [deleting, setDeleting] = useState(false);
   const [locked, setLocked] = useState(false);
   const [editingLinks, setEditingLinks] = useState(false);
-  const [leaving, setLeaving] = useState(false);
+  const [leaving, setLeaving] = useState<{ step?: ProjectTicket }>();
   const published = !!step.coding?.issueNumber, cut = !!view.parts[step.id], code = coding && step.executionMode === 'codex';
   const choices = [...(view.habitChoices ?? []), ...(habit && !view.habitChoices?.some(item => item.id === habit.id) ? [habit] : [])];
   const chosen = choices.find(item => item.id === habitId);
@@ -48,13 +48,13 @@ export function StepWindow({ view, step, state, coding, repository, onDone, onVi
     ...(habitId !== (previous.habitId ?? '') || habitId && goal !== previous.target ? { habit: { habitId: habitId || null, target: habitId ? goal : null } } : {}),
   };
   const dirty = !!(edits.details || edits.blocker || edits.habit);
-  async function save(status?: 'done' | 'backlog') {
+  async function save(status?: TicketStatus, next?: ProjectTicket) {
     if (!status && !dirty) { onClose(); return; }
     const work = () => client.saveStep(step.id, { ...edits, ...(status ? { status } : {}) });
     const saved = status === 'done' ? await onDone(work) : await state.run(work, 'Saved.');
-    if (saved) onClose();
+    if (saved) next ? onVisit(next) : onClose();
   }
-  return <ProjectDialog title={t("Step")} locked={state.busy || locked || editingLinks} onClose={() => dirty ? setLeaving(true) : onClose()}>
+  return <ProjectDialog title={t("Step")} locked={state.busy || locked || editingLinks} onClose={() => dirty ? setLeaving({}) : onClose()}>
     <form className="step-form" onSubmit={event => { event.preventDefault(); void save(); }}>
       <label className="field">{t("What to do")}<input value={title} maxLength={300} required disabled={state.busy || published} onChange={event => setTitle(event.target.value)} /></label>
       <label className="field">{t("The very first move")}<input value={first} maxLength={500} disabled={state.busy || published} placeholder={t("So small that it needs no courage")} onChange={event => setFirst(event.target.value)} /></label>
@@ -77,8 +77,9 @@ export function StepWindow({ view, step, state, coding, repository, onDone, onVi
       {state.error && <p role="alert" className="error">{t(state.error)}</p>}
       {leaving && <div className="confirm-actions" role="group" aria-label={t('Unsaved step edits')}>
         <span>{t('This step has unsaved edits.')}</span>
-        <button type="button" className="secondary-button" onClick={() => setLeaving(false)}>{t('Keep editing')}</button>
-        <button type="button" className="danger-button" onClick={onClose}>{t('Discard edits')}</button>
+        <button type="button" className="secondary-button" onClick={() => setLeaving(undefined)}>{t('Keep editing')}</button>
+        {leaving.step && <button type="button" className="secondary-button" onClick={() => void save(undefined, leaving.step)}>{t('Save')}</button>}
+        <button type="button" className="danger-button" onClick={() => leaving.step ? onVisit(leaving.step) : onClose()}>{t('Discard edits')}</button>
       </div>}
       <div className="actions">
         {!published && (deleting ? <span className="confirm-actions" role="group" aria-label={t("Delete {0}?", step.title)}>
@@ -96,11 +97,11 @@ export function StepWindow({ view, step, state, coding, repository, onDone, onVi
       {!remoteWorkspace() && step.status !== 'done' && !isTicketBlocked(step, view.tickets, view.dependencies) && <WorkPanel view={view} ticket={step} repository={repository} disabled={state.busy || locked} onChanged={() => void state.refresh()} />}
       <div className="ticket-status-buttons" role="group" aria-label={t("Status")}>
         {TICKET_STATUSES.map(status => <button type="button" key={status} aria-pressed={step.status === status} disabled={state.busy || step.status === status}
-          onClick={() => void state.run(() => client.setStatus(step.id, status))}>{t(TICKET_STATUS_LABELS[status])}</button>)}
+          onClick={() => void save(status)}>{t(TICKET_STATUS_LABELS[status])}</button>)}
       </div>
       {!remoteWorkspace() && (!published && repository || locked) && step.status !== 'done' && <PublicationPanel projectId={step.projectId} ticketId={step.id} disabled={state.busy} onOpenChange={setLocked} onChanged={() => void state.refresh()} />}
       {!remoteWorkspace() && published && <LinkedWorkPanel ticketId={step.id} disabled={state.busy || editingLinks} onLock={setLocked} onChanged={() => void state.refresh()} />}
-      <Prerequisites ticket={step} view={view} busy={state.busy || published} onEditingChange={setEditingLinks} onVisit={onVisit}
+      <Prerequisites ticket={step} view={view} busy={state.busy || published} onEditingChange={setEditingLinks} onVisit={item => dirty ? setLeaving({ step: item }) : onVisit(item)}
         onSave={(id, ids) => state.run(() => client.setPrerequisites(id, ids), 'Prerequisites saved.')} />
     </section>}
   </ProjectDialog>;

@@ -36,7 +36,7 @@ interface NowProps {
 export function NowCard(props: NowProps) {
   const { items, due, timer, onCancel, busy } = props;
   // A timer can also start from Close the day, on a habit that is not timed.
-  const timed = timer && due.find(task => task.id === timer.taskId);
+  const timed = timer && (due.find(task => task.id === timer.taskId) ?? (timer.task?.status !== 'cancelled' ? timer.task : undefined));
   if (timed) return <RunningCard key={timer!.id} {...props} task={timed} timer={timer!} />;
   if (timer) return <section className="now-card glass">
     <p>{t('The timed task is no longer available today.')}</p>

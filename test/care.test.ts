@@ -59,6 +59,56 @@ test('the data folder moves to an empty folder with a verified copy and restarts
   assert.equal(f.restarts(), 1);
 });
 
+test('a restored external folder gets the checked daily backup it missed', async t => {
+  const f = await fixture(t);
+  const external = join(f.root, 'backup-drive');
+  await writeFile(external, 'Temporarily unavailable');
+  const care = createDataCare(f.store, { data: f.data, exports: join(f.root, 'exports') }, {
+    chooseFolder: async () => external,
+  });
+  assert.ok((await care.chooseFolder()).folderError);
+  await rm(external);
+  await mkdir(external);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  care.schedule();
+  t.mock.timers.tick(5000);
+  await care.close(false);
+  t.mock.timers.reset();
+  assert.equal((await care.status()).folderError, '');
+  assert.equal((await readdir(external)).filter(name => name.endsWith('.db')).length, 1);
+});
+
+test('two exports keep both generations and refuse the live database', async t => {
+  const f = await fixture(t);
+  const first = await f.care.exportData('json');
+  f.store.someday.add({ title: 'Second generation' });
+  const second = await f.care.exportData('json');
+  assert.notEqual(second.files[0], first.files[0]);
+  assert.doesNotMatch(await readFile(first.files[0]!, 'utf8'), /Second generation/);
+  assert.match(await readFile(second.files[0]!, 'utf8'), /Second generation/);
+  const protectedCare = createDataCare(f.store, { data: f.data, exports: join(f.root, 'exports') }, {
+    saveFile: async () => join(f.data, 'tracker.db'),
+  });
+  await assert.rejects(protectedCare.exportData('file'), /outside the live data/);
+  await protectedCare.close();
+});
+
+test('import keeps local folder choices and privacy settings', async t => {
+  const f = await fixture(t);
+  f.store.saveCareSettings({ aiFolder: join(f.root, 'old-ai'), aiHideTitles: false });
+  const old = await f.store.snapshot();
+  f.store.saveCareSettings({ aiFolder: '', aiHideTitles: true });
+  f.pickFile(old.path);
+  const selected = await f.care.chooseImport();
+  assert.ok(selected);
+  await f.care.importData({ confirmation: selected.confirmation });
+  const restored = await openWorkspaceStore(join(f.data, 'tracker.db.import'), undefined, true);
+  try {
+    assert.equal((restored.careSettings() as { aiFolder: string }).aiFolder, '');
+    assert.equal((restored.careSettings() as { aiHideTitles: boolean }).aiHideTitles, true);
+  } finally { restored.close(); }
+});
+
 test('a folder with other files gets a FocusFlow folder; FocusFlow data is used or replaced', async t => {
   const f = await fixture(t);
   const busy = join(f.root, 'Documents');

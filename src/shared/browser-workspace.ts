@@ -1,11 +1,26 @@
 export const BROWSER_WORKSPACE_PROTOCOL = 1;
 export const BROWSER_CHUNK_BYTES = 384 * 1024;
 export const BROWSER_MAX_CHUNKS = 256;
+export const BROWSER_WRITE_BYTES = 1024 * 1024;
 export const WORKSPACE_ID = /^[a-f0-9]{64}$/;
 const idPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 
 type Cell = string | number | null;
 export type ReplicaImage = Record<string, Cell[][]>;
+
+// Schema 42 images predate the shared split data and the saved point rates.
+export function upgradeReplicaImage(image: ReplicaImage): ReplicaImage {
+  const rates = new Map(image.personal_scoring!.map(row => [row[0], row[2]]));
+  const latest = new Map<Cell | undefined, Cell[]>();
+  for (const row of image.personal_plan_versions!) {
+    const previous = latest.get(row[1]);
+    if (!previous || String(previous[3]) < String(row[3])
+      || previous[3] === row[3] && (String(previous[2]) < String(row[2])
+        || previous[2] === row[2] && Number(previous[0]) < Number(row[0]))) latest.set(row[1], row);
+  }
+  return { ...image, ticket_ai: [], personal_plan_versions: image.personal_plan_versions!.map(row =>
+    [...row, latest.get(row[1]) === row ? rates.get(row[1]) ?? null : null]) };
+}
 export interface ChangeGuard { table: string; key: string; before: Cell[] | null }
 export interface BrowserChange {
   id: string;
@@ -29,9 +44,16 @@ export interface BrowserSyncState {
   timeZone: string;
   authority: string;
   lastSync: number;
+  revision?: number;
   pending: number;
+  archives?: BrowserArchive[];
   held: { id: string; path: string; reason: string; input: unknown; current?: unknown }[];
 }
+export const browserNotePath = (path: string) => path === '/api/insights/note'
+  || /^\/api\/(?:tasks\/[a-f0-9-]{36}\/note|project-tickets\/[a-f0-9-]{36}\/result)$/.test(path);
+
+export interface BrowserArchive { id: string; savedAt: number; pending: number }
+
 const object = (value: unknown) => value && typeof value === 'object' ? value as Record<string, unknown> : {};
 export function parseBrowserChange(value: unknown): BrowserChange | undefined {
   const item = object(value);

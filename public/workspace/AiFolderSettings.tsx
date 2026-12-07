@@ -33,6 +33,6 @@ export function AiFolderSettings() {
     </div>
     {status?.folder && <p className="group-note">{t("Updated once a day while FocusFlow is open. In a cloud folder, the files sync too.")}</p>}
     {message && <p role="status" className="care-message">{message}</p>}
-    {error && <p role="alert">{t(error)}</p>}
+    {(error || status?.error) && <p role="alert">{t(error || status!.error!)}</p>}
   </section>;
 }

@@ -11,6 +11,7 @@ const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const HEX = /^[a-f0-9]{64}$/;
 type Link = { address: string; root: string; token: string };
 type Disconnected = { disconnected: true; savedCopy?: true };
+type Standalone = { standalone: true };
 type Pending = Omit<Link, 'token'> & { id: string; nonce: string; until: number };
 type Reply = { status: number; body: unknown };
 const object = (input: unknown) => input && typeof input === 'object' ? input as Record<string, unknown> : {};
@@ -59,7 +60,7 @@ export function macRequest(address: string, path: string, input: unknown, root?:
 export interface WindowsLinkStorage {
   exists(): boolean;
   load(): Promise<unknown>;
-  save(link: Link | Disconnected): Promise<void>;
+  save(link: Link | Disconnected | Standalone): Promise<void>;
 }
 
 export async function createWindowsClient(storage: WindowsLinkStorage, nearby = nearbyAddress,
@@ -69,7 +70,8 @@ export async function createWindowsClient(storage: WindowsLinkStorage, nearby = 
   async function readLink() {
     try {
       const value = object(await storage.load());
-      if (value.disconnected === true) { configured = false; disconnected = true; savedCopy = value.savedCopy === true; }
+      if (value.standalone === true) { configured = false; disconnected = false; savedCopy = false; }
+      else if (value.disconnected === true) { configured = false; disconnected = true; savedCopy = value.savedCopy === true; }
       if (typeof value.address === 'string' && privateAddress(value.address) && typeof value.root === 'string'
         && typeof value.token === 'string' && TOKEN.test(value.token)) {
         certificate(value.root);
@@ -102,6 +104,10 @@ export async function createWindowsClient(storage: WindowsLinkStorage, nearby = 
       if (action === 'open-copy' && disconnected) {
         await storage.save({ disconnected: true, savedCopy: true });
         savedCopy = true;
+        return status();
+      }
+      if (action === 'standalone' && disconnected) {
+        await storage.save({ standalone: true });
         return status();
       }
       if (action === 'disconnect') {

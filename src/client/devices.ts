@@ -29,7 +29,7 @@ export const macWindowsPair = async (action: 'status' | 'open' | 'allow' | 'canc
 export const findMacs = async () => await request('windows-link/find', {}) as { addresses: string[] };
 export const windowsLink = async () => await request('windows-link') as WindowsLinkStatus;
 export const startWindowsLink = async (address: string) => await request('windows-link/start', { address }) as { code: string };
-export const finishWindowsLink = (action: 'confirm' | 'cancel' | 'disconnect' | 'open-copy') => request('windows-link/' + action, {});
+export const finishWindowsLink = (action: 'confirm' | 'cancel' | 'disconnect' | 'open-copy' | 'standalone') => request('windows-link/' + action, {});
 export const windowsReplication = async (action?: 'sync' | 'use-mac') =>
   await request('windows-link/' + (action ?? 'sync'), action ? { confirm: action === 'use-mac' } : undefined) as WindowsReplicationStatus;
 export const showWindowsBackups = () => request('windows-link/show-backups', {});

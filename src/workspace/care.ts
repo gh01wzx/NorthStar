@@ -2,9 +2,9 @@ import { copyFile, mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/p
 import { renameSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { isAbsolute, join, relative, resolve } from 'node:path';
-import { copySnapshot, fileDigest, pruneSnapshots, restoreSnapshot, verifiedSnapshots } from '../database/backup.ts';
+import { copySnapshot, fileDigest, pruneSnapshots, restoreSnapshot, verifiedSnapshots, verifySnapshot } from '../database/backup.ts';
 import type { Snapshot } from '../database/backup.ts';
-import { DATA_FILE, DataFileError, IMPORT_FILE, copyDataFile, inspectDataFile, setAside } from '../database/data-file.ts';
+import { DATA_FILE, DataFileError, IMPORT_FILE, copyDataFile, inspectDataFile, keepLocalCare, setAside } from '../database/data-file.ts';
 import { toCsv } from '../database/export.ts';
 import { SCHEMA_VERSION } from '../database/schema.ts';
 import { localDay } from '../shared/calendar.ts';
@@ -135,30 +135,34 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
       snapshot = await store.snapshot(PREFIX + localDay(clock()));
       await pruneSnapshots(store.backupDirectory, PREFIX, KEPT_BACKUPS, verified);
     } catch (error) { failedBackup(); throw error; }
+    await copyToBackupFolder(snapshot);
+  }
+  async function copyToBackupFolder(snapshot: Snapshot): Promise<void> {
     const folder = settings().backupFolder;
-    backupError('');
-    if (!folder) return;
+    if (!folder) { backupError(''); return; }
     try {
       await copySnapshot(snapshot, folder);
       await pruneSnapshots(folder, PREFIX, KEPT_BACKUPS);
+      backupError('');
     } catch { backupError(FOLDER_ERROR); }
   }
   // Daily mode makes the first backup of each local day. It runs shortly after opening and then
   // hourly, so an app left in the tray across midnight still makes one.
   async function daily(): Promise<void> {
     if (settings().backupMode !== 'daily') return;
-    if (restarting || (await verified(PREFIX + localDay(clock()))).length) return;
-    await backup();
+    if (restarting) return;
+    const name = (await verified(PREFIX + localDay(clock()))).at(-1);
+    if (!name) { await backup(); return; }
+    if (!folderError || !settings().backupFolder) return;
+    const path = join(store.backupDirectory, name);
+    await copyToBackupFolder({ ...await verifySnapshot(path), name, path, manifestPath: path + '.json' });
   }
   function save(change: Partial<{ backupFolder: string; reminders: boolean; backupMode: BackupMode }>) {
     // Other settings are kept in the same record.
     const saved = store.careSettings();
     store.saveCareSettings({ ...(saved && typeof saved === 'object' ? saved : {}), ...settings(), ...change });
   }
-  const stamp = () => {
-    const now = clock();
-    return localDay(now) + '-' + String(now.getHours()).padStart(2, '0') + String(now.getMinutes()).padStart(2, '0');
-  };
+  const stamp = () => clock().toISOString().replace(/[:.]/g, '') + '-' + randomUUID().slice(0, 8);
   return {
     status,
     reminders: () => settings().reminders,
@@ -208,24 +212,43 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
     // imported again; the desktop app asks where to save it.
     async exportData(format: unknown): Promise<{ files: string[] }> {
       if (format !== 'json' && format !== 'csv' && format !== 'file') throw new CareInputError('Choose JSON, CSV or a data file.');
-      const name = `FocusFlow-${stamp()}.focusflow`;
+      const stampOfExport = stamp();
+      const name = `FocusFlow-${stampOfExport}.focusflow`;
       const target = format !== 'file' ? null : desktop.saveFile ? await desktop.saveFile(name) : join(exportsDirectory, name);
       if (format === 'file' && !target) return { files: [] };
       return serial(async () => {
         await mkdir(exportsDirectory, { recursive: true });
         const files: string[] = [];
         if (target) {
+          const live = join(paths.data, DATA_FILE);
+          const [active, destination] = await Promise.all([stat(live, { bigint: true }), stat(target, { bigint: true }).catch((error: NodeJS.ErrnoException) => {
+            if (error.code === 'ENOENT') return null;
+            throw error;
+          })]);
+          if (same(target, live) || destination && active.dev === destination.dev && active.ino === destination.ino
+            || inside(target, store.backupDirectory) || same(target, join(paths.data, IMPORT_FILE))
+            || ['-wal', '-shm', '-journal'].some(suffix => same(target, live + suffix))) {
+            throw new CareInputError('Choose an export location outside the live data and backup files.');
+          }
           const snapshot = await store.snapshot('export');
-          try { await copyFile(snapshot.path, target); }
-          finally { await rm(snapshot.path, { force: true }); await rm(snapshot.manifestPath, { force: true }); }
+          const draft = target + '.' + randomUUID() + '.tmp';
+          try {
+            await copyFile(snapshot.path, draft);
+            if (await fileDigest(draft) !== snapshot.sha256) throw new CareInputError('The exported file did not pass its check.');
+            await rename(draft, target);
+          } finally {
+            await rm(draft, { force: true });
+            await rm(snapshot.path, { force: true });
+            await rm(snapshot.manifestPath, { force: true });
+          }
           files.push(target);
         } else if (format === 'json') {
-          const path = join(exportsDirectory, `focusflow-${stamp()}.json`);
+          const path = join(exportsDirectory, `focusflow-${stampOfExport}.json`);
           await writeFile(path, JSON.stringify({ format: 'focusflow-export', version: 1, schemaVersion: SCHEMA_VERSION,
             exportedAt: clock().toISOString(), tables: store.exportTables() }, null, 2) + '\n');
           files.push(path);
         } else {
-          const tasks = join(exportsDirectory, `focusflow-tasks-${stamp()}.csv`), points = join(exportsDirectory, `focusflow-points-${stamp()}.csv`);
+          const tasks = join(exportsDirectory, `focusflow-tasks-${stampOfExport}.csv`), points = join(exportsDirectory, `focusflow-points-${stampOfExport}.csv`);
           await writeFile(tasks, toCsv(store.exportTaskRows(), ['title', 'plannedDate', 'status', 'resolvedAt', 'category', 'repeats']));
           await writeFile(points, toCsv(store.exportPointRows(), ['day', 'loggedAt', 'kind', 'title', 'amount', 'unit', 'pointsPerUnit', 'points']));
           files.push(tasks, points);
@@ -278,6 +301,7 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
         const end = store.beginDataTransition();
         try {
           if (await fileDigest(chosen.path) !== chosen.digest) throw new CareInputError('Choose the file again.');
+          keepLocalCare(chosen.path, store.careSettings());
           await rename(chosen.path, staged);
         }
         catch (error) {

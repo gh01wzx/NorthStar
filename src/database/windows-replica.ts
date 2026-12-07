@@ -18,7 +18,7 @@ const work = [
   'tasks', 'recurrence_rules', 'task_exceptions', 'day_focus', 'task_notes', 'personal_goals',
   'personal_scoring', 'personal_rewards', 'personal_entries', 'personal_date_corrections', 'personal_plan_versions',
   'personal_experiments', 'habit_pauses', 'someday_items', 'ticket_tasks', 'ticket_someday', 'ticket_habits',
-  'projects', 'milestones', 'project_tickets', 'ticket_dependencies', 'coding_tickets',
+  'projects', 'milestones', 'project_tickets', 'ticket_dependencies', 'ticket_ai', 'coding_tickets',
   'project_books', 'project_log', 'project_trail', 'project_ideas', 'project_settings',
   'personas', 'persona_traits', 'workspace_timer',
 ] as const;
@@ -43,6 +43,12 @@ function sharedSettings(row: Row): Row {
   return [row[0]!, JSON.stringify({ revision, requirements, decisions, references })];
 }
 
+function splitChildren(row: Row): string {
+  const { children } = settingsPart(row[1]);
+  if (!Array.isArray(children) || !children.length || children.some(id => typeof id !== 'string')) throw new ReplicaConflict();
+  return JSON.stringify({ children });
+}
+
 export class ReplicaConflict extends Error {}
 
 export function createReplicaRepository(db: WorkspaceDatabase) {
@@ -52,7 +58,8 @@ export function createReplicaRepository(db: WorkspaceDatabase) {
     const primary = metadata.filter(column => Number(column.pk) > 0).sort((a, b) => Number(a.pk) - Number(b.pk))
       .map(column => columns.indexOf(String(column.name)));
     if (!primary.length) throw new Error('REPLICA_TABLE_WITHOUT_KEY');
-    const allowed = name === 'personal_preferences' ? " WHERE key='interface' OR key='settings'" : '';
+    const allowed = name === 'personal_preferences' ? " WHERE key='interface' OR key='settings'"
+      : name === 'ticket_ai' ? " WHERE json_array_length(draft_json,'$.children')>0" : '';
     return { name, columns, primary, metadata,
       read: db.prepare('SELECT ' + columns.join(',') + ' FROM ' + name + allowed),
       remove: db.prepare('DELETE FROM ' + name + ' WHERE ' + primary.map(index => columns[index] + ' IS ?').join(' AND ')),
@@ -77,7 +84,8 @@ export function createReplicaRepository(db: WorkspaceDatabase) {
             && (column.type === 'INTEGER' ? !Number.isSafeInteger(row[index])
               : column.type === 'TEXT' && typeof row[index] !== 'string'))
           || name === 'personal_preferences' && row[0] !== 'interface' && row[0] !== 'settings'
-          || name === 'project_settings' && !same(sharedSettings(row), row)) {
+          || name === 'project_settings' && !same(sharedSettings(row), row)
+          || name === 'ticket_ai' && !same(splitChildren(row), row[1])) {
           throw new Error('INVALID_REPLICA_ROW');
         }
       }
@@ -92,7 +100,7 @@ export function createReplicaRepository(db: WorkspaceDatabase) {
       const rows = read.all().map(record => {
         const row = columns.map(column => record[column]);
         if (!row.every(cell)) throw new Error('INVALID_LOCAL_REPLICA_ROW');
-        return name === 'project_settings' ? sharedSettings(row) : row;
+        return name === 'project_settings' ? sharedSettings(row) : name === 'ticket_ai' ? [row[0]!, splitChildren(row)] : row;
       });
       return [name, sorted(byKey(primary, rows))];
     }));
@@ -220,8 +228,52 @@ export function createReplicaRepository(db: WorkspaceDatabase) {
       const subject = row[taskTables.get(name)!];
       return taskIds.has(subject) && !linked.has(subject!);
     };
-    const group = (image: ReplicaImage, name: string) => taskTables.has(name)
-      ? image[name]!.filter(row => !independent(name, row)) : image[name]!;
+    // Project data merges as one unit per project. Projects linked to Personal stay in
+    // the shared work group so a step and its tasks or habits cannot be merged apart.
+    const projectIds = new Set<Cell>(), coupled = new Set<Cell>();
+    const stageProjects = new Map<Cell, Cell>(), ticketProjects = new Map<Cell, Cell>();
+    const column = (table: string, name: string) => tables.find(item => item.name === table)!.columns.indexOf(name);
+    const milestone = column('project_tickets', 'milestone_id');
+    const stageProject = column('milestones', 'project_id');
+    for (const image of [base, host, local]) {
+      for (const row of image.projects!) projectIds.add(row[0]!);
+      for (const row of image.milestones!) stageProjects.set(row[0]!, row[stageProject]!);
+      for (const row of image.project_tickets!) {
+        const project = stageProjects.get(row[milestone]!);
+        if (project) ticketProjects.set(row[0]!, project);
+      }
+    }
+    for (const name of ['ticket_tasks', 'ticket_someday', 'ticket_habits'] as const) {
+      const index = column(name, 'ticket_id');
+      for (const image of [base, host, local]) {
+        for (const row of image[name]!) coupled.add(ticketProjects.get(row[index]!) ?? null);
+      }
+    }
+    const issue = column('coding_tickets', 'issue_number');
+    for (const image of [base, host, local]) for (const row of image.coding_tickets!) {
+      if (row[issue] !== null) coupled.add(ticketProjects.get(row[0]!) ?? null);
+    }
+    const byProject = ['projects', 'milestones', 'project_tickets', 'ticket_dependencies', 'ticket_ai', 'coding_tickets',
+      'project_books', 'project_log', 'project_trail', 'project_ideas', 'project_settings'] as const;
+    const projectFor = new Map<string, (row: Row) => Cell | undefined>([
+      ['projects', row => row[0]], ['project_tickets', row => ticketProjects.get(row[0]!)],
+      ['ticket_dependencies', row => ticketProjects.get(row[0]!)], ['ticket_ai', row => ticketProjects.get(row[0]!)],
+      ['coding_tickets', row => ticketProjects.get(row[0]!)],
+    ]);
+    for (const name of byProject) {
+      if (projectFor.has(name)) continue;
+      const index = column(name, 'project_id');
+      projectFor.set(name, row => row[index]);
+    }
+    const separateProject = (name: string, row: Row) => {
+      const id = projectFor.get(name)?.(row);
+      return id !== undefined && projectIds.has(id) && !coupled.has(id) ? id : undefined;
+    };
+    const group = (image: ReplicaImage, name: string) => {
+      const rows = image[name]!;
+      if (taskTables.has(name)) return rows.filter(row => !independent(name, row));
+      return projectFor.has(name) ? rows.filter(row => separateProject(name, row) === undefined) : rows;
+    };
     const differs = (a: ReplicaImage, b: ReplicaImage) => work.some(name => !same(group(a, name), group(b, name)));
     const localWork = differs(base, local), hostWork = differs(base, host);
     // Repeated work, points and project steps have rules wider than a single row.
@@ -229,6 +281,46 @@ export function createReplicaRepository(db: WorkspaceDatabase) {
     if (localWork && hostWork && differs(local, host)) throw new ReplicaConflict();
     const combined: ReplicaImage = { ...(localWork ? local : host) };
     if (observations) combined.personal_entries = observations;
+    const sourceByProject = new Map<Cell, ReplicaImage>();
+    const bundlesOf = (image: ReplicaImage) => {
+      const bundles = new Map<Cell, Record<string, Row[]>>();
+      for (const name of byProject) for (const row of image[name]!) {
+        const id = separateProject(name, row);
+        if (id === undefined) continue;
+        const bundle = bundles.get(id) ?? bundles.set(id, {}).get(id)!;
+        (bundle[name] ??= []).push(row);
+      }
+      return bundles;
+    };
+    const originalProjects = bundlesOf(base), windowsProjects = bundlesOf(local), macProjects = bundlesOf(host);
+    for (const id of projectIds) {
+      if (coupled.has(id)) continue;
+      const before = originalProjects.get(id), saved = windowsProjects.get(id), current = macProjects.get(id);
+      if (same(saved, before) || same(saved, current)) sourceByProject.set(id, host);
+      else if (same(before, current)) sourceByProject.set(id, local);
+      else throw new ReplicaConflict();
+    }
+    let nextTrailId = Math.max(...[base, local, host].map(image =>
+      image.project_trail!.reduce((max, row) => Math.max(max, Number(row[0])), 0))) + 1;
+    for (const name of byProject) {
+      const primary = tables.find(table => table.name === name)!.primary;
+      const core = group(combined, name);
+      const rows = byKey(primary, [
+        ...(name === 'project_trail' && localWork ? [] : core),
+        ...host[name]!.filter(row => sourceByProject.get(separateProject(name, row) ?? null) === host),
+      ]);
+      const incoming = local[name]!.filter(row => sourceByProject.get(separateProject(name, row) ?? null) === local);
+      if (name === 'project_trail' && localWork) incoming.push(...core);
+      for (const row of incoming) {
+        const key = keys(primary, row);
+        if (!rows.has(key)) rows.set(key, row);
+        else if (name === 'project_trail' && Number.isSafeInteger(nextTrailId)) {
+          const reassigned = [nextTrailId++, ...row.slice(1)];
+          rows.set(keys(primary, reassigned), reassigned);
+        } else throw new ReplicaConflict();
+      }
+      combined[name] = sorted(rows);
+    }
     for (const name of macReads) combined[name] = host[name]!;
     type TaskBundle = Record<string, Row[]>;
     function bundles(image: ReplicaImage) {

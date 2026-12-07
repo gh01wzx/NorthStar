@@ -9,6 +9,7 @@ import { writeAppleProfile } from './apple-profile.ts';
 import { createDeviceAccess, deviceDatabaseIdentity } from './device-access.ts';
 import { dispatchWorkspace, workspaceActionLimit, workspaceProjects } from './dispatch.ts';
 import { BookDraftConflict } from '../projects/book-service.ts';
+import { BROWSER_WRITE_BYTES } from '../shared/browser-workspace.ts';
 import { createBrowserSync } from './browser-sync.ts';
 import { desktopReminders } from './reminders.ts';
 import { windowsReplicaUploads } from './replica-upload.ts';
@@ -77,6 +78,7 @@ export async function startWorkspaceServer(options: {
   ports?: readonly number[];
   // The profile folder for exports. It holds the data folder unless the data was moved.
   profileDirectory?: string;
+  restartDesktop?(): void;
   deviceSharing?: {
     port?: number;
     networks?: () => SharingNetwork[];
@@ -153,7 +155,7 @@ export async function startWorkspaceServer(options: {
       const resource = request.url ?? '';
       const method = request.method;
       if (method === 'POST' && resource !== '/api/runtime/ready') { writing = true; activeWrites++; }
-      if (!remote && windowsClient && replica && (resource === '/api/windows-link' || /^\/api\/windows-link\/(?:find|start|confirm|cancel|disconnect|open-copy|review-note|sync|use-mac|show-backups)$/.test(resource))) {
+      if (!remote && windowsClient && replica && (resource === '/api/windows-link' || /^\/api\/windows-link\/(?:find|start|confirm|cancel|disconnect|open-copy|standalone|review-note|sync|use-mac|show-backups)$/.test(resource))) {
         if (method === 'GET' && resource === '/api/windows-link') sendJson(response, 200, windowsClient.status());
         else if (method === 'GET' && resource === '/api/windows-link/sync') sendJson(response, 200, replica.status());
         else if (method === 'POST' && resource !== '/api/windows-link') {
@@ -161,7 +163,7 @@ export async function startWorkspaceServer(options: {
           const input = await readJson(request, origin, action === 'review-note' ? 131072 : 1024);
           if (action === 'sync' || action === 'use-mac') {
             if (linkChanging || !windowsClient.status().configured) throw new HttpError(409, 'Connect to Mac');
-            if (action === 'use-mac' && (requestFields(input).confirm !== true || !['conflict', 'different'].includes(replica.status().phase))) {
+            if (action === 'use-mac' && (requestFields(input).confirm !== true || !['conflict', 'different', 'error'].includes(replica.status().phase))) {
               throw new HttpError(409, 'Review the Windows copy before using the Mac data.');
             }
             await replica.sync(action === 'use-mac');
@@ -177,6 +179,9 @@ export async function startWorkspaceServer(options: {
             sendJson(response, 200, { opened: true });
           } else {
             if (linkChanging) throw new HttpError(409, 'Wait for the current Windows connection step.');
+            if (action === 'standalone' && (!windowsClient.status().disconnected || !options.restartDesktop)) {
+              throw new HttpError(409, 'Open the original workspace from the Windows desktop app.');
+            }
             if (action === 'open-copy' && (!windowsClient.status().disconnected || !replica.ready())) {
               throw new HttpError(409, 'No verified Windows copy is available.');
             }
@@ -186,6 +191,7 @@ export async function startWorkspaceServer(options: {
               const reply = await windowsClient.pair(action, input);
               if (action === 'confirm') queueReplicaSync(0);
               sendJson(response, 200, reply);
+              if (action === 'standalone') options.restartDesktop?.();
             } finally { linkChanging = false; }
           }
         } else throw new HttpError(404, 'Not found');
@@ -291,12 +297,15 @@ export async function startWorkspaceServer(options: {
         pairedBrowser();
         const part = /^\/api\/browser-workspace\/([a-f0-9]{64})\/(\d{1,3})$/.exec(resource);
         if (method === 'GET' && resource === '/api/browser-workspace/head') sendJson(response, 200, browserSync!.head());
-        else if (method === 'GET' && part) {
+        else if (method === 'GET' && /^\/api\/browser-workspace\/delta\?from=[a-f0-9]{64}&to=[a-f0-9]{64}$/.test(resource)) {
+          const params = new URLSearchParams(resource.split('?')[1]);
+          sendJson(response, 200, browserSync!.delta(params.get('from')!, params.get('to')!));
+        } else if (method === 'GET' && part) {
           const bytes = browserSync!.chunk(part[1]!, Number(part[2]));
           response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': bytes.byteLength });
           response.end(bytes);
         } else if (method === 'POST' && resource === '/api/browser-workspace/change') {
-          const input = await readJson(request, origin, 1024 * 1024);
+          const input = await readJson(request, origin, BROWSER_WRITE_BYTES);
           const reply = browserSync!.apply(input, pairedBrowser());
           sendJson(response, reply.status, reply.body);
         } else throw new HttpError(404, 'Not found');

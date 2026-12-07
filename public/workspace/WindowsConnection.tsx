@@ -41,7 +41,7 @@ export function WindowsConnection() {
   const { linked, status, sync } = useContext(WindowsConnectionStatus);
   const savedCopy = document.documentElement.dataset.windowsCopy === 'true';
   const needsPairing = status?.phase === 'pair' || status?.phase === 'identity';
-  const canResolve = status?.phase === 'conflict' || status?.phase === 'different';
+  const canResolve = status?.phase === 'conflict' || status?.phase === 'different' || status?.phase === 'error';
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -109,6 +109,8 @@ export function WindowsConnection() {
           })}>{t('Disconnect')}</button>
         </> : <>
           <button type="button" className="primary" disabled={busy} onClick={startPairing}>{t('Connect to Mac')}</button>
+          {(disconnectedWindows() || savedCopy) && <button type="button" className="secondary-button" disabled={busy}
+            onClick={() => void work(async () => { await finishWindowsLink('standalone'); })}>{t('Open the original Windows workspace')}</button>}
           {disconnectedWindows() && status?.ready && <button type="button" className="secondary-button" disabled={busy}
             onClick={() => void work(async () => { await finishWindowsLink('open-copy'); location.reload(); })}>{t('Open saved copy')}</button>}
           {(disconnectedWindows() || savedCopy) && (status?.ready || status?.pending) && <button type="button" className="secondary-button" disabled={busy}

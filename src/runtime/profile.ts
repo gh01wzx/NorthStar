@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 
@@ -43,13 +43,25 @@ export function productRoot(fallback?: string, home = homedir(), platform: NodeJ
 export function prepareRoot(root: string, home = homedir(), platform: NodeJS.Platform = process.platform): void {
   if (platform !== 'darwin') return;
   const earlier = join(home, 'Library', 'Application Support', 'FocusFlow');
-  if (!existsSync(root) && existsSync(earlier)) {
+  const present = existsSync(root);
+  const empty = present && readdirSync(root).every(name => name === MARK && readFileSync(join(root, MARK), 'utf8').trim() === APP_ID);
+  if ((!present || empty) && existsSync(earlier)) {
     mkdirSync(dirname(root), { recursive: true });
     const stage = mkdtempSync(join(dirname(root), '.focusflow-migration-'));
     const stagedRoot = join(stage, 'data');
     cpSync(earlier, stagedRoot, { recursive: true, errorOnExist: true, force: false });
     writeFileSync(join(stagedRoot, MARK), APP_ID + '\n');
-    renameSync(stagedRoot, root);
+    const prior = join(stage, 'empty');
+    if (empty) renameSync(root, prior);
+    try { renameSync(stagedRoot, root); }
+    catch (error) {
+      if (empty) renameSync(prior, root);
+      throw error;
+    }
+    if (empty) {
+      if (existsSync(join(prior, MARK))) unlinkSync(join(prior, MARK));
+      rmdirSync(prior);
+    }
     rmdirSync(stage);
   }
   mkdirSync(root, { recursive: true });

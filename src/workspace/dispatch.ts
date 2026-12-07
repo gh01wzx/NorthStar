@@ -2,7 +2,7 @@ import { dispatchProjectRoute, matchProjectRoute } from '../projects/routes.ts';
 import { dispatchTaskRoute, matchTaskRoute } from '../tasks/routes.ts';
 import type { createWorkspaceModel } from './model.ts';
 import type { Scope } from '../shared/periods.ts';
-import { ticketEditBase } from '../shared/projects.ts';
+import { ticketEditBase, TICKET_STATUSES } from '../shared/projects.ts';
 import { isInterface } from '../shared/interface.ts';
 import { ProjectInputError, ProjectNotFoundError } from '../projects/validation.ts';
 import { historyRoute, HISTORY_PAGE } from '../shared/history.ts';
@@ -152,7 +152,7 @@ export function dispatchWorkspace(store: Workspace, method: string | undefined, 
     if (Object.entries(current).some(([key, value]) => expected[key] !== value)) {
       return { status: 412, body: { error: 'This step changed in another editor. Keep your draft and reopen the latest step.', current } };
     }
-    if (status !== undefined && status !== 'done' && status !== 'backlog') throw new ProjectInputError('Choose a valid status.');
+    if (status !== undefined && !TICKET_STATUSES.some(valid => valid === status)) throw new ProjectInputError('Choose a valid status.');
     if (details !== undefined) store.projects.editTicket(step, details);
     if (blocker !== undefined) store.projects.setBlocker(step, blocker);
     if (habit !== undefined) store.ticketHabits.set(step, habit);

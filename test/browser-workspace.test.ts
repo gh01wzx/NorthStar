@@ -25,6 +25,73 @@ function command(path: string, input: unknown, time = at): BrowserChange {
   return { id: randomUUID(), at: time, path, input, guards: [] };
 }
 
+test('split relationships survive Mac to browser to Windows and a completed part reaches the Mac', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'focusflow-shared-parts-'));
+  const clock = () => workspaceDate(new Date(at), 'UTC');
+  const store = await openWorkspaceStore(join(root, 'mac', 'tracker.db'), clock);
+  const windows = await openWorkspaceStore(join(root, 'windows', 'tracker.db'), clock, true);
+  t.after(async () => { windows.close(); store.close(); await rm(root, { recursive: true, force: true }); });
+  const project = store.projects.addProject({ title: 'A project' });
+  const stage = store.projects.addMilestone({ projectId: project.id, title: 'A stage' });
+  const parent = store.projects.addTicket({ milestoneId: stage.id, title: 'A step' });
+  store.split.apply('ticket', parent.id, { titles: ['First part', 'Second part'] });
+  const parts = store.projects.view(project.id).parts[parent.id]!;
+  const host = createReplicaHost(store, authority, 'UTC'), head = host.head();
+  const browser = browserWorkspaceEngine(await sqlite(), { head: createBrowserSync(store, host, clock).head(), image: head.image, verifiedAt: at }, () => at);
+  try {
+    assert.deepEqual((browser.read('/api/projects?projectId=' + project.id).body as { parts: Record<string, string[]> }).parts[parent.id], parts);
+    const copy = windows.replica();
+    copy.update(copy.image(), copy.parse(head.image), () => {});
+    for (const part of parts) windows.projects.setStatus(part, 'done');
+    await host.push({ version: head.version, authority, id: randomUUID(), expected: head.digest, image: copy.image() }, () => {});
+    assert.equal(store.projectRepository.findTicket(parent.id)?.status, 'done');
+  } finally { browser.close(); }
+});
+
+test('historic rates and checked browser deltas survive a newer Mac habit plan', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'focusflow-browser-rate-'));
+  let now = at;
+  const clock = () => workspaceDate(new Date(now), 'UTC');
+  const store = await openWorkspaceStore(join(root, 'tracker.db'), clock);
+  t.after(async () => { store.close(); await rm(root, { recursive: true, force: true }); });
+  const rule = store.tasks.addRecurrence({ title: 'Read', plannedDate: day, frequency: 'daily',
+    category: 'habit', mode: 'minutes', unit: 'minutes', plan: { target: 60, rate: 100 } });
+  const task = store.tasks.view().due.find(row => row.recurrenceId === rule.id)!;
+  const host = createReplicaHost(store, authority, 'UTC'), shared = createBrowserSync(store, host, clock);
+  const before = shared.head(), beforeImage = host.head().image;
+  const browser = browserWorkspaceEngine(await sqlite(), { head: before, image: beforeImage, verifiedAt: at }, () => now);
+  try {
+    const id = randomUUID(), log = command('/api/personal/log', { id, subject: task.id, day, unit: 'minutes', minutes: 5 });
+    const made = browser.apply(log, false);
+    assert.equal(made.reply.status, 200);
+    now += 86_400_000;
+    store.personal.mutate('rule', { subject: rule.id, category: 'habit', mode: 'minutes', unit: 'minutes', target: 60, rate: 200 });
+    const accepted = shared.apply({ authority, version: before.version, change: { ...log, input: made.input, guards: made.guards } }, 'test-browser');
+    assert.equal(accepted.status, 200);
+    assert.equal(store.personal.view().entries.find(row => row.id === id)?.amount, 500);
+    const after = shared.head(), patch = shared.delta(before.digest, after.digest);
+    assert.ok(patch && Object.keys(patch).length < Object.keys(beforeImage).length);
+    assert.equal(createHash('sha256').update(JSON.stringify({ ...beforeImage, ...patch })).digest('hex'), after.digest);
+  } finally { browser.close(); }
+});
+
+test('independent Windows and Mac projects merge with both audit trails', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'focusflow-shared-projects-'));
+  const store = await openWorkspaceStore(join(root, 'mac', 'tracker.db'));
+  const windows = await openWorkspaceStore(join(root, 'windows', 'tracker.db'), undefined, true);
+  t.after(async () => { windows.close(); store.close(); await rm(root, { recursive: true, force: true }); });
+  const replica = store.replica(), base = replica.image();
+  const mac = store.projects.addProject({ title: 'On the Mac' });
+  const pc = windows.projects.addProject({ title: 'On Windows' });
+  store.projects.addMilestone({ projectId: mac.id, title: 'Mac stage' });
+  windows.projects.addMilestone({ projectId: pc.id, title: 'PC stage' });
+  const host = replica.image(), merge = replica.merge(base, windows.replica().image(), host);
+  replica.update(host, replica.parse(merge), () => {}, true);
+  assert.deepEqual(store.projects.view().projects.map(row => row.title).sort(), ['On Windows', 'On the Mac']);
+  assert.equal(new Set(merge.project_trail!.map(row => row[0])).size, merge.project_trail!.length);
+  assert.equal(merge.project_trail!.length, 2);
+});
+
 test('portable recurrence IDs match IDs used by existing native workspaces', () => {
   for (const rule of [randomUUID(), 'legacy-rule', 'x'.repeat(90)]) {
     const hex = createHash('sha256').update('FocusFlow occurrence v1:' + rule + ':' + day).digest('hex');

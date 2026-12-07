@@ -90,7 +90,11 @@ async function startDesktop(): Promise<void> {
       const defaultData = join(profileDirectory, 'data');
       let dataDirectory = defaultData;
       let everyday = personal;
-      const chosen = personal ? readDataLocation(profileDirectory) : null;
+      const linkWindows = process.platform === 'win32' && !process.env.FOCUSFLOW_TEST_PROFILE
+        && (personal || !!profile.workspaceLabel?.startsWith('Review '));
+      const windowsClient = linkWindows ? await createWindowsClient(windowsLinkStorage(profileDirectory)) : undefined;
+      const usingWindowsCopy = windowsClient?.status().configured || windowsClient?.status().disconnected;
+      const chosen = personal && !usingWindowsCopy ? readDataLocation(profileDirectory) : null;
       if (chosen && dataLocationReady(chosen)) dataDirectory = chosen;
       else if (chosen) {
         const answer = dialog.showMessageBoxSync({ type: 'warning', title: 'FocusFlow', buttons: ['Quit', 'Open the default folder for now'],
@@ -100,7 +104,7 @@ async function startDesktop(): Promise<void> {
         everyday = false;
       }
       // A data file imported in Settings takes the data's place now, before anything opens it.
-      if (everyday) applyPendingImport(dataDirectory);
+      if (everyday && !usingWindowsCopy) applyPendingImport(dataDirectory);
       const sharing = process.platform === 'darwin' && (everyday || !!profile.workspaceLabel?.startsWith('Review ')
         && process.env.FOCUSFLOW_REVIEW_SHARE === '1' && !process.env.FOCUSFLOW_TEST_PROFILE);
       if (sharing && deviceSharingConfigured(profileDirectory) && !dataLocationReady(dataDirectory)) {
@@ -129,12 +133,11 @@ async function startDesktop(): Promise<void> {
         const files = existsSync(keys) ? readdirSync(keys).filter(name => /^(?:deepseek|compatible|openai|claude|deepseek-api)\.bin$/.test(name)).map(name => join(keys, name)) : [];
         return [...files, join(profileDirectory, 'codex-profile')].filter(path => existsSync(path));
       };
-      const linkWindows = process.platform === 'win32' && !process.env.FOCUSFLOW_TEST_PROFILE
-        && (everyday || !!profile.workspaceLabel?.startsWith('Review '));
-      const windowsClient = linkWindows ? await createWindowsClient(windowsLinkStorage(profileDirectory)) : undefined;
+      const restartDesktop = () => { app.relaunch({ args: app.isPackaged ? process.argv.slice(1) : [app.getAppPath(), ...process.argv.slice(2)] }); app.quit(); };
+      const activeWindows = everyday || profile.workspaceLabel?.startsWith('Review ') ? windowsClient : undefined;
       const workspaceLabel = personal && !everyday ? 'Temporary default folder' : profile.workspaceLabel;
-      service = await startWorkspaceServer({ dataDirectory, profileDirectory, ports: profilePorts(profileDirectory), workspaceLabel,
-        github, ...(windowsClient ? { windowsClient } : {}), ...(sharing ? { deviceSharing: {},
+      service = await startWorkspaceServer({ restartDesktop, dataDirectory, profileDirectory, ports: profilePorts(profileDirectory), workspaceLabel,
+        github, ...(activeWindows ? { windowsClient: activeWindows } : {}), ...(sharing ? { deviceSharing: {},
           shareApple: item => { if (window) new ShareMenu(item).popup({ window }); } } : {}),
         notesDirectory: notesDirectory(root, profileDirectory, !!process.env.FOCUSFLOW_TEST_PROFILE), onShutdown: traceShutdown, onInterfaceReady: confirmReady, appVersion: app.getVersion(),
         desktop: {
@@ -154,7 +157,7 @@ async function startDesktop(): Promise<void> {
             choose: () => pickFolder('FocusFlow data'),
             save: (directory: string | null) => saveDataLocation(profileDirectory, directory),
             // Quitting closes the service and database first; the new instance opens the saved folder.
-            restart: () => { app.relaunch({ args: app.isPackaged ? [] : [app.getAppPath(), '--personal'] }); app.quit(); },
+            restart: restartDesktop,
           } } : {}),
           reveal: path => shell.showItemInFolder(path),
           // Only the two AI apps' own links, and only when an app on this computer opens them.

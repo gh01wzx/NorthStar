@@ -94,7 +94,7 @@ export async function pruneSnapshots(directory: string, prefix: string, keep: nu
   }
 }
 
-async function verifySnapshot(source: string) {
+export async function verifySnapshot(source: string) {
   const manifest: unknown = JSON.parse(await readFile(source + '.json', 'utf8'));
   if (typeof manifest !== 'object' || manifest === null
     || !('formatVersion' in manifest) || manifest.formatVersion !== 1
@@ -105,14 +105,18 @@ async function verifySnapshot(source: string) {
   }
   if (await fileDigest(source) !== manifest.sha256) throw new Error('BACKUP_CHECKSUM_MISMATCH');
   if (inspectDataFile(source, true) !== manifest.schemaVersion) throw new Error('BACKUP_SCHEMA_MISMATCH');
-  return manifest;
+  return { schemaVersion: Number(manifest.schemaVersion), sha256: String(manifest.sha256) };
 }
 
 export async function copySnapshot(snapshot: Snapshot, folder: string): Promise<void> {
   await mkdir(folder, { recursive: true });
   const destination = join(folder, snapshot.name), manifest = destination + '.json';
   const draft = manifest + '.' + randomUUID() + '.tmp';
-  await restoreSnapshot(snapshot.path, destination);
+  const copied = await fileDigest(destination).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  });
+  if (copied !== snapshot.sha256) await restoreSnapshot(snapshot.path, destination);
   try {
     await copyFile(snapshot.manifestPath, draft, constants.COPYFILE_EXCL);
     await rename(draft, manifest);
