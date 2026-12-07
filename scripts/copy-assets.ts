@@ -7,7 +7,8 @@ for (const path of ['today/index.html', 'today/style.css', 'projects/style.css',
   await mkdir(resolve(destination, '..'), { recursive: true });
   await copyFile(resolve('public', path), destination);
 }
-await copyFile(resolve('build', 'icon.png'), resolve('dist', 'public', 'today', 'touch-icon.png'));
+// The Home Screen icon fills its square: phones and tablets round the corners themselves.
+await copyFile(resolve('build', 'touch-icon.png'), resolve('dist', 'public', 'today', 'touch-icon.png'));
 const shell = await readFile(resolve('public', 'today', 'index.html'), 'utf8');
 await writeFile(resolve('dist', 'public', 'today', 'browser-shell.html'),
   shell.replace('<html lang="en">', '<html lang="en" data-remote="true" data-browser-address="true">'));

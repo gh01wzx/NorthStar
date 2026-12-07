@@ -8,6 +8,11 @@ export interface WorkspaceProps {
   onWorkspaceChange(value: Workspace, destination?: Destination): void;
 }
 
+// The eight facets of the star in the app icon, each a triangle from the center at 512,500, lit from the top left.
+const STAR_FACETS = [['512,182 454,442', '#8d8bfd'], ['512,182 570,442', '#7573f1'], ['762,500 570,442', '#6866e6'],
+  ['762,500 570,558', '#4642bd'], ['512,805 570,558', '#3a35a9'], ['512,805 454,558', '#514dcb'],
+  ['262,500 454,558', '#6260de'], ['262,500 454,442', '#8d8bfd']] as const;
+
 interface ShellProps extends WorkspaceProps {
   workspace: Workspace;
   busy: boolean;
@@ -21,11 +26,9 @@ export function WorkspaceShell({ workspace, busy, navigation, children, onWorksp
       <aside className="sidebar">
         <button type="button" className="brand" aria-label={t("NorthStar home")} disabled={busy}
           onClick={() => onWorkspaceChange('personal')}>
-          {/* The FL mark from the app icon, drawn on the same 1000-unit grid. */}
-          <span className="brand-mark" aria-hidden="true"><svg viewBox="180 230 680 540">
-            <rect x="236" y="290" width="104" height="420" rx="26" /><rect x="236" y="290" width="304" height="100" rx="26" />
-            <rect x="236" y="460" width="236" height="96" rx="26" /><rect x="566" y="290" width="104" height="420" rx="26" />
-            <rect x="566" y="610" width="226" height="100" rx="26" /></svg></span>NorthStar
+          {/* The star from the app icon, on the same grid as its tile. */}
+          <span className="brand-mark" aria-hidden="true"><svg viewBox="100 100 824 824">
+            {STAR_FACETS.map(([points, fill]) => <polygon key={points} points={'512,500 ' + points} fill={fill} />)}</svg></span>NorthStar
         </button>
         <nav className="workspace-nav" aria-label={t("Workspaces")}>
           <button aria-current={workspace === 'personal' ? 'page' : undefined}

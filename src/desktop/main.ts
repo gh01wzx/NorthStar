@@ -45,7 +45,9 @@ const STORAGE_NAME = 'FocusFlow';
 app.setName(STORAGE_NAME);
 // The height of the title bar the page draws on Windows. On a Mac the system decides.
 const TITLE_BAR_HEIGHT = 36;
-if (process.platform === 'win32') app.setAppUserModelId('dev.focusflow.desktop');
+// The installed app shares this ID with its shortcuts, which carry its icon. A source run keeps the ID Windows
+// gives electron.exe, so the taskbar shows the window icon instead of the icon of Electron.
+if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId('dev.focusflow.desktop');
 if (process.argv.includes('--runtime-diagnostic')) {
   void app.whenReady().then(() => { console.log(RUNTIME_MARKER); app.exit(0); }, () => app.exit(1));
 } else {
@@ -235,6 +237,10 @@ async function startDesktop(): Promise<void> {
         titleBarStyle: 'hidden',
         titleBarOverlay: process.platform === 'darwin' ? true : { color: '#00000000', symbolColor: '#3a3a3c', height: TITLE_BAR_HEIGHT },
         title: workspaceLabel ? `NorthStar - ${workspaceLabel} - Separate workspace` : 'NorthStar',
+        // A source run on Windows is Electron itself, so it shows this icon in the taskbar and the window
+        // switcher. Windows icons are at most 256 pixels.
+        ...(process.platform === 'win32' && !app.isPackaged ? { icon: nativeImage.createFromPath(join(app.getAppPath(), 'build', 'icon.png'))
+          .resize({ width: 256, height: 256, quality: 'best' }) } : {}),
         webPreferences: {
           nodeIntegration: false,
           contextIsolation: true,

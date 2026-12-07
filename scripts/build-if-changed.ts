@@ -12,7 +12,7 @@ process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 
 // Everything the build reads. npm rewrites node_modules/.package-lock.json whenever it changes the
 // installed dependencies.
-const inputs = ['src', 'public', 'scripts', 'test', 'build/icon.png', 'package.json', 'package-lock.json', 'tsconfig.json',
+const inputs = ['src', 'public', 'scripts', 'test', 'build/icon.png', 'build/touch-icon.png', 'package.json', 'package-lock.json', 'tsconfig.json',
   'tsconfig.base.json', 'tsconfig.browser.json', 'tsconfig.desktop.json', 'node_modules/.package-lock.json'];
 // A hash of those inputs, saved after a successful build. Each build first removes the whole dist
 // directory, so a failed or interrupted build leaves no record and the next launch builds again.
