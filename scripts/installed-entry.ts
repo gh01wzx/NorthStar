@@ -12,11 +12,11 @@ export async function checkInstalledEntry(application: ElectronApplication, inst
   assert.equal(process.platform, 'win32');
   assert.equal(process.env.GITHUB_ACTIONS, 'true');
   assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted');
-  const executable = join(installation, 'FocusFlow.exe');
+  const executable = join(installation, 'NorthStar.exe');
   assert.ok(process.env.APPDATA);
   const shortcuts = await application.evaluate(({ app, shell }, installerRoaming: string) => {
-    const paths = [app.getPath('desktop') + '\\FocusFlow.lnk',
-      installerRoaming + '\\Microsoft\\Windows\\Start Menu\\Programs\\FocusFlow.lnk'];
+    const paths = [app.getPath('desktop') + '\\NorthStar.lnk',
+      installerRoaming + '\\Microsoft\\Windows\\Start Menu\\Programs\\NorthStar.lnk'];
     // Installer shell paths belong to the hosted Windows user, not the synthetic app profile.
     return paths.map(path => shell.readShortcutLink(path));
   }, process.env.APPDATA);
@@ -65,7 +65,7 @@ export async function checkInvalidLaunch(executable: string, environment: NodeJS
   }), (error: unknown) => {
     const failure = error as { code?: unknown; stderr?: unknown; killed?: unknown };
     return failure.code === 1 && failure.killed !== true && typeof failure.stderr === 'string'
-      && failure.stderr.includes('FocusFlow could not prepare its data profile.')
+      && failure.stderr.includes('NorthStar could not prepare its data profile.')
       && !failure.stderr.includes('A JavaScript error occurred');
   });
   console.log('INVALID_LAUNCH_VERIFIED: understandable profile error before data access');

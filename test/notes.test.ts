@@ -165,7 +165,7 @@ test('cutting only adds what was written: stages to a project, steps to a stage,
   assert.deepEqual(count(), saved);
 });
 
-test('a note is one folder with one note; the answer is read, and only FocusFlow files are removed', async t => {
+test('a note is one folder with one note; the answer is read, and only NorthStar files are removed', async t => {
   const { root, store, project } = await fixture(t), directory = join(root, 'notes');
   const links: string[] = [], copied: string[] = [];
   let installed = true;

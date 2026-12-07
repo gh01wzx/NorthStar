@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "FocusFlow",
-  "short_name": "FocusFlow",
+  "name": "NorthStar",
+  "short_name": "NorthStar",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

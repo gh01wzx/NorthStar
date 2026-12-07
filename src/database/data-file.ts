@@ -41,7 +41,7 @@ export function keepLocalCare(path: string, current: unknown): void {
   } finally { db.close(); }
 }
 
-// Checks, without changing it, that a file is complete FocusFlow data this version can open.
+// Checks, without changing it, that a file is complete NorthStar data this version can open.
 export function inspectDataFile(path: string, immutable = false): number {
   let db: DatabaseSync | undefined;
   try {
@@ -50,24 +50,24 @@ export function inspectDataFile(path: string, immutable = false): number {
     db = new DatabaseSync(file, { readOnly: true });
     const id = db.prepare('PRAGMA application_id').get()?.application_id;
     const version = db.prepare('PRAGMA user_version').get()?.user_version;
-    if (id !== APPLICATION_ID || typeof version !== 'number' || version < 1) throw new DataFileError('This file is not FocusFlow data.');
-    if (version > SCHEMA_VERSION) throw new DataFileError('This file belongs to a newer FocusFlow version.');
+    if (id !== APPLICATION_ID || typeof version !== 'number' || version < 1) throw new DataFileError('This file is not NorthStar data.');
+    if (version > SCHEMA_VERSION) throw new DataFileError('This file belongs to a newer NorthStar version.');
     const check = db.prepare('PRAGMA integrity_check').all();
     if (check.length !== 1 || check[0]?.integrity_check !== 'ok') throw new DataFileError('This file is damaged.');
-    // A valid SQLite file can still be missing FocusFlow tables, columns or constraints. Compare
+    // A valid SQLite file can still be missing NorthStar tables, columns or constraints. Compare
     // it with the supported schema at its own version, without migrating or writing to the file.
     const expected = expectedSchema(version);
     const schema = db.prepare(schemaQuery).all();
     for (const object of expected) {
       const actual = schema.find(item => item.name === object.name && item.type === object.type);
-      if (!actual || normalizeSql(actual.sql) !== object.sql) throw new DataFileError('This file has incomplete FocusFlow data.');
+      if (!actual || normalizeSql(actual.sql) !== object.sql) throw new DataFileError('This file has incomplete NorthStar data.');
     }
     const format = db.prepare('SELECT format FROM tracker_meta').all();
-    if (format.length !== 1 || format[0]?.format !== 'focusflow-tasks') throw new DataFileError('This file is not FocusFlow data.');
-    if (db.prepare('PRAGMA foreign_key_check').all().length) throw new DataFileError('This file has incomplete FocusFlow data.');
+    if (format.length !== 1 || format[0]?.format !== 'focusflow-tasks') throw new DataFileError('This file is not NorthStar data.');
+    if (db.prepare('PRAGMA foreign_key_check').all().length) throw new DataFileError('This file has incomplete NorthStar data.');
     return version;
   } catch (error) {
-    throw error instanceof DataFileError ? error : new DataFileError('This file could not be opened as FocusFlow data.');
+    throw error instanceof DataFileError ? error : new DataFileError('This file could not be opened as NorthStar data.');
   } finally { db?.close(); }
 }
 

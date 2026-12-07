@@ -48,34 +48,34 @@ jobs:
         timeout-minutes: 4
         shell: pwsh
         run: |
-          $installer = Get-ChildItem -LiteralPath release -Filter 'FocusFlow-*-x64.exe' | Select-Object -First 1
+          $installer = Get-ChildItem -LiteralPath release -Filter 'NorthStar-*-x64.exe' | Select-Object -First 1
           if (-not $installer) { throw 'Installer not found' }
           $installation = Join-Path $env:RUNNER_TEMP 'focusflow-today-installed'
           $setup = Start-Process -FilePath $installer.FullName -ArgumentList @('/S', "/D=$installation") -WindowStyle Hidden -PassThru
           if (-not $setup.WaitForExit(120000)) { Stop-Process -Id $setup.Id -ErrorAction SilentlyContinue; throw 'Installer timeout' }
           if ($setup.ExitCode -ne 0) { throw "Installer failed: $($setup.ExitCode)" }
-          node dist/scripts/smoke-today.js (Join-Path $installation 'FocusFlow.exe')
+          node dist/scripts/smoke-today.js (Join-Path $installation 'NorthStar.exe')
           exit $LASTEXITCODE
       - name: Verify separate review data
         timeout-minutes: 3
         shell: pwsh
         run: |
           $installation = Join-Path $env:RUNNER_TEMP 'focusflow-today-installed'
-          node dist/scripts/smoke-review.js (Join-Path $installation 'FocusFlow.exe')
+          node dist/scripts/smoke-review.js (Join-Path $installation 'NorthStar.exe')
           exit $LASTEXITCODE
       - name: Verify product migration and separate recovery
         timeout-minutes: 4
         shell: pwsh
         run: |
           $installation = Join-Path $env:RUNNER_TEMP 'focusflow-today-installed'
-          node dist/scripts/smoke-today.js (Join-Path $installation 'FocusFlow.exe') --recovery
+          node dist/scripts/smoke-today.js (Join-Path $installation 'NorthStar.exe') --recovery
           exit $LASTEXITCODE
       - name: Complete a manual project and reopen it
         timeout-minutes: 3
         shell: pwsh
         run: |
           $installation = Join-Path $env:RUNNER_TEMP 'focusflow-today-installed'
-          node dist/scripts/smoke-today.js (Join-Path $installation 'FocusFlow.exe') --manual-completion
+          node dist/scripts/smoke-today.js (Join-Path $installation 'NorthStar.exe') --manual-completion
           exit $LASTEXITCODE
       - name: Prepare and verify an unpublished development candidate
         run: node dist/scripts/release-candidate.js --record-ci

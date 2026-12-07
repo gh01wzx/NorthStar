@@ -50,7 +50,7 @@ test('default source, named review and installed data stay separate and reopen d
 
 test('on a Mac everything lives in Documents/tools data under the name of the app, also after a new name', async t => {
   const home = await fixture(t), tools = join(home, 'Documents', 'tools data');
-  assert.equal(productName(), 'FocusFlow', 'The name comes from package.json.');
+  assert.equal(productName(), 'NorthStar', 'The name comes from package.json.');
   assert.equal(productRoot(join(home, 'local'), home, 'win32', 'Other'), join(localDataDirectory(join(home, 'local')), 'FocusFlow'), 'Windows keeps its folder, whatever the name.');
   const first = productRoot(undefined, home, 'darwin', 'FocusFlow');
   assert.equal(first, join(tools, 'FocusFlow'));
@@ -166,9 +166,9 @@ test('workspace notice and title are escaped and absent from the everyday page',
     assert.match(html, /<strong>Separate workspace<\/strong>/);
     assert.match(html, /&lt;script&gt;Review&lt;\/script&gt;/);
     assert.doesNotMatch(html, /<script>Review/);
-    assert.match(html, /<title>FocusFlow - &lt;script&gt;Review/);
+    assert.match(html, /<title>NorthStar - &lt;script&gt;Review/);
     const ordinary = await (await fetch(personal.origin)).text();
     assert.doesNotMatch(ordinary, /workspace-notice|workspace-notice-placeholder|Your everyday data stays separate/);
-    assert.match(ordinary, /<title>FocusFlow<\/title>/);
+    assert.match(ordinary, /<title>NorthStar<\/title>/);
   } finally { await sample.close(); await personal.close(); }
 });

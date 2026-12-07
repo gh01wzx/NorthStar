@@ -39,7 +39,12 @@ async function learnDialogLanguage(origin: string): Promise<void> {
   } catch { /* Keep the language known so far. */ }
 }
 
-app.setName(productName());
+// Inside, the app keeps the name it had when it was FocusFlow. A Mac keeps the key of the saved Windows link
+// in the keychain under that name, so a new name would lose the link. People see productName() instead.
+const STORAGE_NAME = 'FocusFlow';
+app.setName(STORAGE_NAME);
+// The height of the title bar the page draws on Windows. On a Mac the system decides.
+const TITLE_BAR_HEIGHT = 36;
 if (process.platform === 'win32') app.setAppUserModelId('dev.focusflow.desktop');
 if (process.argv.includes('--runtime-diagnostic')) {
   void app.whenReady().then(() => { console.log(RUNTIME_MARKER); app.exit(0); }, () => app.exit(1));
@@ -102,8 +107,13 @@ async function startDesktop(): Promise<void> {
 
       await app.whenReady();
       if (process.platform === 'darwin') {
-        // The standard Mac menus, without the Help menu of Electron, whose links lead to its website.
-        Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' }]));
+        // The standard Mac menus, without the Help menu of Electron, whose links lead to its website. The app menu
+        // is spelled out so it shows the product name, not the name the app keeps inside.
+        const name = productName();
+        app.setAboutPanelOptions({ applicationName: name });
+        Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: name, submenu: [{ role: 'about', label: 'About ' + name }, { type: 'separator' },
+          { role: 'services' }, { type: 'separator' }, { role: 'hide', label: 'Hide ' + name }, { role: 'hideOthers' }, { role: 'unhide' },
+          { type: 'separator' }, { role: 'quit', label: 'Quit ' + name }] }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' }]));
         // A source run is Electron itself, so the Dock would show the icon of Electron.
         if (!app.isPackaged) {
           const icon = nativeImage.createFromPath(join(app.getAppPath(), 'build', 'icon.png'));
@@ -122,9 +132,9 @@ async function startDesktop(): Promise<void> {
       const chosen = personal && !usingWindowsCopy ? readDataLocation(profileDirectory) : null;
       if (chosen && dataLocationReady(chosen)) dataDirectory = chosen;
       else if (chosen) {
-        const answer = dialog.showMessageBoxSync({ type: 'warning', title: 'FocusFlow', buttons: [say('Quit'), say('Open the default folder for now')],
+        const answer = dialog.showMessageBoxSync({ type: 'warning', title: 'NorthStar', buttons: [say('Quit'), say('Open the default folder for now')],
           defaultId: 0, cancelId: 0, message: say('Your data folder cannot be reached.'),
-          detail: say('FocusFlow keeps your data in {0}, but its database is not there now. Reconnect the drive and open FocusFlow again to resume using it.\n\nThe default folder ({1}) may have older data. If you open it for now, device sharing is paused and edits stay in that folder.', chosen, defaultData) });
+          detail: say('NorthStar keeps your data in {0}, but its database is not there now. Reconnect the drive and open NorthStar again to resume using it.\n\nThe default folder ({1}) may have older data. If you open it for now, device sharing is paused and edits stay in that folder.', chosen, defaultData) });
         if (answer === 0) { app.exit(0); return; }
         everyday = false;
       }
@@ -133,7 +143,7 @@ async function startDesktop(): Promise<void> {
       const sharing = process.platform === 'darwin' && (everyday || !!profile.workspaceLabel?.startsWith('Review ')
         && process.env.FOCUSFLOW_REVIEW_SHARE === '1' && !process.env.FOCUSFLOW_TEST_PROFILE);
       if (sharing && deviceSharingConfigured(profileDirectory) && !dataLocationReady(dataDirectory)) {
-        dialog.showErrorBox('FocusFlow', say('The shared database is missing. Reconnect or restore the saved data before opening FocusFlow.'));
+        dialog.showErrorBox('NorthStar', say('The shared database is missing. Reconnect or restore the saved data before opening NorthStar.'));
         app.exit(1);
         return;
       }
@@ -143,7 +153,7 @@ async function startDesktop(): Promise<void> {
         const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
         return result.canceled ? null : result.filePaths[0] ?? null;
       };
-      const dataFiles = () => [{ name: say('FocusFlow data'), extensions: ['focusflow', 'db'] }];
+      const dataFiles = () => [{ name: say('NorthStar data'), extensions: ['focusflow', 'db'] }];
       let confirmReady!: () => void;
       const ready = new Promise<void>(resolve => { confirmReady = resolve; });
       const loginArgs = app.isPackaged ? ['--background'] : [app.getAppPath(), '--personal', '--background'];
@@ -167,22 +177,22 @@ async function startDesktop(): Promise<void> {
           shareApple: item => { if (window) new ShareMenu(item).popup({ window }); } } : {}),
         notesDirectory: notesDirectory(root, profileDirectory, !!process.env.FOCUSFLOW_TEST_PROFILE), onShutdown: traceShutdown, onInterfaceReady: confirmReady, appVersion: app.getVersion(),
         desktop: {
-          chooseFolder: () => pickFolder('FocusFlow backups'),
+          chooseFolder: () => pickFolder('NorthStar backups'),
           async saveFile(name: string) {
             if (service) await learnDialogLanguage(service.origin);
-            const options = { title: say('Export FocusFlow data'), defaultPath: join(app.getPath('documents'), name), filters: dataFiles() };
+            const options = { title: say('Export NorthStar data'), defaultPath: join(app.getPath('documents'), name), filters: dataFiles() };
             const result = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options);
             return result.canceled ? null : result.filePath ?? null;
           },
           async openFile() {
             if (service) await learnDialogLanguage(service.origin);
-            const options = { title: say('Import FocusFlow data'), properties: ['openFile'] as 'openFile'[], filters: dataFiles() };
+            const options = { title: say('Import NorthStar data'), properties: ['openFile'] as 'openFile'[], filters: dataFiles() };
             const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
             return result.canceled ? null : result.filePaths[0] ?? null;
           },
           ...(everyday ? { dataLocation: {
             defaultDirectory: defaultData,
-            choose: () => pickFolder('FocusFlow data'),
+            choose: () => pickFolder('NorthStar data'),
             save: (directory: string | null) => saveDataLocation(profileDirectory, directory),
             // Quitting closes the service and database first; the new instance opens the saved folder.
             restart: restartDesktop,
@@ -219,8 +229,12 @@ async function startDesktop(): Promise<void> {
         minWidth: 800,
         minHeight: 640,
         show: false,
-        backgroundColor: '#f8f9f6',
-        title: workspaceLabel ? `FocusFlow - ${workspaceLabel} - Separate workspace` : 'FocusFlow',
+        backgroundColor: '#eef0f7',
+        // The page runs up to the top edge, where it draws its own title bar. The window buttons stay
+        // the system's: over the top right on Windows, top left on a Mac.
+        titleBarStyle: 'hidden',
+        titleBarOverlay: process.platform === 'darwin' ? true : { color: '#00000000', symbolColor: '#3a3a3c', height: TITLE_BAR_HEIGHT },
+        title: workspaceLabel ? `NorthStar - ${workspaceLabel} - Separate workspace` : 'NorthStar',
         webPreferences: {
           nodeIntegration: false,
           contextIsolation: true,
@@ -253,8 +267,8 @@ async function startDesktop(): Promise<void> {
         if (reloads.length >= 3) return;
         reloads.push(now);
         if (reloads.length === 3) {
-          void learnDialogLanguage(origin).then(() => dialog.showErrorBox('FocusFlow',
-            say('The FocusFlow window keeps closing. Quit FocusFlow from its menu and open it again. Your saved data stays in its folder.')));
+          void learnDialogLanguage(origin).then(() => dialog.showErrorBox('NorthStar',
+            say('The NorthStar window keeps closing. Quit NorthStar from its menu and open it again. Your saved data stays in its folder.')));
           return;
         }
         void window.loadURL(origin).catch(() => {});
@@ -263,7 +277,7 @@ async function startDesktop(): Promise<void> {
       window.on('session-end', () => app.quit());
       // Automated previews close normally, so stopping a preview never leaves a hidden app.
       if (process.env.FOCUSFLOW_PREVIEW_READY !== '1') {
-        tray = keepInTray(window, { origin, title: workspaceLabel ? `FocusFlow - ${workspaceLabel}` : 'FocusFlow',
+        tray = keepInTray(window, { origin, title: workspaceLabel ? `NorthStar - ${workspaceLabel}` : 'NorthStar',
           onQuit: () => app.quit() });
       }
       // Clicking the Dock icon on a Mac brings the hidden window back.
@@ -272,25 +286,25 @@ async function startDesktop(): Promise<void> {
       interfaceReady = true;
       // A start at login stays in the tray until the icon is clicked.
       if (!process.argv.includes('--background')) window?.show();
-      if (profile.workspaceLabel && process.env.FOCUSFLOW_PREVIEW_READY === '1') console.log('FocusFlow review window ready');
+      if (profile.workspaceLabel && process.env.FOCUSFLOW_PREVIEW_READY === '1') console.log('NorthStar review window ready');
     }
   } catch (error: unknown) {
     const [source, ...values]: [string, ...string[]] = preparingProfile
-      ? ['FocusFlow could not prepare its data profile. Check the review name, conflicting launch settings and write access. Keep existing data; do not reset or delete the profile.']
+      ? ['NorthStar could not prepare its data profile. Check the review name, conflicting launch settings and write access. Keep existing data; do not reset or delete the profile.']
       : error instanceof NewerDatabaseError
       ? ['This data belongs to a newer app version. Open that version, or restore a verified backup to a separate location before using an older version.']
       : error instanceof MigrationError
       ? ['The database upgrade failed and was rolled back. Keep the data directory and its backups. Use a compatible previous version or follow the recovery guide.']
       : error instanceof DataLocationError
-      ? ['FocusFlow stopped because it could not read its saved data location in {0}. Keep this file and both data folders. Restore the saved location before opening FocusFlow again.', error.path]
+      ? ['NorthStar stopped because it could not read its saved data location in {0}. Keep this file and both data folders. Restore the saved location before opening NorthStar again.', error.path]
       : error instanceof StartupFailure && error.code === 'WINDOW_LOAD_FAILED'
       ? ['The desktop window could not load the local interface. Keep your data and report this build. Run the single-attempt desktop diagnostic before another launch.']
       : error instanceof StartupFailure
       ? ['The interface did not confirm usable task data within 15 seconds. A blank window is not a successful start. Keep your data and report this build; do not repeatedly relaunch unchanged.']
-      : ['FocusFlow could not open your local data. Keep the data directory and backups, check available disk space, and try again.'];
+      : ['NorthStar could not open your local data. Keep the data directory and backups, check available disk space, and try again.'];
     // Test runs read the English text.
     if (process.env.FOCUSFLOW_TEST_PROFILE) console.error(translate('en', source, ...values));
-    else dialog.showErrorBox(say('FocusFlow could not start'), say(source, ...values));
+    else dialog.showErrorBox(say('NorthStar could not start'), say(source, ...values));
     window?.destroy();
     await service?.close().catch(() => {});
     app.exit(1);

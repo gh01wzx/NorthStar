@@ -109,7 +109,7 @@ test('import keeps local folder choices and privacy settings', async t => {
   } finally { restored.close(); }
 });
 
-test('a folder with other files gets a FocusFlow folder; FocusFlow data is used or replaced', async t => {
+test('a folder with other files gets a FocusFlow folder; NorthStar data is used or replaced', async t => {
   const f = await fixture(t);
   const busy = join(f.root, 'Documents');
   await mkdir(busy, { recursive: true });
@@ -121,7 +121,7 @@ test('a folder with other files gets a FocusFlow folder; FocusFlow data is used 
   f.pick(f.data);
   await assert.rejects(f.care.chooseDataFolder(), /already in this folder/);
 
-  // Another FocusFlow profile's data can be used as it is, or replaced with a backup kept.
+  // Another NorthStar profile's data can be used as it is, or replaced with a backup kept.
   const other = join(f.root, 'older');
   const store = await openWorkspaceStore(join(other, 'tracker.db'));
   store.someday.add({ title: 'Older idea' });
@@ -138,12 +138,12 @@ test('a folder with other files gets a FocusFlow folder; FocusFlow data is used 
   assert.deepEqual(titles(join(other, 'backups', replaced[0]!)), ['Older idea']);
   await settle();
 
-  // A database that is not FocusFlow data is refused.
+  // A database that is not NorthStar data is refused.
   const foreign = join(f.root, 'foreign');
   await mkdir(foreign);
   new DatabaseSync(join(foreign, 'tracker.db')).close();
   f.pick(foreign);
-  await assert.rejects(f.care.chooseDataFolder(), /not FocusFlow data/);
+  await assert.rejects(f.care.chooseDataFolder(), /not NorthStar data/);
 });
 
 test('the saved data folder is read back and counts only while its database is there', async t => {
@@ -187,7 +187,7 @@ test('a data file exports as one verified copy, and an import waits for the next
   const foreign = join(f.root, 'foreign.db');
   new DatabaseSync(foreign).close();
   f.pickFile(foreign);
-  await assert.rejects(f.care.chooseImport(), /not FocusFlow data/);
+  await assert.rejects(f.care.chooseImport(), /not NorthStar data/);
   f.pickFile(other);
   const chosen = await f.care.chooseImport();
   assert.equal(chosen?.file, resolve(other));

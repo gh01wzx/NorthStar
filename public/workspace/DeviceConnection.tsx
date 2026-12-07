@@ -65,7 +65,7 @@ function WindowsDeviceConnection({ children }: { children: ReactNode }) {
     return next;
   } }}>
     {starting ? null : blocked ? <main className="pairing-card glass">
-      <h1>FocusFlow</h1>
+      <h1>NorthStar</h1>
       <p role="status">{t(disconnected ? 'Disconnected from your Mac.' : windowsStatusMessage(status))}</p>
       <WindowsConnectionSettings />
     </main> : children}
@@ -194,7 +194,7 @@ function BrowserConnection({ children }: { children: ReactNode }) {
   };
   const retry = <button type="button" className="secondary-button" onClick={check}>{t('Retry')}</button>;
   if (remote && !paired) return <main className="pairing-card glass">
-    <h1>FocusFlow</h1>
+    <h1>NorthStar</h1>
     {loading ? <p role="status">{t('Connecting to the Mac.')}</p> : offline ? <>
       <p role="alert">{t('The Mac is unreachable. Check its connection and try again.')}</p>{retry}
     </> : <p role={error ? 'alert' : 'status'}>{t(error || 'Open a browser link from your Mac to connect this device.')}</p>}

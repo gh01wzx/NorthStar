@@ -19,7 +19,7 @@ export function parseCandidate(value: unknown): CandidateManifest {
   if (item.format !== 'focusflow-candidate-1' || typeof item.version !== 'string' || !/^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$/.test(item.version)
     || typeof item.commit !== 'string' || !/^[a-f0-9]{40}$/.test(item.commit) || typeof item.tree !== 'string' || !/^[a-f0-9]{40}$/.test(item.tree)
     || !Number.isSafeInteger(item.schemaVersion) || Number(item.schemaVersion) < 1
-    || artifact.fileName !== 'FocusFlow-' + item.version + '-x64.exe' || !Number.isSafeInteger(artifact.bytes) || Number(artifact.bytes) < 1
+    || artifact.fileName !== 'NorthStar-' + item.version + '-x64.exe' || !Number.isSafeInteger(artifact.bytes) || Number(artifact.bytes) < 1
     || typeof artifact.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(artifact.sha256)
     || JSON.stringify(item.commands) !== JSON.stringify(CANDIDATE_COMMANDS) || !['not-verified','verified-ci'].includes(String(item.installed))
     || item.trust !== 'not-verified-for-official-release' || item.publication !== 'owner-action-required' || !Array.isArray(item.reports)
@@ -52,7 +52,7 @@ export async function collectInstalledEvidence(artifacts: string, commit: string
   return reports;
 }
 export async function writeCandidate(directory: string, input: Omit<CandidateManifest, 'installer' | 'format' | 'trust' | 'publication'>) {
-  const root = await realpath(directory), fileName = 'FocusFlow-' + input.version + '-x64.exe';
+  const root = await realpath(directory), fileName = 'NorthStar-' + input.version + '-x64.exe';
   parseCandidate({ ...input, format: 'focusflow-candidate-1', installer: { fileName, bytes: 1, sha256: '0'.repeat(64) },
     trust: 'not-verified-for-official-release', publication: 'owner-action-required' });
   const manifest = parseCandidate({ ...input, format: 'focusflow-candidate-1', installer: { fileName, ...await digestArtifact(root, fileName) },

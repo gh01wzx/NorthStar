@@ -1,4 +1,4 @@
-// A note is what FocusFlow hands to the owner's own AI app. FocusFlow never calls a model: it fills in
+// A note is what NorthStar hands to the owner's own AI app. NorthStar never calls a model: it fills in
 // the note, the owner sends it, and the answer comes back as text that only suggests.
 
 export const AI_APPS = ['claude', 'chatgpt'] as const;

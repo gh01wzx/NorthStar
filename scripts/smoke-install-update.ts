@@ -23,10 +23,10 @@ assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted', 'Do not install ex
 assert.ok(process.argv[2] && process.argv[3], 'Provide baseline and candidate installers.');
 const baseline = resolve(process.argv[2]!);
 const candidate = resolve(process.argv[3]!);
-// The installers are named after their versions, such as FocusFlow-1.2.3-x64.exe.
+// The installers are named after their versions, such as NorthStar-1.2.3-x64.exe.
 const versionOf = (file: string) => {
-  const found = /^FocusFlow-(\d+\.\d+\.\d+)-x64\.exe$/.exec(basename(file))?.[1];
-  assert.ok(found, 'Name each installer FocusFlow-VERSION-x64.exe.');
+  const found = /^NorthStar-(\d+\.\d+\.\d+)-x64\.exe$/.exec(basename(file))?.[1];
+  assert.ok(found, 'Name each installer NorthStar-VERSION-x64.exe.');
   return found;
 };
 const baselineVersion = versionOf(baseline), candidateVersion = versionOf(candidate);
@@ -58,7 +58,7 @@ async function install(installer: string) {
   assert.equal(application, undefined, 'Close the owned app before replacing its binaries.');
   const result = await runInstallerProcess(installer, ['/S', '/D=' + installation], setupEnvironment);
   installerRuns.push({ installer: basename(installer), ...result,
-    executablePresent: existsSync(join(installation, 'FocusFlow.exe')),
+    executablePresent: existsSync(join(installation, 'NorthStar.exe')),
     packagePresent: existsSync(join(installation, 'resources', 'app.asar')) });
   await writeFile(join(artifacts, 'installer-processes.json'), JSON.stringify(installerRuns, null, 2));
   assert.equal(result.spawnFailed, false, 'Installer process could not start.');
@@ -67,7 +67,7 @@ async function install(installer: string) {
   assert.equal(result.code, 0, 'Installer parent must report a successful exit.');
 }
 async function launch(version: string) {
-  application = await electron.launch({ executablePath: join(installation, 'FocusFlow.exe'), env: environment, timeout: 30000 });
+  application = await electron.launch({ executablePath: join(installation, 'NorthStar.exe'), env: environment, timeout: 30000 });
   let shutdownOutput = '';
   application.process().stdout?.on('data', (chunk: Buffer) => {
     shutdownOutput += chunk.toString('utf8');
@@ -129,7 +129,7 @@ try {
   mark('install-baseline');
   await install(baseline);
   mark('reject-invalid-launch');
-  await checkInvalidLaunch(join(installation, 'FocusFlow.exe'), environment);
+  await checkInvalidLaunch(join(installation, 'NorthStar.exe'), environment);
   assert.equal(existsSync(profile), false, 'Invalid launch must not create task data.');
   mark('launch-baseline');
   let page = await launch(baselineVersion);

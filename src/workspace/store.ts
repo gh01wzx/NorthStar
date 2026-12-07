@@ -13,7 +13,7 @@ import { commandIds, occurrenceId } from '../shared/workspace-ids.ts';
 import { calendarTimeZone, workspaceDate } from '../shared/calendar.ts';
 
 export class WorkspaceSwitching extends Error {
-  constructor() { super('FocusFlow is switching data. Open it again before saving.'); }
+  constructor() { super('NorthStar is switching data. Open it again before saving.'); }
 }
 
 export async function openWorkspaceStore(path: string, clock: () => Date = () => new Date(), replica = false) {

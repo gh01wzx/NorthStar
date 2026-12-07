@@ -4,7 +4,7 @@ import type { TaskDraft, TaskResolution, TaskView } from '../shared/tasks.ts';
 
 export function createTaskClient(transport: typeof fetch = fetch) {
   async function request(path: string, value?: unknown): Promise<TaskView> {
-    const payload = await requestJson(transport, path, jsonOptions(value), 'Could not save. Please try again.', 'Could not read local tasks. Restart FocusFlow and try again.');
+    const payload = await requestJson(transport, path, jsonOptions(value), 'Could not save. Please try again.', 'Could not read local tasks. Restart NorthStar and try again.');
     const view = typeof payload === 'object' && payload !== null && 'view' in payload ? payload.view : payload;
     return parseTaskView(view);
   }

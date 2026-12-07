@@ -1,6 +1,6 @@
 # Architecture
 
-FocusFlow runs three parts on the host computer: a React interface, a local HTTP service on the loopback address, and SQLite. Electron picks the data profile, starts the service and opens the window. `npm run start:web` runs the same service for a browser. The interface talks to the service only through typed clients. Besides React, the interface uses only the Motion animation library. The Inter font is copied from its package at build time and served locally.
+NorthStar runs three parts on the host computer: a React interface, a local HTTP service on the loopback address, and SQLite. Electron picks the data profile, starts the service and opens the window. `npm run start:web` runs the same service for a browser. The interface talks to the service only through typed clients. Besides React, the interface uses only the Motion animation library. The Inter font is copied from its package at build time and served locally.
 
 ## Code map
 
@@ -62,7 +62,7 @@ The active timer is one database row. Stopping it and recording the activity use
 - Repeats follow the local calendar. Monthly repeats keep their day, or the last day of a shorter month. The store catches up missed periods before it answers task requests.
 - Logs carry minutes or counts and the rate at the time. Points and logs are written in one transaction.
 - Reviews are worked out from saved records when opened; only week notes are stored. `stats.ts` holds the statistics and knows nothing about habits. `insights.ts` turns records into achievements and patterns without reading the clock or the database. Pattern tests use 182 days, keep the newest 56 to confirm, and share one Benjamini-Hochberg correction. `runsOf` is the one rule for runs.
-- The AI folder is the only automatic way Personal data leaves the profile, and only as local files in a folder the owner picked. FocusFlow writes only inside its own `FocusFlow-AI` folder and never writes to its `ai` subfolder.
+- The AI folder is the only automatic way Personal data leaves the profile, and only as local files in a folder the owner picked. NorthStar writes only inside its own `FocusFlow-AI` folder and never writes to its `ai` subfolder.
 - Personal data never goes into a project's note, except the book's note: the project's habits and their hours.
 
 ## Projects
@@ -79,7 +79,7 @@ The active timer is one database row. Stopping it and recording the activity use
 
 ## Notes for AI apps
 
-FocusFlow calls no model. The interface writes a note from project data in the chosen language.
+NorthStar calls no model. The interface writes a note from project data in the chosen language.
 
 - A plain conversation needs no folder. A short note goes in the link; a longer one is copied. Only Claude supports a link that fills in a conversation; for ChatGPT the note is copied.
 - A note answered in a file gets its own folder outside every profile (see [data paths](DEVELOPMENT.md#data-paths)), so the AI app sees that note and no data. Its id is in `ai_notes`. Notes are removed after use, or after 30 days.
@@ -91,7 +91,7 @@ Tables from the earlier in-app AI planning and coding stay in the database, beca
 
 ## GitHub
 
-A step is sent as one Issue after the owner has read it, with saved receipts. A lost reply is checked against GitHub before another write. When **All projects** opens, at most every five minutes per step, FocusFlow looks for a pull request that closes the Issue. An open one can move the step to Review. A merge into the verified default branch completes the step once the linked Issue is closed. The GitHub sign-in uses the system's protected storage, apart from project data. See [Connecting GitHub](GITHUB_CONNECTION.md).
+A step is sent as one Issue after the owner has read it, with saved receipts. A lost reply is checked against GitHub before another write. When **All projects** opens, at most every five minutes per step, NorthStar looks for a pull request that closes the Issue. An open one can move the step to Review. A merge into the verified default branch completes the step once the linked Issue is closed. The GitHub sign-in uses the system's protected storage, apart from project data. See [Connecting GitHub](GITHUB_CONNECTION.md).
 
 ## Changing the code
 

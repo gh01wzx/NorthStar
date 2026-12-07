@@ -1,11 +1,11 @@
 # Product baseline
 
-What FocusFlow is, and the decisions it keeps. The owner's latest decisions win over anything older. Their history is in GitHub Issues.
+What NorthStar is, and the decisions it keeps. The owner's latest decisions win over anything older. Their history is in GitHub Issues.
 
 ## Product
 
 - A desktop app for one person, on Windows and macOS. Data stays on the computer. No account.
-- Runs from source with `Start-FocusFlow.cmd` or `Start-FocusFlow.command`, or installed from a GitHub release. Both use the same everyday data. `--review NAME` opens a separate workspace that starts empty.
+- Runs from source with `Start-NorthStar.cmd` or `Start-NorthStar.command`, or installed from a GitHub release. Both use the same everyday data. `--review NAME` opens a separate workspace that starts empty.
 - Easy every day: it opens fast, shows the next thing to do, and shows details only when asked.
 - Personal opens on Today. Projects opens on the one step in front of each project.
 - The source is public. Personal data and credentials stay private.
@@ -30,7 +30,7 @@ These choices follow what people tend to like across cultures. The effects are s
 - Repeating tasks: daily, weekly, monthly, quarterly or yearly. A missed period is recorded once; missed occurrences do not pile up.
 - Habits with a plan: cue, time, place, two-minute version, pairing, identity and a daily goal.
 - Reviews by day, week, month and year lead with what was achieved and never shame a bad day. Showing up, keeping up and reaching the goal are separate; below the goal is not "not done". A change is named only when it is more than chance. No review claims a cause.
-- AI analysis happens outside FocusFlow. FocusFlow only writes files to a folder the owner picks, off by default. One **Ask AI** button in Reviews opens the owner's AI app there. There is no other AI in Personal.
+- AI analysis happens outside NorthStar. NorthStar only writes files to a folder the owner picks, off by default. One **Ask AI** button in Reviews opens the owner's AI app there. There is no other AI in Personal.
 - Simple reminders: at a habit's planned time until it is checked in, and one evening note for habits still open.
 
 ## Projects
@@ -61,7 +61,7 @@ How projects work:
 
 ## AI and GitHub
 
-FocusFlow is not an AI app. It uses no API and no key. It hands a note to the AI desktop app the owner already has, and reads back text.
+NorthStar is not an AI app. It uses no API and no key. It hands a note to the AI desktop app the owner already has, and reads back text.
 
 1. The owner starts everything with a click and presses send in the AI app, where the model and limits are chosen.
 2. Everything works without AI. In a project, AI only looks things up, with sources, and points at up to three gaps, after the owner has written something. It never writes an answer, proposes a path, or changes or deletes anything. The owner ticks what to keep.
@@ -71,7 +71,7 @@ FocusFlow is not an AI app. It uses no API and no key. It hands a note to the AI
 6. Only a merged pull request makes a GitHub step Done. Other steps are Done when the owner says so.
 7. A note holds one project. Of Personal, only the book's note holds anything: the project's habits and hours per week.
 
-FocusFlow never presses send, drives another app's window, starts the next step by itself, or uses a subscription in the background.
+NorthStar never presses send, drives another app's window, starts the next step by itself, or uses a subscription in the background.
 
 ## Delivery
 
@@ -86,4 +86,4 @@ FocusFlow never presses send, drives another app's window, starts the next step 
 
 - Personal works across days and restarts: repeating tasks reset correctly, one-off tasks stay open and data persists.
 - A project can be thought through, locked, worked on, decided at its crossings and looked back on, with or without AI.
-- FocusFlow can improve itself: a step goes to GitHub and to the owner's AI app, and is Done after its merge is seen.
+- NorthStar can improve itself: a step goes to GitHub and to the owner's AI app, and is Done after its merge is seen.

@@ -47,7 +47,7 @@ export function ReminderSettings({ care }: { care: Care }) {
     <section className="settings-section" aria-labelledby="settings-start">
       <h3 id="settings-start">{t("Start and reminders")}</h3>
       {status && status.loginItem !== null && <label className="toggle-row"><input type="checkbox" checked={!!status.loginItem} disabled={care.busy}
-        onChange={event => void care.run(() => saveCarePreferences({ loginItem: event.target.checked }))} />{t("Start FocusFlow quietly when I sign in to this computer")}</label>}
+        onChange={event => void care.run(() => saveCarePreferences({ loginItem: event.target.checked }))} />{t("Start NorthStar quietly when I sign in to this computer")}</label>}
       <label className="toggle-row"><input type="checkbox" checked={!!status?.reminders} disabled={care.busy || !status}
         onChange={event => void care.run(() => saveCarePreferences({ reminders: event.target.checked }))} />{t("Remind me of habits at their planned time")}</label>
       <p className="group-note">{t("A reminder comes at a habit's planned time until it is checked in, and at 8 PM for habits still open. Paused habits stay quiet.")}</p>
@@ -72,11 +72,11 @@ function DataFile({ care, status }: { care: Care; status: CareStatus }) {
     <h3 id="settings-data-file">{t("Data file")}</h3>
     <p className="group-note">{t(status.defaultData ? "Your tasks, habits and settings are one file in the default folder:" : "Your tasks, habits and settings are one file in:")}</p>
     <p className="care-path">{status.dataFile}</p>
-    {restarting ? <p role="status" className="care-message">{t("Restarting FocusFlow...")}</p>
+    {restarting ? <p role="status" className="care-message">{t("Restarting NorthStar...")}</p>
       : move ? <div className="care-confirm" role="group" aria-label={t("Use this folder")}>
         <p className="care-path">{move.directory}</p>
-        <p>{move.existing ? t("This folder already has FocusFlow data, last changed {0}.", when(move.existing))
-          : t("FocusFlow copies your data here with a verified backup, then restarts. The current folder keeps its copy.")}</p>
+        <p>{move.existing ? t("This folder already has NorthStar data, last changed {0}.", when(move.existing))
+          : t("NorthStar copies your data here with a verified backup, then restarts. The current folder keeps its copy.")}</p>
         {move.existing && <p className="group-note">{t("Replacing keeps the data that was there as a backup file in its backups folder.")}</p>}
         <div className="actions">
           <button type="button" className="secondary-button" disabled={care.busy} onClick={() => setMove(null)}>{t("Cancel")}</button>
@@ -88,7 +88,7 @@ function DataFile({ care, status }: { care: Care; status: CareStatus }) {
       </div>
       : incoming ? <div className="care-confirm" role="group" aria-label={t("Import this file")}>
         <p className="care-path">{incoming.file}</p>
-        <p>{t("Import the checked copy of this file, last changed {0}? Your current data is kept in the backups folder, then FocusFlow restarts.", when(incoming.changedAt))}</p>
+        <p>{t("Import the checked copy of this file, last changed {0}? Your current data is kept in the backups folder, then NorthStar restarts.", when(incoming.changedAt))}</p>
         <div className="actions">
           <button type="button" className="secondary-button" disabled={care.busy} onClick={() => { void care.run(() => cancelImport(incoming)); setIncoming(null); }}>{t("Cancel")}</button>
           <button type="button" className="primary" disabled={care.busy} onClick={() => void apply(() => importData(incoming))}>{t("Import and restart")}</button>
@@ -117,9 +117,9 @@ export function DataSettings({ care }: { care: Care }) {
       <h3 id="settings-backups">{t("Backups")}</h3>
       <div className="field-stack"><label htmlFor="settings-backup-mode">{t("Back up")}</label><select id="settings-backup-mode" value={status.backupMode} disabled={care.busy}
         onChange={event => void care.run(() => saveCarePreferences({ backupMode: event.target.value === 'quit' ? 'quit' : 'daily' }))}>
-        <option value="daily">{t("Once a day")}</option><option value="quit">{t("Each time FocusFlow quits")}</option>
+        <option value="daily">{t("Once a day")}</option><option value="quit">{t("Each time NorthStar quits")}</option>
       </select></div>
-      <p className="group-note">{t("FocusFlow keeps the last 30 backups beside your data.")}{' '}
+      <p className="group-note">{t("NorthStar keeps the last 30 backups beside your data.")}{' '}
         {status.lastBackup ? t("Last backup: {0}.", when(status.lastBackup)) : t("No backup yet.")}</p>
       <div className="actions">
         <button type="button" className="secondary-button" disabled={care.busy} onClick={() => void care.run(backupNow, () => t('Backup saved.'))}>{t("Back up now")}</button>
@@ -144,7 +144,7 @@ export function DataSettings({ care }: { care: Care }) {
     </section>
     {status.savedKeys && <section className="settings-section" aria-labelledby="settings-keys">
       <h3 id="settings-keys">{t("Keys from earlier versions")}</h3>
-      <p className="group-note">{t("Earlier versions of FocusFlow saved AI keys or a Codex sign-in, protected by your operating system. Nothing uses them any more.")}</p>
+      <p className="group-note">{t("Earlier versions of NorthStar saved AI keys or a Codex sign-in, protected by your operating system. Nothing uses them any more.")}</p>
       <div className="actions"><button type="button" className="danger-button" disabled={care.busy} onClick={() => void care.run(removeSavedKeys, () => t('Deleted.'))}>{t("Delete them")}</button></div>
     </section>}
     <Feedback care={care} />

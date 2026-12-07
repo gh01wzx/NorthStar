@@ -3,11 +3,11 @@ import type { BrowserWindow } from 'electron';
 import { TRAY_ICON, TRAY_TEMPLATE } from './tray-icon.ts';
 
 const labels = {
-  en: { open: 'Open FocusFlow', quit: 'Quit FocusFlow', still: 'FocusFlow is still running. Use the tray icon to open or quit it.' },
-  'zh-CN': { open: '\u6253\u5f00 FocusFlow', quit: '\u9000\u51fa FocusFlow', still: 'FocusFlow \u4ecd\u5728\u540e\u53f0\u8fd0\u884c\u3002\u53ef\u5728\u6258\u76d8\u56fe\u6807\u4e2d\u6253\u5f00\u6216\u9000\u51fa\u3002' },
+  en: { open: 'Open NorthStar', quit: 'Quit NorthStar', still: 'NorthStar is still running. Use the tray icon to open or quit it.' },
+  'zh-CN': { open: '\u6253\u5f00 NorthStar', quit: '\u9000\u51fa NorthStar', still: 'NorthStar \u4ecd\u5728\u540e\u53f0\u8fd0\u884c\u3002\u53ef\u5728\u6258\u76d8\u56fe\u6807\u4e2d\u6253\u5f00\u6216\u9000\u51fa\u3002' },
 };
 
-// Closing the window keeps FocusFlow running in the Windows notification area or the macOS
+// Closing the window keeps NorthStar running in the Windows notification area or the macOS
 // menu bar. Quit from the tray menu, or with Cmd+Q on a Mac, ends it.
 export function keepInTray(window: BrowserWindow, options: { origin: string; title: string; onQuit(): void }) {
   const data = (process.platform === 'darwin' ? TRAY_TEMPLATE : TRAY_ICON).split(',')[1]!;
@@ -48,7 +48,7 @@ export function keepInTray(window: BrowserWindow, options: { origin: string; tit
     void refresh();
     if (process.platform === 'win32' && !told) {
       told = true;
-      tray.displayBalloon({ title: 'FocusFlow', content: text.still });
+      tray.displayBalloon({ title: 'NorthStar', content: text.still });
     }
   });
   // Reminders: a tray balloon on Windows, which needs no installed shortcut, and a system

@@ -78,7 +78,7 @@ export function parseTrail(value: unknown): TrailEntry[] {
   return value as TrailEntry[];
 }
 export function parseProjectView(value: unknown): ProjectView {
-  const fail = () => new Error('Could not read your projects. Restart FocusFlow and try again.');
+  const fail = () => new Error('Could not read your projects. Restart NorthStar and try again.');
   if (!record(value) || !Array.isArray(value.projects) || !value.projects.every(project)
     || !Array.isArray(value.milestones) || !value.milestones.every(milestone)
     || !Array.isArray(value.tickets) || !value.tickets.every(ticket)

@@ -19,7 +19,7 @@ const BACKUP_ERROR = 'The backup could not be saved. Check the data folder and t
 // What only the desktop app can do. The browser development service has none of them.
 export interface DesktopHooks {
   chooseFolder?(): Promise<string | null>;
-  // Asks where to save a file with this name, or which FocusFlow data file to open.
+  // Asks where to save a file with this name, or which NorthStar data file to open.
   saveFile?(name: string): Promise<string | null>;
   openFile?(): Promise<string | null>;
   reveal?(path: string): void;
@@ -52,7 +52,7 @@ const inside = (child: string, parent: string) => {
 };
 const changedAt = (file: string) => stat(file).then(value => value.mtime.toISOString(), () => null);
 function inspect(path: string): void {
-  try { inspectDataFile(path); } catch (error) { throw new CareInputError(error instanceof DataFileError ? error.message : 'This file could not be opened as FocusFlow data.'); }
+  try { inspectDataFile(path); } catch (error) { throw new CareInputError(error instanceof DataFileError ? error.message : 'This file could not be opened as NorthStar data.'); }
 }
 async function fileIdentity(path: string): Promise<string> {
   const parts = await Promise.all(['', '-wal', '-journal'].map(suffix => fileDigest(path + suffix).catch((error: unknown) => {
@@ -98,8 +98,9 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
       canMoveData: !!desktop.dataLocation, canReveal: !!desktop.reveal, canImport: !!desktop.dataLocation && !!desktop.openFile,
       savedKeys: !!desktop.savedKeys?.exist() };
   }
-  // A folder that already has FocusFlow data is used as it is. An empty folder receives the data; any
-  // other folder gets a FocusFlow folder inside it, so the data never mixes with other files.
+  // A folder that already has NorthStar data is used as it is. An empty folder receives the data; any
+  // other folder gets a FocusFlow folder inside it, so the data never mixes with other files. The folder keeps
+  // the first name of the app, so choosing the same place again finds it.
   async function planMove(folder: string, exact: boolean): Promise<DataMove> {
     if (same(folder, paths.data)) throw new CareInputError('Your data is already in this folder.');
     if (inside(folder, paths.data)) throw new CareInputError('Choose a folder outside the current data folder.');
@@ -107,7 +108,7 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
     const target = exact || await changedAt(join(folder, DATA_FILE)) || await empty(folder) ? resolve(folder) : join(resolve(folder), 'FocusFlow');
     const existing = await changedAt(join(target, DATA_FILE));
     if (existing) inspect(join(target, DATA_FILE));
-    else if (!same(target, folder) && !await empty(target)) throw new CareInputError('Choose an empty folder, or one with FocusFlow data.');
+    else if (!same(target, folder) && !await empty(target)) throw new CareInputError('Choose an empty folder, or one with NorthStar data.');
     const choice = { directory: target, existing, confirmation: randomUUID() };
     pendingMove = { choice, identity: await fileIdentity(join(target, DATA_FILE)) };
     return choice;
@@ -213,7 +214,7 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
     async exportData(format: unknown): Promise<{ files: string[] }> {
       if (format !== 'json' && format !== 'csv' && format !== 'file') throw new CareInputError('Choose JSON, CSV or a data file.');
       const stampOfExport = stamp();
-      const name = `FocusFlow-${stampOfExport}.focusflow`;
+      const name = `NorthStar-${stampOfExport}.focusflow`;
       const target = format !== 'file' ? null : desktop.saveFile ? await desktop.saveFile(name) : join(exportsDirectory, name);
       if (format === 'file' && !target) return { files: [] };
       return serial(async () => {
@@ -265,7 +266,7 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
       if (!file) return null;
       if (same(file, join(paths.data, DATA_FILE))) throw new CareInputError('This is the data file in use.');
       return serial(async () => {
-        if (restarting) throw new CareInputError('FocusFlow is switching data. Open it again before saving.');
+        if (restarting) throw new CareInputError('NorthStar is switching data. Open it again before saving.');
         if (pendingImport) await rm(pendingImport.path, { force: true });
         pendingImport = null;
         const confirmation = randomUUID(), path = join(paths.data, 'import-' + confirmation + '.tmp');
@@ -278,7 +279,7 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
           return choice;
         } catch (error) {
           await rm(path, { force: true });
-          throw error instanceof CareInputError ? error : new CareInputError('This file could not be opened as FocusFlow data.');
+          throw error instanceof CareInputError ? error : new CareInputError('This file could not be opened as NorthStar data.');
         }
       });
     },
@@ -306,7 +307,7 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
         }
         catch (error) {
           end();
-          throw error instanceof CareInputError ? error : new CareInputError('This file could not be opened as FocusFlow data.');
+          throw error instanceof CareInputError ? error : new CareInputError('This file could not be opened as NorthStar data.');
         }
         pendingImport = null;
         return restart(location);

@@ -18,7 +18,7 @@ import { completeManualProject, verifyCompletedManualProject } from './manual-pr
 import { addPersonalTask, fillTaskWindow, waitForPersonalReady } from './task-window-ui.ts';
 
 const argument = process.argv[2];
-assert.ok(argument, 'Provide the installed FocusFlow executable.');
+assert.ok(argument, 'Provide the installed NorthStar executable.');
 const executable = resolve(argument);
 const recovery = process.argv.includes('--recovery');
 const manualCompletion = process.argv.includes('--manual-completion');

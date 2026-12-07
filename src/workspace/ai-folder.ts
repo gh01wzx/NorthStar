@@ -13,7 +13,7 @@ const MONTH = /^\d{4}-(?:0[1-9]|1[0-2])$/;
 const TEXT_LIMIT = 200_000;
 interface Settings { aiFolder: string; aiHideTitles: boolean; aiWritten: string; aiFormat: number; aiError: string }
 
-// Files an AI tool of the owner's choice can read. FocusFlow only writes them, and only after a
+// Files an AI tool of the owner's choice can read. NorthStar only writes them, and only after a
 // folder was chosen. It never sends them anywhere or starts an AI, and reads back only the written
 // analysis, as plain text.
 export function createAiFolder(insights: Insights, settings: { read(): unknown; save(change: Partial<Settings>): void }, chooseFolder?: () => Promise<string | null>,
@@ -34,15 +34,15 @@ export function createAiFolder(insights: Insights, settings: { read(): unknown; 
     const { aiFolder, aiHideTitles, aiWritten, aiError } = saved();
     return { folder: aiFolder, hideTitles: aiHideTitles, written: aiWritten || null, canChoose: !!chooseFolder, canReveal: !!reveal, ...(aiError ? { error: aiError } : {}) };
   }
-  // Only a folder FocusFlow made, or an empty one, is written to. A link could lead elsewhere.
+  // Only a folder NorthStar made, or an empty one, is written to. A link could lead elsewhere.
   async function own(folder: string): Promise<void> {
     const info = await lstat(folder).catch(() => null);
-    if (info && (!info.isDirectory() || info.isSymbolicLink())) throw new CareInputError('Choose a folder that FocusFlow can write to.');
+    if (info && (!info.isDirectory() || info.isSymbolicLink())) throw new CareInputError('Choose a folder that NorthStar can write to.');
     const names = info ? await readdir(folder) : [];
     if (names.length && !names.includes(MARK)) throw new CareInputError('That folder already has a FocusFlow-AI folder with other files. Choose another folder.');
     for (const part of ['', 'data', 'reports', 'ai']) {
       const path = join(folder, part), found = await lstat(path).catch(() => null);
-      if (found?.isSymbolicLink()) throw new CareInputError('Choose a folder that FocusFlow can write to.');
+      if (found?.isSymbolicLink()) throw new CareInputError('Choose a folder that NorthStar can write to.');
       await mkdir(path, { recursive: true });
     }
   }
@@ -84,7 +84,7 @@ export function createAiFolder(insights: Insights, settings: { read(): unknown; 
       'goals.csv': [hide ? [] : goals, ['title', 'quarter', 'status']],
       ...projects(hide),
     };
-    await put(join(folder, MARK), 'FocusFlow writes this folder. Only the ai folder is yours and your AI tool\'s.\n');
+    await put(join(folder, MARK), 'NorthStar writes this folder. Only the ai folder is yours and your AI tool\'s.\n');
     const csv = Object.entries(tables).map(([file, [rows, columns]]) => [file, toCsv(rows, columns)] as const);
     const reportFolder = join(folder, 'reports');
     const oldReports = (await readdir(reportFolder)).filter(file => file.endsWith('.md') && MONTH.test(file.slice(0, -3)));
@@ -117,7 +117,7 @@ export function createAiFolder(insights: Insights, settings: { read(): unknown; 
       const folder = basename(resolve(chosen)) === NAME ? resolve(chosen) : join(resolve(chosen), NAME);
       return serial(async () => {
         await own(folder);
-        await put(join(folder, MARK), 'FocusFlow writes this folder. Only the ai folder is yours and your AI tool\'s.\n');
+        await put(join(folder, MARK), 'NorthStar writes this folder. Only the ai folder is yours and your AI tool\'s.\n');
         settings.save({ aiFolder: folder, aiWritten: '', aiError: '' });
         return status();
       });

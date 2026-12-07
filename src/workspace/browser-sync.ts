@@ -47,7 +47,7 @@ export function createBrowserSync(store: Awaited<ReturnType<typeof openWorkspace
     const change = parseBrowserChange(fields.change);
     const current = host.head();
     if (fields.authority !== current.authority) throw new HttpError(412, 'The Mac workspace changed.');
-    if (fields.version !== current.version) throw new HttpError(426, 'Update FocusFlow before syncing this device.');
+    if (fields.version !== current.version) throw new HttpError(426, 'Update NorthStar before syncing this device.');
     if (!change || !sharedRoute('POST', change.path) || change.at > now().getTime() + 300_000 || change.at < 0) {
       throw new HttpError(400, 'This browser change could not be read.');
     }

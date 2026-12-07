@@ -142,7 +142,7 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
     if (config.enabled && !listener && !stopping && networkFor(config.address)) {
       try { certificate = await currentCertificate(profile, config.address); }
       catch {
-        error = 'Could not prepare the FocusFlow network certificate.';
+        error = 'Could not prepare the NorthStar network certificate.';
         return status();
       }
       refreshBrowser();

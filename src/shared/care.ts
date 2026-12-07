@@ -10,7 +10,7 @@ export interface CareStatus {
   folder: string;
   folderError: string;
   canChooseFolder: boolean;
-  // Whether FocusFlow starts in the tray at login, or null where that is not available.
+  // Whether NorthStar starts in the tray at login, or null where that is not available.
   loginItem: boolean | null;
   reminders: boolean;
   // The data file in use, and what the everyday desktop app can do with it.
@@ -23,7 +23,7 @@ export interface CareStatus {
   savedKeys: boolean;
 }
 
-// A folder chosen for the data, before it is used. `existing` is when the FocusFlow data already
+// A folder chosen for the data, before it is used. `existing` is when the NorthStar data already
 // there last changed, or null when the folder has none.
 export interface DataMove { directory: string; existing: string | null; confirmation: string }
 export type DataMoveMode = 'copy' | 'switch' | 'replace';

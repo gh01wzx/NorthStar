@@ -99,7 +99,7 @@ export function createLinkedWorkService(repository: LinkedWorkRepository, projec
       catch { throw new LinkedWorkError('Could not recheck GitHub. Your local fields are unchanged.'); }
       if (!same(remote, before.remote)) throw new LinkedWorkError('GitHub changed after the comparison. Refresh before choosing its fields.');
       const fields = issueFields(remote, id);
-      if (!fields) throw new LinkedWorkError('This Issue does not use the recognized FocusFlow fields. Keep local text or correct the Issue on GitHub first.');
+      if (!fields) throw new LinkedWorkError('This Issue does not use the recognized NorthStar fields. Keep local text or correct the Issue on GitHub first.');
       transaction(now => { consent(id, input); invalidate(id); projects.editTicket(id, fields, now.toISOString()); repository.baseline(id, fields); });
       return state(id);
     },

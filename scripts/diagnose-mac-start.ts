@@ -28,7 +28,7 @@ try {
     });
     lines.on('line', line => {
       console.log(line);
-      if (line === 'FocusFlow review window ready') { clearTimeout(timeout); resolve(); }
+      if (line === 'NorthStar review window ready') { clearTimeout(timeout); resolve(); }
     });
   });
   if (!child.pid || await processStamp(child.pid) !== stamp) throw new Error('Could not confirm the Mac preview process.');

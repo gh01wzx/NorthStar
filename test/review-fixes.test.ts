@@ -59,7 +59,7 @@ test('data inspection reads each file and accepts an extra ordinary index withou
   const before = await checksum(valid);
   assert.equal(inspectDataFile(valid), SCHEMA_VERSION);
   assert.equal(inspectDataFile(valid), SCHEMA_VERSION);
-  assert.throws(() => inspectDataFile(incomplete), { message: 'This file has incomplete FocusFlow data.' });
+  assert.throws(() => inspectDataFile(incomplete), { message: 'This file has incomplete NorthStar data.' });
   assert.equal(await checksum(valid), before);
 });
 
@@ -76,7 +76,7 @@ test('an unexpected project folder error returns a general message and logs its 
       method: 'POST', headers: { Origin: server.origin, 'Content-Type': 'application/json' }, body: '{}',
     });
     assert.equal(result.status, 500);
-    assert.deepEqual(await result.json(), { error: 'Something went wrong. Try again, and restart FocusFlow if it keeps happening.' });
+    assert.deepEqual(await result.json(), { error: 'Something went wrong. Try again, and restart NorthStar if it keeps happening.' });
     // The cause stays on this computer, in the profile's log, and never in the answer.
     let log = '';
     for (let attempt = 0; attempt < 50 && !log.includes('Synthetic'); attempt++) {

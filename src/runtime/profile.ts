@@ -15,12 +15,13 @@ export function productName(): string {
       if (typeof name === 'string' && /^[^/\\:*?"<>|]{1,60}$/.test(name.trim())) return name.trim();
     } catch { /* Not at this depth. */ }
   }
-  return 'FocusFlow';
+  return 'NorthStar';
 }
 // The folder that holds everything of the app: every profile with its data and backups, and the notes for AI
 // apps. On a Mac it is Documents/tools data/<the name of the app>. After the app got a new name, the folder of
 // the earlier name is found by its mark and used where it is, so nothing is lost or moved.
 export function productRoot(fallback?: string, home = homedir(), platform: NodeJS.Platform = process.platform, name = productName()): string {
+  // Windows keeps the folder of the first name, FocusFlow, so a new name never moves the data.
   if (platform !== 'darwin') return join(localDataDirectory(fallback), 'FocusFlow');
   const tools = join(home, 'Documents', 'tools data'), named = join(tools, name);
   const marked = (folder: string) => {
@@ -35,7 +36,7 @@ export function productRoot(fallback?: string, home = homedir(), platform: NodeJ
   } catch (error) {
     if (!(error instanceof Error) || !('code' in error) || error.code !== 'ENOENT') throw error;
   }
-  if (folders.length > 1) throw new Error('More than one FocusFlow data folder was found. Keep both until the active folder is verified.');
+  if (folders.length > 1) throw new Error('More than one NorthStar data folder was found. Keep both until the active folder is verified.');
   return folders[0] ?? named;
 }
 // Makes the Mac folder on the first start and marks it. What an earlier version kept in Application Support is

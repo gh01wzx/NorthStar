@@ -1,7 +1,7 @@
 import { readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
-// A FocusFlow started from this checkout's source writes dist/in-use/<process id> and removes it when
+// A NorthStar started from this checkout's source writes dist/in-use/<process id> and removes it when
 // it quits (see src/desktop/main.ts). The app reads its pages from dist while it runs, so a build
 // must not delete dist under it. A mark left by a crash names a process that has ended and is removed.
 export async function buildInUse(project: string): Promise<string | null> {

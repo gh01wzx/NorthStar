@@ -32,7 +32,7 @@ jobs:
           if gh release view "$TAG" > /dev/null 2>&1; then
             test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = "true" || { echo "$TAG is already published."; exit 1; }
           else
-            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "FocusFlow $TAG" --notes "Release notes follow."
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "NorthStar $TAG" --notes "Release notes follow."
           fi
   build:
     needs: prepare
@@ -42,12 +42,12 @@ jobs:
         include:
           - os: windows-latest
             script: package:windows
-            app: release/win-unpacked/FocusFlow.exe
-            file: release/FocusFlow-*-x64.exe
+            app: release/win-unpacked/NorthStar.exe
+            file: release/NorthStar-*-x64.exe
           - os: macos-15
             script: package:mac
-            app: release/mac-arm64/FocusFlow.app/Contents/MacOS/FocusFlow
-            file: release/FocusFlow-*-arm64.dmg
+            app: release/mac-arm64/NorthStar.app/Contents/MacOS/NorthStar
+            file: release/NorthStar-*-arm64.dmg
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:

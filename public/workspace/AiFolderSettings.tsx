@@ -4,7 +4,7 @@ import type { AiFolderStatus } from '../../src/shared/ai-folder.ts';
 import { chooseAiFolder, clearAiFolder, hideAiTitles, openAiFolder, readAiFolder } from '../../src/client/insights.ts';
 import { updateAiFolder } from './ai-texts.ts';
 
-// Off until a folder is chosen. FocusFlow writes the files and never sends them.
+// Off until a folder is chosen. NorthStar writes the files and never sends them.
 export function AiFolderSettings() {
   const [status, setStatus] = useState<AiFolderStatus | null>(null);
   const [busy, setBusy] = useState(false);
@@ -20,7 +20,7 @@ export function AiFolderSettings() {
   const update = () => run(updateAiFolder, t('AI files updated.'));
   return <section className="settings-section" aria-labelledby="settings-ai-folder">
     <h3 id="settings-ai-folder">{t("Files for AI analysis")}</h3>
-    <p className="group-note">{t("Writes your records, the monthly reports and fixed instructions to a folder that Claude Code, Codex, the ChatGPT app or DeepSeek Harness can read. FocusFlow itself sends nothing; the AI you open there sends what it reads to its own provider.")}</p>
+    <p className="group-note">{t("Writes your records, the monthly reports and fixed instructions to a folder that Claude Code, Codex, the ChatGPT app or DeepSeek Harness can read. NorthStar itself sends nothing; the AI you open there sends what it reads to its own provider.")}</p>
     {status?.folder && <p className="care-path">{status.folder}</p>}
     {status && <label className="toggle-row"><input type="checkbox" checked={status.hideTitles} disabled={busy}
       onChange={event => { const hide = event.target.checked; void run(() => hideAiTitles(hide)); }} />{t("Hide titles, notes and goals; use codes such as A01")}</label>}
@@ -31,7 +31,7 @@ export function AiFolderSettings() {
         onClick={() => void run(chooseAiFolder).then(value => { if (value?.folder && !value.written) void update(); })}>{t(status.folder ? "Change folder" : "Choose a folder")}</button>}
       {status?.folder && <button type="button" className="primary" disabled={busy} onClick={() => void update()}>{t("Update now")}</button>}
     </div>
-    {status?.folder && <p className="group-note">{t("Updated once a day while FocusFlow is open. In a cloud folder, the files sync too.")}</p>}
+    {status?.folder && <p className="group-note">{t("Updated once a day while NorthStar is open. In a cloud folder, the files sync too.")}</p>}
     {message && <p role="status" className="care-message">{message}</p>}
     {(error || status?.error) && <p role="alert">{t(error || status!.error!)}</p>}
   </section>;

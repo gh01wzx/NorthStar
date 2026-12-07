@@ -112,7 +112,7 @@ async function download(head: BrowserHead, previous?: BrowserHead): Promise<unkn
 export async function syncBrowserWorkspace(replace = false): Promise<BrowserSyncState> {
   let head = parseBrowserHead(await network('head'));
   const pending = await call<{ version: number; ready: boolean; head: BrowserHead | null; entries: { change: BrowserChange; failure?: unknown }[] }>({ kind: 'pending' });
-  if (head.version !== pending.version) throw new BrowserSyncFailure(426, 'Update FocusFlow on both computers.');
+  if (head.version !== pending.version) throw new BrowserSyncFailure(426, 'Update NorthStar on both computers.');
   if (pending.head && (head.authority !== pending.head.authority || !pending.ready)) {
     if (!replace) throw new BrowserSyncFailure(412, pending.ready
       ? 'The Mac workspace changed. Your copy is still saved on this device.'
@@ -156,8 +156,8 @@ export async function restoreBrowserWorkspace(file: File) {
 export async function exportBrowserWorkspace(full = false, archive?: string) {
   const backup = archive ? { kind: 'export-archived', id: archive, full } : undefined;
   const file = full
-    ? new File([await call<Uint8Array<ArrayBuffer>>(backup ?? { kind: 'export-data' })], archive ? 'FocusFlow-previous-workspace.focusflow' : 'FocusFlow-working-copy.focusflow', { type: 'application/octet-stream' })
-    : new File([JSON.stringify(await call<unknown>(backup ?? { kind: 'export' }))], archive ? 'FocusFlow-previous-workspace.json' : 'FocusFlow-recovery.json', { type: 'application/json' });
+    ? new File([await call<Uint8Array<ArrayBuffer>>(backup ?? { kind: 'export-data' })], archive ? 'NorthStar-previous-workspace.focusflow' : 'NorthStar-working-copy.focusflow', { type: 'application/octet-stream' })
+    : new File([JSON.stringify(await call<unknown>(backup ?? { kind: 'export' }))], archive ? 'NorthStar-previous-workspace.json' : 'NorthStar-recovery.json', { type: 'application/json' });
   if (navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file] }); return; }
     catch (error) { if (error instanceof Error && error.name === 'AbortError') return; }

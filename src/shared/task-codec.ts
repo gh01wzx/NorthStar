@@ -72,7 +72,7 @@ export function parseTaskView(value: unknown): TaskView {
     || !record(value.focus) || !ids(value.focus.today) || !ids(value.focus.tomorrow)
     || !record(value.tickets) || !Object.values(value.tickets).every(isTaskTicket) || !record(value.steps) || !Object.values(value.steps).every(step)
     || !record(value.notes) || !Object.values(value.notes).every(note => typeof note === 'string')) {
-    throw new Error('Could not read local tasks. Restart FocusFlow and try again.');
+    throw new Error('Could not read local tasks. Restart NorthStar and try again.');
   }
   return { today: value.today, due: value.due, upcoming: value.upcoming,
     history: value.history, recurrences: value.recurrences, focus: { today: value.focus.today, tomorrow: value.focus.tomorrow },

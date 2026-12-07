@@ -19,7 +19,7 @@ export function windowsStatusMessage(status?: WindowsReplicationStatus): string 
     case 'pair': return 'The Mac connection needs pairing again.';
     case 'conflict': return 'Both versions are safe. Some changes need review.';
     case 'different': return 'The Mac workspace changed. Your Windows copy is still here.';
-    case 'update': return 'Update FocusFlow on both computers.';
+    case 'update': return 'Update NorthStar on both computers.';
     case 'credentials': return 'Windows could not read the saved Mac connection.';
     case 'identity': return 'The Mac could not prove its saved identity. Verify the Mac before pairing again.';
     case 'error': return 'Sync paused. Your local copy was kept.';

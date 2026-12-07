@@ -44,10 +44,10 @@ const present = await Promise.all(outputs.map(path => stat(join('dist', path)).t
 if (present.every(Boolean) && (await readFile(record, 'utf8').catch(() => '')).trim() === current) {
   // The compiled app already matches the source. Only the Git details shown in the app can be newer.
   await writeBuildInfo();
-  console.log('The FocusFlow build matches the source. Skipping the rebuild.');
+  console.log('The NorthStar build matches the source. Skipping the rebuild.');
 } else if (await buildInUse(process.cwd())) {
   // Rebuilding deletes dist, which the open app still reads. The launcher then brings that app forward.
-  console.log('FocusFlow is open, so it keeps its current build. Quit it and start it again to use the changed source.');
+  console.log('NorthStar is open, so it keeps its current build. Quit it and start it again to use the changed source.');
 } else {
   const build = spawnSync('npm run build', { stdio: 'inherit', shell: true });
   // Saves the hash taken before building, so a change made during the build is built next time.

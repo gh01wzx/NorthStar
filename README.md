@@ -1,47 +1,49 @@
-# FocusFlow
+# NorthStar
 
-FocusFlow is a desktop app for Windows and macOS. It keeps your tasks, habits and projects on your own computer. Local use needs no account. [Share from a Mac](docs/USAGE.md#share-this-mac-workspace) to use the same workspace from the Windows desktop app or a browser over HTTPS on your local network.
+NorthStar is a desktop app for Windows and macOS. It keeps your tasks, habits and projects on your own computer. Local use needs no account. [Share from a Mac](docs/USAGE.md#share-this-mac-workspace) to use the same workspace from the Windows desktop app or a browser over HTTPS on your local network.
 
 - **Personal** shows what to do today: tasks, habits, points and rewards. Reviews show what you did by week, month and year.
 - **Projects** starts with eight questions that set the direction. Then it shows one small step at a time and keeps a record of the project, called the book.
-- **AI** is optional. FocusFlow calls no model and needs no API key. It opens the Claude or ChatGPT app you already have, with a note filled in. You press send.
+- **AI** is optional. NorthStar calls no model and needs no API key. It opens the Claude or ChatGPT app you already have, with a note filled in. You press send.
 
 ## Download
 
-Get the latest version from [Releases](https://github.com/gh01wzx/focusflow/releases).
+Get the latest version from [Releases](https://github.com/gh01wzx/NorthStar/releases).
 
-- **Windows:** `FocusFlow-VERSION-x64.exe`. The installer is not signed. If Windows shows "Windows protected your PC", choose **More info**, then **Run anyway**.
-- **Mac with Apple silicon:** `FocusFlow-VERSION-arm64.dmg`. Drag FocusFlow to Applications. The app is not notarized. The first time, open it, then go to **System Settings > Privacy & Security** and choose **Open Anyway**.
+- **Windows:** `NorthStar-VERSION-x64.exe`. The installer is not signed. If Windows shows "Windows protected your PC", choose **More info**, then **Run anyway**.
+- **Mac with Apple silicon:** `NorthStar-VERSION-arm64.dmg`. Drag NorthStar to Applications. The app is not notarized. The first time, open it, then go to **System Settings > Privacy & Security** and choose **Open Anyway**.
 
 ## Run from source
 
 Install Git and Node.js 24 (24.12 or later). A Mac needs macOS 13.5 or later.
 
 ~~~sh
-git clone https://github.com/gh01wzx/focusflow.git
-cd focusflow
-./Start-FocusFlow.command      # Mac
-.\Start-FocusFlow.cmd          # Windows
+git clone https://github.com/gh01wzx/NorthStar.git
+cd NorthStar
+./Start-NorthStar.command      # Mac
+.\Start-NorthStar.cmd          # Windows
 ~~~
 
 You can also double-click the launcher in Finder or File Explorer. The first start installs dependencies and builds the app. The launchers update dependencies when the lockfile changes and rebuild when the inputs or outputs change. The general settings show the build version and source commit.
 
-Closing the window keeps FocusFlow running in the Windows tray or the Mac menu bar. Click the icon to open it again. To quit, choose **Quit FocusFlow** from the icon's menu, or press Cmd+Q on a Mac. On a Mac you can close the Terminal window or the editor that started FocusFlow; the app keeps running.
+Closing the window keeps NorthStar running in the Windows tray or the Mac menu bar. Click the icon to open it again. To quit, choose **Quit NorthStar** from the icon's menu, or press Cmd+Q on a Mac. On a Mac you can close the Terminal window or the editor that started NorthStar; the app keeps running.
 
 ## Your data
 
 The installed app and the source launcher use the same data:
 
-- Mac: `~/Documents/tools data/FocusFlow`
+- Mac: `~/Documents/tools data/FocusFlow` (a new Mac gets `tools data/NorthStar`)
 - Windows: `%LOCALAPPDATA%\FocusFlow`
 
-FocusFlow makes a checked backup once a day. **Settings > Data** opens, moves, exports and imports it. Keep the live data file in a local folder. If macOS syncs Documents through iCloud, choose a local data folder in Settings and put the backup copy where you want it. Paired devices get a working copy after their first download and can use it while the Mac is offline.
+Existing folders keep the app's first name, FocusFlow, so the rename to NorthStar moved nothing.
 
-To try a change without touching your data, open a separate workspace: `./Start-FocusFlow.command --review my-test` (Mac) or `.\Start-FocusFlow.cmd --review my-test` (Windows). A new name starts empty.
+NorthStar makes a checked backup once a day. **Settings > Data** opens, moves, exports and imports it. Keep the live data file in a local folder. If macOS syncs Documents through iCloud, choose a local data folder in Settings and put the backup copy where you want it. Paired devices get a working copy after their first download and can use it while the Mac is offline.
+
+To try a change without touching your data, open a separate workspace: `./Start-NorthStar.command --review my-test` (Mac) or `.\Start-NorthStar.cmd --review my-test` (Windows). A new name starts empty.
 
 ## More
 
-- [Using FocusFlow](docs/USAGE.md)
+- [Using NorthStar](docs/USAGE.md)
 - [Development, data paths and recovery](docs/DEVELOPMENT.md)
 - [Architecture](docs/ARCHITECTURE.md) and [product scope](docs/PRODUCT_BASELINE.md)
 - [Connecting GitHub](docs/GITHUB_CONNECTION.md)

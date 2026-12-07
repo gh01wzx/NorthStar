@@ -38,7 +38,7 @@ export function createNotes(directory: string, split: Split, hooks: NoteHooks = 
     const temporary = join(folderOf(id), randomUUID() + '.tmp');
     try { await writeFile(temporary, value, { flag: 'wx' }); await rename(temporary, join(folderOf(id), NOTE)); } finally { await rm(temporary, { force: true }); }
   }
-  // Removes only what FocusFlow and the answer put there. Anything else keeps the folder.
+  // Removes only what NorthStar and the answer put there. Anything else keeps the folder.
   async function discard(id: string) {
     if (!ID.test(id)) return;
     for (const name of [NOTE, ...ANSWERS]) await rm(join(folderOf(id), name), { force: true }).catch(() => {});

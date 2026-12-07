@@ -16,7 +16,7 @@ const dataDirectory = customData
   ? resolve(customData)
   : join(profile.directory, 'data');
 const app = await startWorkspaceServer({ dataDirectory, workspaceLabel: customData ? null : profile.workspaceLabel });
-console.log(`FocusFlow: ${app.origin}`);
+console.log(`NorthStar: ${app.origin}`);
 console.log(`Local data: ${dataDirectory}`);
 console.log('Keep this window open. Ctrl+C stops the server.');
 if (process.argv.includes('--open') && (process.platform === 'win32' || process.platform === 'darwin')) {

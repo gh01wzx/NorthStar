@@ -11,12 +11,12 @@ export function launchPreview(cwd: string, command: string, profile: string) {
   const env = { ...gitEnvironment(), ...(profile ? { FOCUSFLOW_PREVIEW_READY: '1' } : {}) };
   const stdio = ['ignore', 'pipe', 'pipe'] as const;
   if (process.platform === 'win32') {
-    const label = profile ? 'Start-FocusFlow.cmd --review ' + profile : command;
+    const label = profile ? 'Start-NorthStar.cmd --review ' + profile : command;
     const child = spawn('cmd.exe', ['/d', '/c', label], { cwd, env, windowsHide: true, stdio: [...stdio] });
     return { child, label, stamp: '' };
   }
   if (process.platform !== 'darwin') throw new GitFailure('PREVIEW_UNAVAILABLE', 'Open a ticket preview on Windows or macOS.');
-  const args = profile ? ['./Start-FocusFlow.command', '--review', profile] : command.split(' ');
+  const args = profile ? ['./Start-NorthStar.command', '--review', profile] : command.split(' ');
   const stamp = 'focusflow-preview-' + randomUUID();
   // Keep a marked shell as the group leader until the foreground command finishes.
   // User arguments go through "$@" and are never evaluated as shell code.

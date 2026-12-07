@@ -29,7 +29,7 @@ export function BrowserDevices() {
   const run = (work: () => Promise<unknown>) => { setError(''); void work().catch(error => setError(error.message)); };
   return <section className="settings-section">
     <h3>{t('Device sharing')}</h3>
-    <p>{t(status.refresh ? 'FocusFlow changed on the Mac. Refresh this page before saving.' : status.pair ? 'Open a browser link from your Mac to reconnect this device.'
+    <p>{t(status.refresh ? 'NorthStar changed on the Mac. Refresh this page before saving.' : status.pair ? 'Open a browser link from your Mac to reconnect this device.'
       : status.offline ? 'The Mac is unreachable.' : status.error ? status.error : status.opening ? 'Connecting to the Mac.' : 'Connected to your Mac.')}</p>
     {status.replica && <>
       {status.replica.ready && <p>{t(status.prepared ? 'A working copy is saved on this device.' : 'Preparing this browser for offline use.')}</p>}

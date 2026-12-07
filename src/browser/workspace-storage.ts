@@ -19,7 +19,7 @@ export function browserWorkspaceStorage() {
   }>((resolve, reject) => {
     const request = indexedDB.open('focusflow-workspace', 1);
     request.onupgradeneeded = () => request.result.createObjectStore('workspace');
-    request.onblocked = () => reject(new Error('Close the other FocusFlow tabs and reopen this one.'));
+    request.onblocked = () => reject(new Error('Close the other NorthStar tabs and reopen this one.'));
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
       const db = request.result;

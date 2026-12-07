@@ -59,7 +59,7 @@ export function createReplicaHost(store: Store, authority: string, timeZone: str
       return new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => {
           if (asks.get(device) === ask) asks.delete(device);
-          reject(new HttpError(504, 'Windows did not answer. Open FocusFlow on Windows and try again.'));
+          reject(new HttpError(504, 'Windows did not answer. Open NorthStar on Windows and try again.'));
         }, wait);
         timer.unref();
         const ask = {
@@ -76,7 +76,7 @@ export function createReplicaHost(store: Store, authority: string, timeZone: str
       if (digest === head().digest) finish(device, 'use-mac');
     },
     cancel() {
-      for (const ask of asks.values()) ask.fail(new HttpError(503, 'FocusFlow is closing.'));
+      for (const ask of asks.values()) ask.fail(new HttpError(503, 'NorthStar is closing.'));
       asks.clear();
     },
     read(known: string) {
@@ -91,7 +91,7 @@ export function createReplicaHost(store: Store, authority: string, timeZone: str
       const { id, expected } = input;
       // The owner chose this Windows copy as the latest, on Windows or on the Mac.
       const replace = input.replace === true;
-      if (input.version !== version) throw new HttpError(426, 'Update FocusFlow on both computers.');
+      if (input.version !== version) throw new HttpError(426, 'Update NorthStar on both computers.');
       if (input.authority !== authority) throw new HttpError(412, 'The Mac workspace changed.');
       if (typeof id !== 'string' || !idPattern.test(id) || typeof expected !== 'string' || !REPLICA_HASH.test(expected)) {
         throw new HttpError(400, 'Invalid Windows sync request.');

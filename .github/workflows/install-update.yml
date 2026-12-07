@@ -28,8 +28,8 @@ jobs:
         timeout-minutes: 8
         shell: pwsh
         run: |
-          $baseline = Get-Item -Path release/FocusFlow-*-x64.exe
-          $candidate = Get-Item -Path .phase0/update-candidate/FocusFlow-*-x64.exe
+          $baseline = Get-Item -Path release/NorthStar-*-x64.exe
+          $candidate = Get-Item -Path .phase0/update-candidate/NorthStar-*-x64.exe
           node dist/scripts/smoke-install-update.js $baseline.FullName $candidate.FullName
           exit $LASTEXITCODE
       - name: Print replacement results in the run log

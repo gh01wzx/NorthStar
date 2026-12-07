@@ -2,10 +2,10 @@
   "appId": "dev.focusflow.desktop",
   "directories": { "output": "release", "buildResources": "build" },
   "files": ["dist/src/**/*", "dist/public/**/*", "package.json"],
-  "artifactName": "FocusFlow-${version}-${arch}.${ext}",
+  "artifactName": "NorthStar-${version}-${arch}.${ext}",
   "win": {
     "target": [{ "target": "nsis", "arch": ["x64"] }],
-    "executableName": "FocusFlow"
+    "executableName": "NorthStar"
   },
   "nsis": {
     "oneClick": true,

@@ -1,6 +1,6 @@
 # Development
 
-Use Node.js 24 (24.12 or later) and install dependencies with `npm ci`. Open the app from source with `./Start-FocusFlow.command` (Mac) or `Start-FocusFlow.cmd` (Windows).
+Use Node.js 24 (24.12 or later) and install dependencies with `npm ci`. Open the app from source with `./Start-NorthStar.command` (Mac) or `Start-NorthStar.cmd` (Windows).
 
 ## Where information belongs
 
@@ -20,12 +20,13 @@ Use the [task template](../.github/ISSUE_TEMPLATE/task.md) and the [pull request
 
 | Command | What it does |
 | --- | --- |
-| `./Start-FocusFlow.command` / `Start-FocusFlow.cmd` | Opens your everyday app. Rebuilds only when the source or dependencies changed and FocusFlow is not already running from that build. |
+| `./Start-NorthStar.command` / `Start-NorthStar.cmd` | Opens your everyday app. Rebuilds only when the source or dependencies changed and NorthStar is not already running from that build. |
 | Add `--review NAME` to a launcher | Builds and opens a separate workspace. |
+| `./Start-FocusFlow.command` / `Start-FocusFlow.cmd` | The launchers of the app's first name. They start the NorthStar launchers, so old shortcuts keep working. |
 | `npm start` / `npm run start:web` | Opens a development workspace in Electron or a browser. |
 | `npm run typecheck` | Checks module boundaries and types. |
 | `npm run check:language` | Checks that source and docs are in English. |
-| `npm run build` | Rebuilds `dist`. Stops if FocusFlow is running from it. |
+| `npm run build` | Rebuilds `dist`. Stops if NorthStar is running from it. |
 | `npm run test:source` / `npm test` | Runs the tests from source, or from `dist`. |
 | `npm run diagnose:desktop` | Starts the built desktop runtime once, without task data. |
 | `npm run package:mac` / `npm run package:windows` | Builds the Mac disk image or the Windows installer into `release`. |
@@ -37,7 +38,7 @@ GitHub workflows run only by hand. **Desktop checks** has a `mac-source` job tha
 ## Releases
 
 1. Set the version in `package.json` and `package-lock.json`, and push to `main`.
-2. In GitHub Actions, run **Release** with the tag `vVERSION`. It runs the type checks and source tests, builds `FocusFlow-VERSION-x64.exe` and `FocusFlow-VERSION-arm64.dmg`, opens each app once without data, and attaches both to a draft release.
+2. In GitHub Actions, run **Release** with the tag `vVERSION`. It runs the type checks and source tests, builds `NorthStar-VERSION-x64.exe` and `NorthStar-VERSION-arm64.dmg`, opens each app once without data, and attaches both to a draft release.
 3. Write the release notes and publish the draft.
 
 The packages are not signed. They use the same everyday data as the source launcher, so never open data with an older version than the one that last saved it.
@@ -47,7 +48,7 @@ The packages are not signed. They use the same everyday data as the source launc
 The root folder is:
 
 - Mac: `~/Documents/tools data/<app name>`, where the name is `productName` in `package.json`. The folder has an `.app-id` file, so it is still found after a rename. On first start, an older `~/Library/Application Support/FocusFlow` is copied there once and left in place.
-- Windows: `%LOCALAPPDATA%\FocusFlow`.
+- Windows: `%LOCALAPPDATA%\FocusFlow`. The folder keeps the first name of the app.
 
 | Launch | Folder in the root |
 | --- | --- |
@@ -67,9 +68,9 @@ Versions up to 1.1 kept API keys, a Codex sign-in and `coding-workspaces` in the
 
 ## Try device sharing
 
-Use a separate checkout and run `FOCUSFLOW_REVIEW_SHARE=1 ./Start-FocusFlow.command --review device-sharing` on the Mac. The review must show **Separate workspace**. Only one profile can use the fixed sharing port at a time. Follow the [device setup](USAGE.md#share-this-mac-workspace), using sample tasks and habits.
+Use a separate checkout and run `FOCUSFLOW_REVIEW_SHARE=1 ./Start-NorthStar.command --review device-sharing` on the Mac. The review must show **Separate workspace**. Only one profile can use the fixed sharing port at a time. Follow the [device setup](USAGE.md#share-this-mac-workspace), using sample tasks and habits.
 
-To try the Windows desktop connection, also start Windows from the same source revision with `Start-FocusFlow.cmd --review windows-link`. Open Windows pairing on the Mac, use **Settings > Device sharing > Connect to Mac** on Windows, compare the numbers and confirm on both. Check that a Mac task appears on Windows. Quit FocusFlow on the Mac, restart Windows, add a task and log a habit, then open FocusFlow on the Mac. Check the synced task and one habit log. Edit the same note on both computers while apart. Check that neither version is overwritten, and that selecting the Mac version creates a restorable Windows backup. **Disconnect** opens the connection screen.
+To try the Windows desktop connection, also start Windows from the same source revision with `Start-NorthStar.cmd --review windows-link`. Open Windows pairing on the Mac, use **Settings > Device sharing > Connect to Mac** on Windows, compare the numbers and confirm on both. Check that a Mac task appears on Windows. Quit NorthStar on the Mac, restart Windows, add a task and log a habit, then open NorthStar on the Mac. Check the synced task and one habit log. Edit the same note on both computers while apart. Check that neither version is overwritten, and that selecting the Mac version creates a restorable Windows backup. **Disconnect** opens the connection screen.
 
 On a paired browser, wait for the first copy to finish. Quit the Mac app, close the browser tab, reopen it and record a task or habit. Close and reopen again with the Mac still down. Bring the Mac back and check that it receives each entry once. Edit the same note in two browsers and check that Device sharing keeps both versions. Revoke access and check that the device can still export its saved copy and cannot sync. Try iPhone, iPad split view, the keyboard and the Home Screen icon. Record the commit, OS and browser for each result.
 
@@ -77,7 +78,7 @@ On a paired browser, wait for the first copy to finish. Quit the Mac app, close 
 
 ## Backup and recovery
 
-Before a schema change, FocusFlow makes a checked backup. It also makes a `daily-` backup once a day or at each quit, and keeps the newest 30 in `backups` beside the database. Exports go to `exports` in the profile. New schema changes add a migration; never edit one that has run.
+Before a schema change, NorthStar makes a checked backup. It also makes a `daily-` backup once a day or at each quit, and keeps the newest 30 in `backups` beside the database. Exports go to `exports` in the profile. New schema changes add a migration; never edit one that has run.
 
 Browser settings can keep the device's note after a conflict, import a recovery file for the same workspace, or keep a checked copy before switching to a new Mac workspace. Export the previous workspace as a data file to open its saved records on a desktop. A data file imported through desktop settings keeps this device's external folder and privacy choices.
 
@@ -87,7 +88,7 @@ Old backups may be in WAL mode. Open them read-only with SQLite's `immutable=1`,
 
 To restore by hand:
 
-1. Close FocusFlow. Keep the current database and any `-wal`/`-shm` files.
+1. Close NorthStar. Keep the current database and any `-wal`/`-shm` files.
 2. Keep each backup with its `.db.json` file.
 3. Restore to a **new** path. The script checks the manifest, checksum, schema and integrity:
 

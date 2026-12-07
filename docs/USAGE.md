@@ -1,12 +1,12 @@
-# Using FocusFlow
+# Using NorthStar
 
-Start FocusFlow with the launcher or the installed app (see the [README](../README.md)). Closing the window keeps it running in the tray (Windows) or the menu bar (Mac). Click the icon to open it, and choose **Quit FocusFlow** from its menu to end it. Long lists show 20 entries; **Show more** shows older ones.
+Start NorthStar with the launcher or the installed app (see the [README](../README.md)). Closing the window keeps it running in the tray (Windows) or the menu bar (Mac). Click the icon to open it, and choose **Quit NorthStar** from its menu to end it. Long lists show 20 entries; **Show more** shows older ones.
 
 ## Personal
 
 **Today** shows what to do now: timer cards at the top, then **Habits**, then **Tasks**. **Later** holds everything that is not for today. **Reviews** looks back.
 
-Click a card's heading to fold it, and again to open it. FocusFlow remembers folded cards. A missed one-off task keeps its date and stays open until you complete or cancel it.
+Click a card's heading to fold it, and again to open it. NorthStar remembers folded cards. A missed one-off task keeps its date and stays open until you complete or cancel it.
 
 ### Add tasks and habits
 
@@ -102,7 +102,7 @@ The goal bonus, round bonuses and chain bonus are listed as entries of their own
 ### Settings
 
 - **General:** language (English or Simplified Chinese), the workspace to start in, interface size, sound and motion.
-- **Start and reminders:** **Start FocusFlow quietly when I sign in to this computer** starts it without a window. On a Mac this saves a file in `~/Library/LaunchAgents`; after moving the checkout, turn it on again. **Remind me of habits at their planned time** shows a note at a habit's time and at 8 PM for habits still open. Reminders need FocusFlow running.
+- **Start and reminders:** **Start NorthStar quietly when I sign in to this computer** starts it without a window. On a Mac this saves a file in `~/Library/LaunchAgents`; after moving the checkout, turn it on again. **Remind me of habits at their planned time** shows a note at a habit's time and at 8 PM for habits still open. Reminders need NorthStar running.
 - **Data:** see below.
 
 ### Data, backups and export
@@ -110,9 +110,9 @@ The goal bonus, round bonuses and chain bonus are listed as entries of their own
 All your data is one file, `tracker.db`. **Settings > Data** can:
 
 - **Open the folder** in File Explorer or Finder.
-- **Move to another folder**, such as a second drive. FocusFlow copies and checks the data, then restarts. **Use the default folder** moves it back. If the chosen folder cannot be reached at start, the default folder can open for that session with device sharing paused. Restart with the drive connected to resume using the chosen folder.
+- **Move to another folder**, such as a second drive. NorthStar copies and checks the data, then restarts. **Use the default folder** moves it back. If the chosen folder cannot be reached at start, the default folder can open for that session with device sharing paused. Restart with the drive connected to resume using the chosen folder.
 - **Import a data file**: a `.focusflow` export, a backup or another `tracker.db`. It is checked first. Your old data is kept in `backups`.
-- **Backups:** once a day or each time FocusFlow quits. The last 30 are kept. A backup folder in a cloud drive also gets a copy. Do not put the data file itself in a cloud drive.
+- **Backups:** once a day or each time NorthStar quits. The last 30 are kept. A backup folder in a cloud drive also gets a copy. Do not put the data file itself in a cloud drive.
 - **Export:** a `.focusflow` data file you can import again, JSON for everything, or CSV tables for a spreadsheet.
 
 On a Mac, keep iCloud from syncing Documents (**Desktop & Documents Folders** off), because iCloud can move files off the disk.
@@ -121,13 +121,13 @@ To restore a backup by hand, see [Backup and recovery](DEVELOPMENT.md#backup-and
 
 ### Ask AI
 
-**Ask AI** in **Reviews > Analysis** is the only AI button in Personal. The first time, it asks for a folder. FocusFlow then keeps a `FocusFlow-AI` folder there with your records as tables, including projects and personas, and instructions in `ASK.md`. It updates the folder once a day, or with **Update now**. Then it opens Claude or ChatGPT in that folder. You choose the model and press send.
+**Ask AI** in **Reviews > Analysis** is the only AI button in Personal. The first time, it asks for a folder. NorthStar then keeps a `FocusFlow-AI` folder there with your records as tables, including projects and personas, and instructions in `ASK.md`. It updates the folder once a day, or with **Update now**. Then it opens Claude or ChatGPT in that folder. You choose the model and press send.
 
 - **Claude Code or Codex:** open the folder; each finds its own instructions there.
 - **Another app that opens folders:** ask it to follow `ASK.md`.
 - **An app that takes one file:** give it `ONE-FILE.md`.
 
-The app writes its analysis to `ai/YYYY-MM.md`. FocusFlow shows it in Analysis as plain text and never changes the `ai` folder. **Hide titles, notes and goals** replaces them with codes such as A01. **Stop writing** leaves the files; delete the folder yourself when you no longer want it. The AI app sends what it reads to its own provider.
+The app writes its analysis to `ai/YYYY-MM.md`. NorthStar shows it in Analysis as plain text and never changes the `ai` folder. **Hide titles, notes and goals** replaces them with codes such as A01. **Stop writing** leaves the files; delete the folder yourself when you no longer want it. The AI app sends what it reads to its own provider.
 
 ## Projects
 
@@ -175,7 +175,7 @@ If less than 60% of the planned time was spent, the crossing says the direction 
 
 After the last stage, **Look back** asks whether it is done, whether each expectation came true, where it nearly died, what your personas learned, whether it helped your life, and how it feels.
 
-**The book** shows everything on one page, with dates: answers, drifts, results, crossings, how the path changed, the hours of each week and the review. FocusFlow keeps every change to a project, stage and step. After 14 quiet days a project asks once: **Still going**, or **Stop it** with one line why. **Copy it all** copies the book as text.
+**The book** shows everything on one page, with dates: answers, drifts, results, crossings, how the path changed, the hours of each week and the review. NorthStar keeps every change to a project, stage and step. After 14 quiet days a project asks once: **Still going**, or **Stop it** with one line why. **Copy it all** copies the book as text.
 
 ### Personas and the ideal life
 
@@ -218,15 +218,15 @@ Connect your devices to the same Wi-Fi or local network. The Mac keeps the tasks
 
 ### Connect the Windows desktop app
 
-1. Open FocusFlow on the Mac. Go to **Settings > Device sharing > Connect a Windows PC**. If you see several local addresses, choose the one on the shared network. If macOS asks about local network access, allow it.
-2. On Windows, open **Settings > Device sharing > Connect to Mac**. FocusFlow looks for the Mac right away. If it does not appear, use **Enter the Mac address** with the local address shown on the Mac.
+1. Open NorthStar on the Mac. Go to **Settings > Device sharing > Connect a Windows PC**. If you see several local addresses, choose the one on the shared network. If macOS asks about local network access, allow it.
+2. On Windows, open **Settings > Device sharing > Connect to Mac**. NorthStar looks for the Mac right away. If it does not appear, use **Enter the Mac address** with the local address shown on the Mac.
 3. Compare the number on both screens. If it matches, choose **Allow** on the Mac and **Numbers match** on Windows. Otherwise, cancel and start a new request.
 
-The first connection downloads a separate Windows copy. After that, Windows can reopen it and save new changes while the Mac is offline. **Settings > Device sharing** shows the connection, last confirmed sync and whether Windows has pending changes. FocusFlow looks for the same approved Mac if its local address changes. An old Windows link without a recorded device role may need one more approval on the Mac.
+The first connection downloads a separate Windows copy. After that, Windows can reopen it and save new changes while the Mac is offline. **Settings > Device sharing** shows the connection, last confirmed sync and whether Windows has pending changes. NorthStar looks for the same approved Mac if its local address changes. An old Windows link without a recorded device role may need one more approval on the Mac.
 
 The Mac is the main copy. After reconnecting, independent changes can merge. For a conflicting task or week note, both versions appear in Settings. Choose the note to keep while other tasks can sync. **Save a copy and show backups** keeps a checked Windows snapshot.
 
-**Sync now** asks which device has the latest data. Its data replaces the other copy, so both show the same tasks, habits and points. The replaced copy is backed up first: on the Mac in its daily backup folder, on Windows in the backups of its Mac copy. On Windows, choose **This Windows PC** or **The Mac**. On the Mac, **Sync now** appears under **Windows** while sharing is on. Choose **This Mac**, or a Windows PC that has FocusFlow open. Paired iPhones and iPads keep sending their own changes as before.
+**Sync now** asks which device has the latest data. Its data replaces the other copy, so both show the same tasks, habits and points. The replaced copy is backed up first: on the Mac in its daily backup folder, on Windows in the backups of its Mac copy. On Windows, choose **This Windows PC** or **The Mac**. On the Mac, **Sync now** appears under **Windows** while sharing is on. Choose **This Mac**, or a Windows PC that has NorthStar open. Paired iPhones and iPads keep sending their own changes as before.
 
 The Mac desktop window refreshes within a few seconds when another device saves a change.
 
@@ -234,16 +234,16 @@ The Mac desktop window refreshes within a few seconds when another device saves 
 
 ### Open on iPhone or iPad
 
-On the Mac, choose **Settings > Device sharing > Connect an iPhone or iPad**. FocusFlow starts sharing on the local network and opens the Mac share menu with a private link. AirDrop it or copy it to Safari on the device. Each invitation works once for five minutes. Use one for each device. After pairing, bookmark the regular address in Safari or add it to the Home Screen. New browser enrolments renew their session while the browser retains its saved device key. **Pause sharing** preserves enrolled devices. **Remove access** ends the selected device's access.
+On the Mac, choose **Settings > Device sharing > Connect an iPhone or iPad**. NorthStar starts sharing on the local network and opens the Mac share menu with a private link. AirDrop it or copy it to Safari on the device. Each invitation works once for five minutes. Use one for each device. After pairing, bookmark the regular address in Safari or add it to the Home Screen. New browser enrolments renew their session while the browser retains its saved device key. **Pause sharing** preserves enrolled devices. **Remove access** ends the selected device's access.
 
-For the default local address, each Apple device must trust the Mac's certificate once. On the Mac, open **First time on this device?** and AirDrop the public certificate profile to your own device. Install the received profile in Settings. Then open **Settings > General > About > Certificate Trust Settings** and turn on trust for the FocusFlow certificate. Open a fresh invitation in Safari. [Apple's certificate instructions](https://support.apple.com/en-us/102390)
+For the default local address, each Apple device must trust the Mac's certificate once. On the Mac, open **First time on this device?** and AirDrop the public certificate profile to your own device. Install the received profile in Settings. Then open **Settings > General > About > Certificate Trust Settings** and turn on trust for the NorthStar certificate. Open a fresh invitation in Safari. [Apple's certificate instructions](https://support.apple.com/en-us/102390)
 
 On the first connection, leave the page open until Device sharing shows that the working copy is saved. The same browser can then open, read and save while the Mac is offline. Device sharing shows the changes waiting for the Mac and the last confirmed sync. Use **Export this working copy** for a file that the desktop can import. Use **Save a recovery copy** to save the confirmed records and pending changes together. Clearing Safari data can remove edits that only exist on that device.
 
 #### Optional trusted hostname
 
 1. Use a domain you own, such as `focus.example.com`. On your local DNS server, make its IPv4 record resolve to the Mac address shown in **Device sharing**. Use a DHCP reservation if you can. Keep port `42871` on the local network, with no port forwarding.
-2. Get a publicly trusted HTTPS certificate for that hostname. DNS validation can work without exposing the Mac to the internet. Keep the PEM certificate chain and private key on the Mac. FocusFlow reads the certificate and key in the `browser-https` folder within the current [profile](DEVELOPMENT.md#data-paths). For an everyday Mac install, that folder is usually `~/Documents/tools data/FocusFlow/desktop/browser-https`.
+2. Get a publicly trusted HTTPS certificate for that hostname. DNS validation can work without exposing the Mac to the internet. Keep the PEM certificate chain and private key on the Mac. NorthStar reads the certificate and key in the `browser-https` folder within the current [profile](DEVELOPMENT.md#data-paths). For an everyday Mac install, that folder is usually `~/Documents/tools data/FocusFlow/desktop/browser-https`.
 
    | File | Contents |
    | --- | --- |
@@ -259,6 +259,6 @@ On the first connection, leave the page open until Device sharing shows that the
 - Start a timer on any device and stop it on another after the timer has synced. Two offline changes to the same timer can require review. A timed habit is recorded on the day the timer started, including when it runs past midnight. Review prompts and folded views are per device. Language and startup workspace are shared. Other display and sound choices can be set on each paired device.
 - If a task note, step result, week note or project background changed while being edited elsewhere, compare the saved text with your draft before saving. Changes saved on a paired device wait for the Mac when it is offline. If the Mac changed the same record, check **Device sharing** for the saved versions and available recovery actions.
 - Use the Mac desktop for backup, restore, folder choices, AI apps, GitHub sign-in and publication. Notifications come from the Mac. The web app runs in Safari on iOS and iPadOS 16.4 or later, or a current Windows browser.
-- Initial setup and syncing need the Mac on the same local network. Closing the FocusFlow window leaves the app in the menu bar. **Start at login** can reopen it after sign-in. A guest Wi-Fi network may block device-to-device access.
-- FocusFlow keeps its local browser hostname and follows address changes on the approved local network. If the Mac moves to another network, choose the new address in **Network settings**. If you configured a custom hostname, update its local DNS record.
+- Initial setup and syncing need the Mac on the same local network. Closing the NorthStar window leaves the app in the menu bar. **Start at login** can reopen it after sign-in. A guest Wi-Fi network may block device-to-device access.
+- NorthStar keeps its local browser hostname and follows address changes on the approved local network. If the Mac moves to another network, choose the new address in **Network settings**. If you configured a custom hostname, update its local DNS record.
 - The active database should be in a local folder outside iCloud Drive or OneDrive. Keep a checked Mac backup outside the host as well. A verified folder move keeps device trust. After restoring a file that replaces the workspace, check the data before sharing it again.

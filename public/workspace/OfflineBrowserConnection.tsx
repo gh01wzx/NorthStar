@@ -85,7 +85,7 @@ export function OfflineBrowserConnection({ children }: { children: ReactNode }) 
     const message = error || (status === 'opening' ? 'Opening your workspace.' : status === 'pair'
       ? 'Open a browser link from your Mac to connect this device.' : status === 'online'
         ? 'Waiting for the first copy from the Mac.' : 'The Mac is unreachable. Check its connection and try again.');
-    return <BrowserConnectionStatus.Provider value={connection}><main className="pairing-card glass"><h1>FocusFlow</h1>
+    return <BrowserConnectionStatus.Provider value={connection}><main className="pairing-card glass"><h1>NorthStar</h1>
       <p role={error ? 'alert' : 'status'}>{translate(document.documentElement.lang, message)}</p>
       <BrowserDevices />
     </main></BrowserConnectionStatus.Provider>;

@@ -12,6 +12,6 @@ if (!inProject || dirname(output) !== project || basename(output) !== 'dist') {
 }
 const running = await buildInUse(project);
 if (running) {
-  throw new Error(`FocusFlow is running from this build. Quit it, then build again. If it is not open, delete ${running}.`);
+  throw new Error(`NorthStar is running from this build. Quit it, then build again. If it is not open, delete ${running}.`);
 }
 await rm(output, { recursive: true, force: true });

@@ -158,7 +158,7 @@ export async function startWorkspaceServer(options: {
     let writing = false;
     try {
       if (Object.keys(request.headers).some(name => name === 'forwarded' || name.startsWith('x-forwarded-'))) {
-        throw new HttpError(403, 'Open FocusFlow directly on its local address.');
+        throw new HttpError(403, 'Open NorthStar directly on its local address.');
       }
       const origin = remote ? access!.originFor(request, upstream) : upstream;
       secureRequest(request, response, origin);
@@ -353,7 +353,7 @@ export async function startWorkspaceServer(options: {
         const { source } = requestFields(await readJson(request, origin, 1024));
         const connected = deviceView().devices.filter(device => device.online);
         const chosen = connected.find(device => device.id === source);
-        if (source !== 'mac' && !chosen) throw new HttpError(409, 'This Windows PC is not connected. Open FocusFlow on it and try again.');
+        if (source !== 'mac' && !chosen) throw new HttpError(409, 'This Windows PC is not connected. Open NorthStar on it and try again.');
         const targets = source === 'mac' ? connected : [chosen!];
         await Promise.all(targets.map(device => replicaHost.ask(device.id, source === 'mac' ? 'use-mac' : 'send-windows')));
         sendJson(response, 200, { synced: targets.map(device => device.name) }); return;
@@ -394,7 +394,7 @@ export async function startWorkspaceServer(options: {
         else {
           if (remote && access!.device(request)?.id !== actor) throw new HttpError(401, 'Pair this device on the Mac.');
           if (remote && access!.originFor(request, upstream) !== origin) throw new HttpError(403, 'Invalid origin');
-          if (typeof id !== 'string') throw new HttpError(400, 'Refresh FocusFlow before saving.');
+          if (typeof id !== 'string') throw new HttpError(400, 'Refresh NorthStar before saving.');
           reply = store.devices.write(actor!, id, resource, input, request.headers['x-focusflow-epoch'] === epoch, make);
         }
         sendJson(response, reply.status, reply.body);
@@ -480,7 +480,7 @@ export async function startWorkspaceServer(options: {
           })[character]!);
           const notice = label ? `<div class="workspace-notice" role="note"><strong>Separate workspace</strong> &middot; ${label}. Your everyday data stays separate.</div>` : '';
           content = content.replace('<!-- workspace-notice-placeholder -->', notice);
-          if (label) content = content.replace('<title>FocusFlow</title>', `<title>FocusFlow - ${label} - Separate workspace</title>`);
+          if (label) content = content.replace('<title>NorthStar</title>', `<title>NorthStar - ${label} - Separate workspace</title>`);
         }
         response.writeHead(200, { 'Content-Type': type! });
         response.end(content);
@@ -598,7 +598,7 @@ export async function startWorkspaceServer(options: {
         : error instanceof TaskInputError || error instanceof ProjectInputError || error instanceof PublicationError || error instanceof LinkedWorkError || error instanceof GitFailure || error instanceof CareInputError ? 400 : 500;
       sendJson(response, status, {
         error: known ? error.message : diskFull ? 'Could not save local data. Check disk space and try again.'
-          : 'Something went wrong. Try again, and restart FocusFlow if it keeps happening.',
+          : 'Something went wrong. Try again, and restart NorthStar if it keeps happening.',
         ...(error instanceof BookDraftConflict ? { current: error.current } : {}),
         ...(error instanceof WriteBusy ? { retry: true } : {}),
       });

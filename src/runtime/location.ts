@@ -8,7 +8,7 @@ const FILE = 'data-location.json';
 export class DataLocationError extends Error {
   readonly path: string;
   constructor(path: string) {
-    super('FocusFlow could not read its saved data location.');
+    super('NorthStar could not read its saved data location.');
     this.path = path;
   }
 }

@@ -10,7 +10,7 @@ const metadata = () => ({ version: '0.1.0-test.1', commit: 'a'.repeat(40), tree:
 test('candidate checksum binds the regular installer to its version and committed source; tampering refuses it', async t => {
   const root = await mkdtemp(join(tmpdir(), 'focusflow-candidate-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const path = join(root, 'FocusFlow-0.1.0-test.1-x64.exe');
+  const path = join(root, 'NorthStar-0.1.0-test.1-x64.exe');
   await writeFile(path, 'Synthetic installer bytes - never executed');
   const manifest = await writeCandidate(root, metadata());
   assert.deepEqual(await verifyCandidate(root), manifest);
@@ -22,7 +22,7 @@ test('candidate checksum binds the regular installer to its version and committe
 test('invalid identities, missing checks and path traversal cannot replace a previous candidate', async t => {
   const root = await mkdtemp(join(tmpdir(), 'focusflow-candidate-input-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await writeFile(join(root, 'FocusFlow-0.1.0-test.1-x64.exe'), 'Synthetic bytes');
+  await writeFile(join(root, 'NorthStar-0.1.0-test.1-x64.exe'), 'Synthetic bytes');
   await writeCandidate(root, metadata()); const before = await readFile(join(root, 'candidate.json'));
   await assert.rejects(writeCandidate(root, { ...metadata(), commit: 'unknown' }), /invalid/);
   await assert.rejects(writeCandidate(root, { ...metadata(), version: '../outside' }), /invalid/);
@@ -48,7 +48,7 @@ test('installed evidence requires every successful scenario at the exact candida
 test('an installer directory or malformed manifest cannot be treated as a verified artifact', async t => {
   const root = await mkdtemp(join(tmpdir(), 'focusflow-candidate-file-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await mkdir(join(root, 'FocusFlow-0.1.0-test.1-x64.exe'));
+  await mkdir(join(root, 'NorthStar-0.1.0-test.1-x64.exe'));
   await assert.rejects(writeCandidate(root, metadata()), /regular installer/);
   await writeFile(join(root, 'candidate.json'), '{"format":"untrusted"}');
   await assert.rejects(verifyCandidate(root), /invalid/);

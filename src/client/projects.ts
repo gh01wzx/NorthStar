@@ -5,7 +5,7 @@ import type { EntityDraft, ProjectDraft, ProjectView, TicketDraft, TicketDetails
 
 export function createProjectClient(transport: typeof fetch = fetch) {
   async function request(path: string, value?: unknown): Promise<ProjectView> {
-    const payload = await requestJson(transport, path, jsonOptions(value), 'Could not save. Please try again.', 'Could not read your projects. Restart FocusFlow and try again.');
+    const payload = await requestJson(transport, path, jsonOptions(value), 'Could not save. Please try again.', 'Could not read your projects. Restart NorthStar and try again.');
     const view = typeof payload === 'object' && payload !== null && 'view' in payload ? payload.view : payload;
     return parseProjectView(view);
   }

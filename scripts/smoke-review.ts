@@ -17,7 +17,7 @@ import { localDay } from '../src/shared/calendar.ts';
 import type { TaskView } from '../src/shared/tasks.ts';
 import { TICKET_STATUSES } from '../src/shared/projects.ts';
 
-assert.ok(process.argv[2], 'Provide the installed FocusFlow executable.');
+assert.ok(process.argv[2], 'Provide the installed NorthStar executable.');
 const executable = resolve(process.argv[2]);
 const root = await mkdtemp(join(tmpdir(), 'focusflow-review-smoke-'));
 const artifacts = resolve('artifacts', 'review');

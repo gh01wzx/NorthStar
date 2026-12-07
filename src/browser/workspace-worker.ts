@@ -79,7 +79,7 @@ async function apply(request: Request): Promise<unknown> {
     case 'restore': {
       const copy = request.copy as Partial<RecoveryCopy> | null;
       if (!copy || copy.format !== 'focusflow-browser-recovery' || copy.version !== 1 || !copy.seed
-        || !Array.isArray(copy.journal?.entries)) throw new Error('Choose a FocusFlow browser recovery file.');
+        || !Array.isArray(copy.journal?.entries)) throw new Error('Choose a NorthStar browser recovery file.');
       const head = parseBrowserHead(copy.seed.head);
       const bytes = new TextEncoder().encode(JSON.stringify(copy.seed.image));
       const hash = await crypto.subtle.digest('SHA-256', bytes);

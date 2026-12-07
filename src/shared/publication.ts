@@ -18,7 +18,7 @@ export function issueTitle(content: IssueContent, number?: number | null): strin
 }
 export function issueBody(content: IssueContent, numbers: ReadonlyMap<string, number> = new Map()): string {
   const dependencies = content.prerequisites.map(item => '- ' + ((numbers.get(item.ticketId) ?? item.issueNumber) ? '#' + (numbers.get(item.ticketId) ?? item.issueNumber) : '(Issue number assigned on publication)') + ' ' + item.title);
-  if (content.privatePrerequisites) dependencies.push('- ' + content.privatePrerequisites + ' manual prerequisite(s) tracked privately in FocusFlow.');
+  if (content.privatePrerequisites) dependencies.push('- ' + content.privatePrerequisites + ' manual prerequisite(s) tracked privately in NorthStar.');
   return '## Why this helps\n\n' + content.description + '\n\n## How to check\n\n' + content.acceptanceCriteria
     + (dependencies.length ? '\n\n## Needed first\n\n' + dependencies.join('\n') : '') + '\n\n' + publicationMarker(content.ticketId);
 }

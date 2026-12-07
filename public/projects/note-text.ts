@@ -29,7 +29,7 @@ export function helpNote(view: ProjectView, settings: ProjectSettings | null, he
   const example = mode === 'look' ? [{ title: t('Most flats here are let within nine days'), note: t('City housing report 2025, page 12, https://example.org/report') }, { title: t('Landlords ask for three pay slips'), note: 'https://example.org/checklist' }]
     : [{ title: t('Nobody named who signs the contract'), note: t('It is needed before anything else') }, { title: t('The weekly hours do not fit the date'), note: '' }];
   return ['# ' + t(mode === 'look' ? 'Look something up' : 'Find what is missing'), '',
-    t('One person thinks a project through with FocusFlow. They do the thinking. You only look things up and point at gaps.'), '',
+    t('One person thinks a project through with NorthStar. They do the thinking. You only look things up and point at gaps.'), '',
     ...part(t('The project'), `**${project?.title ?? ''}**`, project?.description ? t('Goal: {0}', project.description) : ''),
     ...part(t('What they already decided'), ...known.slice(0, 30)),
     ...part(t('Whose standard they work by'), ...(answers ? answerLines('holds', answers).map(line => '- ' + line) : [])),
@@ -52,7 +52,7 @@ export function helpNote(view: ProjectView, settings: ProjectSettings | null, he
     '- ' + t('Write in the language the person uses.'), '',
     '## ' + t('How to answer'), '',
     inFolder ? t('Write the file answer.json next to this note. If you cannot write files, reply with the same JSON in one code block.')
-      : t('Reply with one code block of JSON like this and nothing else in it, so it can be copied into FocusFlow.'), '',
+      : t('Reply with one code block of JSON like this and nothing else in it, so it can be copied into NorthStar.'), '',
     '```json', JSON.stringify({ items: example }, null, 2), '```', '',
     '## ' + t('Rules'), '', data(),
     '- ' + (inFolder ? t('Do not change any file except answer.json. Do not send the data anywhere else.') : t('Do not send the data anywhere else.')), '',

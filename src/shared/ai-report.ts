@@ -10,7 +10,7 @@ export function aiReportText(language: string) {
   function ask(): string {
     return [
       '# ' + t('How to analyze this folder'), '',
-      t('You are reading habit records that one person exported from FocusFlow. FocusFlow already computes the numbers in reports/. Your job is what it cannot do: connect things, ask why, and suggest what to try.'), '',
+      t('You are reading habit records that one person exported from NorthStar. NorthStar already computes the numbers in reports/. Your job is what it cannot do: connect things, ask why, and suggest what to try.'), '',
       '## ' + t('Before you start'), '',
       '1. ' + t('Read SCHEMA.md, then the newest file in reports/, then the CSV files in data/.'),
       '2. ' + t('If an earlier analysis exists in ai/, read it and check whether its advice worked.'),
@@ -73,11 +73,11 @@ export function aiReportText(language: string) {
       '- ' + t('Amounts with Rest or Pause days are left out of every rate.'), '',
     ].join('\n');
   }
-  const pointer = () => ['# FocusFlow', '', t('Read ASK.md in this folder and follow it.'), '', t('Do not change any file except inside ai/. Do not send the data anywhere else.'), ''].join('\n');
+  const pointer = () => ['# NorthStar', '', t('Read ASK.md in this folder and follow it.'), '', t('Do not change any file except inside ai/. Do not send the data anywhere else.'), ''].join('\n');
 
   function monthReport(review: MonthReview): string {
     const { achievements: did } = review, cell = (text: string) => text.replaceAll('|', '/').replaceAll('\n', ' ');
-    const lines = ['# ' + t('FocusFlow report: {0}', monthText(review.month)), '',
+    const lines = ['# ' + t('NorthStar report: {0}', monthText(review.month)), '',
       t('Days counted for rates: {0} to {1}.', review.from, review.to) + (review.whole ? '' : ' ' + t('The month is still running.')), '',
       '## ' + t('What you achieved'), '',
       '- ' + t('{0} in all, on {1} days. One-off tasks done: {2}.', amountText('minutes', did.minutes), did.activeDays, did.tasks),
