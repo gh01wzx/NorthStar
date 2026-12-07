@@ -4,6 +4,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { createTaskClient } from '../src/client/tasks.ts';
+import { readHistory } from '../src/client/history.ts';
+import { parseHabitHistory } from '../src/shared/history.ts';
 import { startWorkspaceServer } from '../src/workspace/server.ts';
 import type { TaskView } from '../src/shared/tasks.ts';
 
@@ -75,4 +77,24 @@ test('client accepts both read views and mutation envelopes without mutating the
     const client = createTaskClient(async () => new Response(JSON.stringify(payload)));
     assert.deepEqual(await client.read(), emptyView);
   }
+});
+
+test('history readers validate envelopes while preserving received entries', async t => {
+  const window = { from: '2026-11-01', to: '2026-11-04' };
+  const habit = { id: 'reading', title: 'Read', stoppedAt: null, days: { '2026-11-04': 'check' } };
+  for (const habits of [[], [habit], [{}]]) {
+    assert.deepEqual(parseHabitHistory({ ...window, habits }), { ...window, habits });
+  }
+  assert.throws(() => parseHabitHistory({ ...window }), { message: 'Could not read habit history.' });
+
+  let payload: unknown;
+  t.mock.method(globalThis, 'fetch', async () => Response.json(payload));
+  const task = { id: 'history-task', title: 'Read', plannedDate: window.to, status: 'completed',
+    createdAt: '2026-11-04T00:00:00Z', resolvedAt: '2026-11-04T01:00:00Z', recurrenceId: null, frequency: null };
+  for (const rows of [[], [task], [{}]]) {
+    payload = { rows, next: '' };
+    assert.deepEqual(await readHistory('tasks', window.from, window.to), payload);
+  }
+  payload = { rows: [] };
+  await assert.rejects(readHistory('tasks', window.from, window.to), { message: 'Could not read older records.' });
 });

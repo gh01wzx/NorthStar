@@ -499,6 +499,40 @@ test('linked notes and project background reject stale edits and protect host se
   assert.equal((await json<TaskView>(f.local('/api/tasks'))).notes[task.id], 'Combined');
 });
 
+test('project settings contract keeps paths private across Mac, browser, and Windows', async context => {
+  const windows = await windowsFixture(context), { f } = windows;
+  const added = await json<{ view: ProjectView }>(f.local('/api/projects', { title: 'Contract fixture' }));
+  const projectId = added.view.selectedProjectId;
+  const settings = '/api/projects/' + projectId + '/settings';
+  const sourcePath = join(f.root, 'private-project');
+  const saved = { revision: 1, requirements: 'Current', decisions: '', references: '', sourcePath };
+  assert.equal((await f.local(settings, { ...saved, revision: 0 })).status, 200);
+  const cookie = await f.pair('Browser'), epoch = await f.epoch(cookie);
+  assert.equal((await windows.pair()).phase, 'connected');
+
+  const participants = [
+    { name: 'Mac desktop', local: f.local, path: sourcePath, care: 200 },
+    { name: 'Paired browser', local: (path: string, value?: unknown) => value === undefined
+      ? f.remote(path, cookie) : f.submit(cookie, epoch, path, value), path: '', care: 403 },
+    { name: 'Windows replica', local: windows.local, path: '', care: 403 },
+  ];
+  for (const device of participants) {
+    const expected = { ...saved, sourcePath: device.path };
+    const read = await device.local(settings);
+    assert.equal(read.status, 200, device.name);
+    assert.deepEqual(await json(read), expected, device.name);
+    const stale = await device.local(settings, { ...saved, revision: 0, requirements: 'Stale' });
+    assert.equal(stale.status, 412, device.name);
+    assert.deepEqual(await json(stale), {
+      error: 'Settings changed on another device. Compare with the Mac before saving.', current: expected,
+    }, device.name);
+    assert.equal((await device.local('/api/tasks')).status, 200, device.name);
+    const care = await device.local('/api/care');
+    assert.equal(care.status, device.care, device.name);
+    if (device.care === 403) assert.deepEqual(await json(care), { error: 'This action is available on the Mac only.' });
+  }
+});
+
 test('replacement of the host database shuts sharing down and old sessions cannot access the new data', async context => {
   const f = await fixture(context);
   await f.enable();

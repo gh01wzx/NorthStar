@@ -91,7 +91,7 @@ Tables from the earlier in-app AI planning and coding stay in the database, beca
 
 ## GitHub
 
-A step is sent as one Issue after the owner has read it, with saved receipts. A lost reply is checked against GitHub before another write. When **All projects** opens, at most every five minutes per step, FocusFlow looks for a pull request that closes the Issue: an open one moves the step to Review, a merged one makes it Done. The GitHub sign-in uses the system's protected storage, apart from project data. See [Connecting GitHub](GITHUB_CONNECTION.md).
+A step is sent as one Issue after the owner has read it, with saved receipts. A lost reply is checked against GitHub before another write. When **All projects** opens, at most every five minutes per step, FocusFlow looks for a pull request that closes the Issue. An open one can move the step to Review. A merge into the verified default branch completes the step once the linked Issue is closed. The GitHub sign-in uses the system's protected storage, apart from project data. See [Connecting GitHub](GITHUB_CONNECTION.md).
 
 ## Changing the code
 

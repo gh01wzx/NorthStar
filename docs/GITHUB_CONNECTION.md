@@ -3,7 +3,7 @@
 A project about code can link a GitHub repository. FocusFlow then does two things, each only when you choose it:
 
 - It sends one step as an Issue, after you have read its full text.
-- It watches for a pull request that closes that Issue, and marks the step Done when the pull request merges.
+- It watches for a pull request that closes that Issue. It marks the step Done once the pull request has merged into the verified default branch and the Issue is closed.
 
 FocusFlow never pushes code, opens a pull request or merges. You and your AI app do that with your own Git access.
 
