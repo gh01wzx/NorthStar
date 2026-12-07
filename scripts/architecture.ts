@@ -23,7 +23,7 @@ function allowedDependency(from: string, to: string, typeOnly: boolean): boolean
   if (from.startsWith('src/shared/')) return to.startsWith('src/shared/');
   if (from.startsWith('src/client/')) return to.startsWith('src/shared/') || to.startsWith('src/client/');
   if (from.startsWith('public/')) {
-    // The renderer uses React and Motion. Only device setup can draw a QR code.
+    // The renderer imports its own modules, shared types and clients, React, and Motion.
     return to.startsWith('public/') || to.startsWith('src/shared/') || to.startsWith('src/client/')
       || /^react(?:-dom)?(?:\/|$)/.test(to) || to === 'motion/react';
   }

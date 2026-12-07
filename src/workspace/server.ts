@@ -533,7 +533,7 @@ export async function startWorkspaceServer(options: {
       if (folder && (request.method === 'GET' ? !folder[1] || /^(?:analysis|report)$/.test(folder[1]) : request.method === 'POST' && folder[1] && !/^(?:analysis|report)$/.test(folder[1]))) {
         if (request.method === 'GET') { sendJson(response, 200, folder[1] === 'report' ? aiFolder.report(folder[2]) : folder[1] ? await aiFolder.analysis(folder[2]) : aiFolder.status()); return; }
         const input = await readJson(request, origin, 1024);
-        const value = input && typeof input === 'object' ? input as Record<string, unknown> : {};
+        const value = requestFields(input);
         sendJson(response, 200, folder[1] === 'choose' ? await aiFolder.choose() : folder[1] === 'clear' ? aiFolder.clear() : folder[1] === 'open' ? aiFolder.open()
           : folder[1] === 'titles' ? await aiFolder.hideTitles(value.hide, mainStore.interfaceSettings().language) : folder[1] === 'ask' ? await notes.ask(value.app, aiFolder.status().folder, value.prompt) : await aiFolder.write(input));
         return;

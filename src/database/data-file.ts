@@ -11,6 +11,24 @@ export const IMPORT_FILE = 'tracker.db.import';
 
 export class DataFileError extends Error {}
 
+const schemaQuery = "SELECT type,name,sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY type,name";
+const normalizeSql = (sql: unknown) => String(sql).replace(/\s+/g, ' ').trim();
+type SchemaObject = { type: unknown; name: unknown; sql: string };
+let referenceSchema: { version: number; objects: SchemaObject[] } | undefined;
+
+function expectedSchema(version: number): SchemaObject[] {
+  if (referenceSchema?.version === version) return referenceSchema.objects;
+  const reference = new DatabaseSync(':memory:');
+  let objects: SchemaObject[];
+  try {
+    for (const migration of MIGRATIONS) if (migration.version <= version) reference.exec(migration.sql);
+    objects = reference.prepare(schemaQuery).all().map(row =>
+      ({ type: row.type, name: row.name, sql: normalizeSql(row.sql) }));
+  } finally { reference.close(); }
+  referenceSchema = { version, objects };
+  return objects;
+}
+
 // Restoring records must not restore a different device's permission to write files.
 export function keepLocalCare(path: string, current: unknown): void {
   const db = new DatabaseSync(path);
@@ -38,17 +56,12 @@ export function inspectDataFile(path: string, immutable = false): number {
     if (check.length !== 1 || check[0]?.integrity_check !== 'ok') throw new DataFileError('This file is damaged.');
     // A valid SQLite file can still be missing FocusFlow tables, columns or constraints. Compare
     // it with the supported schema at its own version, without migrating or writing to the file.
-    const expected = new DatabaseSync(':memory:');
-    try {
-      for (const migration of MIGRATIONS) if (migration.version <= version) expected.exec(migration.sql);
-      const objects = "SELECT type,name,sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY type,name";
-      const schema = db.prepare(objects).all();
-      const normalize = (sql: unknown) => String(sql).replace(/\s+/g, ' ').trim();
-      for (const object of expected.prepare(objects).all()) {
-        const actual = schema.find(item => item.name === object.name && item.type === object.type);
-        if (!actual || normalize(actual.sql) !== normalize(object.sql)) throw new DataFileError('This file has incomplete FocusFlow data.');
-      }
-    } finally { expected.close(); }
+    const expected = expectedSchema(version);
+    const schema = db.prepare(schemaQuery).all();
+    for (const object of expected) {
+      const actual = schema.find(item => item.name === object.name && item.type === object.type);
+      if (!actual || normalizeSql(actual.sql) !== object.sql) throw new DataFileError('This file has incomplete FocusFlow data.');
+    }
     const format = db.prepare('SELECT format FROM tracker_meta').all();
     if (format.length !== 1 || format[0]?.format !== 'focusflow-tasks') throw new DataFileError('This file is not FocusFlow data.');
     if (db.prepare('PRAGMA foreign_key_check').all().length) throw new DataFileError('This file has incomplete FocusFlow data.');
