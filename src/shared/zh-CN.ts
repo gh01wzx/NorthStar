@@ -106,7 +106,6 @@ export const chinese: Record<string, string> = {
   "Choose an address": "选择一个地址",
   "Check network again": "重新检查网络",
   "Connect this Mac to Wi-Fi, then check for local addresses again.": "请让 Mac 连上 Wi-Fi，再检查局域网地址。",
-  "Address copied.": "地址已复制。",
   "Choose a local network and pair your browsers again.": "请选择局域网地址，然后重新配对浏览器。",
   "Could not prepare the FocusFlow network certificate.": "无法生成或读取 FocusFlow 局域网证书。",
   "This Mac has a different local network address. Choose the current address and enable sharing again.": "这台 Mac 的局域网地址已变更。请选择当前地址并重新开启共享。",

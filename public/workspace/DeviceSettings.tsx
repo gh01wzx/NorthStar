@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { chooseLatestCopy, deviceSettings, macWindowsPair, makeBrowserLink, refreshBrowserAddress, revokeDevice, shareBrowserProfile } from '../../src/client/devices.ts';
 import type { DeviceSettings as State, WindowsPairStatus } from '../../src/shared/devices.ts';
+import { copyText } from '../../src/client/notes.ts';
 import { t } from './locale.ts';
 
 export function DeviceSettings() {
   const [state, setState] = useState<State>();
   const [address, setAddress] = useState('');
   const [invitation, setInvitation] = useState<{ link: string; expiresAt: number }>();
+  const [copied, setCopied] = useState<'' | 'Copied.' | 'Could not copy it.'>('');
   const [windows, setWindows] = useState<WindowsPairStatus>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -75,15 +77,22 @@ export function DeviceSettings() {
       <h3>{t('iPhone and iPad')}</h3>
       <div className="actions">
         <button type="button" className="primary" disabled={busy || !state.enabled && !address} onClick={() => void run(async () => {
-          setInvitation(await makeBrowserLink(address)); read(await deviceSettings());
+          setCopied(''); setInvitation(await makeBrowserLink(address)); read(await deviceSettings());
         })}>{t('Connect an iPhone or iPad')}</button>
       </div>
       {invitation && <>
         <p>{t('Open this link in Safari. It works once and expires in five minutes.')}</p>
         <p><code className="device-address">{invitation.link}</code></p>
-        <button type="button" className="secondary-button" disabled={busy} onClick={() => void run(async () => {
-          await navigator.clipboard.writeText(invitation.link); setMessage('Address copied.');
-        })}>{t('Copy link')}</button>
+        <div className="actions">
+          {/* The desktop window refuses page permissions, so the app copies it, as other copy buttons do. */}
+          <button type="button" className="secondary-button" disabled={busy} onClick={() => {
+            setCopied('');
+            void copyText(invitation.link).catch(() => false)
+              .then(done => done || navigator.clipboard.writeText(invitation.link).then(() => true, () => false))
+              .then(done => setCopied(done ? 'Copied.' : 'Could not copy it.'));
+          }}>{t('Copy link')}</button>
+          {copied && <span role="status">{t(copied)}</span>}
+        </div>
       </>}
       {invitation && state.browserNeedsTrust && <section className="settings-section">
         <p>{t('AirDrop this certificate from your own Mac. Install the profile in Settings, then turn on trust in General, About, Certificate Trust Settings. Then open the invitation in Safari.')}</p>
