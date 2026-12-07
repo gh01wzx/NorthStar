@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { request } from 'node:http';
 import { gunzipSync } from 'node:zlib';
 import { APPLICATION_ID, MIGRATIONS, SCHEMA_VERSION } from '../src/database/schema.ts';
@@ -44,6 +44,49 @@ test('import validation accepts every supported schema and refuses missing struc
     foreign.exec("PRAGMA foreign_keys=OFF; INSERT INTO milestones(id,project_id,title,description,created_at) VALUES('stage','missing','A stage','','2026-11-02')");
   } finally { foreign.close(); }
   assert.throws(() => inspectDataFile(broken), /incomplete/);
+});
+
+test('data inspection reads each file and accepts an extra ordinary index without modifications', async t => {
+  const root = await folder(t);
+  const valid = join(root, 'valid.db'), incomplete = join(root, 'incomplete.db');
+  for (const file of [valid, incomplete]) (await openWorkspaceStore(file)).close();
+  const db = new DatabaseSync(valid);
+  try { db.exec('CREATE INDEX additional_task_title ON tasks(title)'); }
+  finally { db.close(); }
+  const broken = new DatabaseSync(incomplete);
+  try { broken.exec('DROP TABLE ideal_life'); }
+  finally { broken.close(); }
+  const checksum = async (file: string) => createHash('sha256').update(await readFile(file)).digest('hex');
+  const before = await checksum(valid);
+  assert.equal(inspectDataFile(valid), SCHEMA_VERSION);
+  assert.equal(inspectDataFile(valid), SCHEMA_VERSION);
+  assert.throws(() => inspectDataFile(incomplete), { message: 'This file has incomplete FocusFlow data.' });
+  assert.equal(await checksum(valid), before);
+});
+
+test('an unexpected project folder error returns the existing public error without technical details', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'focusflow-review-fixes-'));
+  const store = await openWorkspaceStore(join(root, 'tracker.db'));
+  const project = store.projects.addProject({ title: 'Project with a folder' });
+  store.close();
+  const server = await startWorkspaceServer({ dataDirectory: root, desktop: {
+    async chooseProjectFolder() { throw new Error('Synthetic private filesystem detail'); },
+  } });
+  try {
+    const result = await fetch(server.origin + '/api/projects/' + project.id + '/folder', {
+      method: 'POST', headers: { Origin: server.origin, 'Content-Type': 'application/json' }, body: '{}',
+    });
+    assert.equal(result.status, 500);
+    assert.deepEqual(await result.json(), { error: 'Could not save local data. Check disk space and try again.' });
+    const view = await fetch(server.origin + '/api/projects?projectId=' + project.id);
+    assert.equal(view.status, 200);
+    await view.json();
+  } finally {
+    await server.close();
+    assert.equal(dirname(resolve(root)), resolve(tmpdir()));
+    assert.ok(basename(root).startsWith('focusflow-review-fixes-'));
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
 });
 
 test('invalid or altered imports never displace existing data at staging or startup', async t => {
