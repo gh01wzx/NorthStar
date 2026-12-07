@@ -73,7 +73,10 @@ function advice(review: HabitReview): string {
     case 'new': return t("New habit. Keep showing up; suggestions start after about two weeks.");
     case 'steady': return t("Steady for two weeks. Keep the plan as it is.");
     case 'stack': return t("Steady for two weeks. Build on it by stacking a new habit right after it.");
-    case 'grow': return t("Target met steadily for two weeks. Ready for {0} min a day?", suggestion.target);
+    case 'grow':
+      if (suggestion.rounds) return t(review.unit === 'count' ? "An extra round on {0} of the last seven days. Ready for {1} counts a day?"
+        : "An extra round on {0} of the last seven days. Ready for {1} min a day?", suggestion.rounds, suggestion.target);
+      return t("Target met steadily for two weeks. Ready for {0} min a day?", suggestion.target);
     case 'ease': return t("Showed up {0} of {1} times. ", week.done, week.total)
       + (suggestion.target ? t("Make it easier: {0} min a day still counts.", suggestion.target) : t('Try a smaller start or a different cue.'));
     case 'graduate': return t("Steady after {0} days. If it feels automatic, graduate it: it leaves Today and its history stays.", suggestion.days);
@@ -138,9 +141,9 @@ function ReviewBody({ today, reviews, votes, busy, onTarget, onGraduate, onEditP
           onClick={() => void save(review, onGraduate(review), 'Graduated. Well done.')}>{t("Graduate")}</button>
       </div> : !done && <div className="row-actions">
         {(suggestion.kind === 'grow' || suggestion.kind === 'ease') && suggestion.target !== null && <button type="button" className="secondary-button" disabled={busy}
-          aria-label={t("Change {0} to {1} minutes a day", review.title, suggestion.target)}
-          onClick={() => void save(review, onTarget(review, suggestion.target!), t("Now {0} min a day.", suggestion.target!))}>
-          {t("Make it {0} min", suggestion.target!)}</button>}
+          aria-label={t(review.unit === 'count' ? "Change {0} to {1} counts a day" : "Change {0} to {1} minutes a day", review.title, suggestion.target)}
+          onClick={() => void save(review, onTarget(review, suggestion.target!), t(review.unit === 'count' ? "Now {0} counts a day." : "Now {0} min a day.", suggestion.target!))}>
+          {t(review.unit === 'count' ? "Make it {0} counts" : "Make it {0} min", suggestion.target!)}</button>}
         {suggestion.kind === 'ease' && <button className="secondary-button" disabled={busy} aria-label={t("Edit plan for {0}", review.title)}
           onClick={() => onEditPlan(review)}><PencilIcon />{t("Edit plan")}</button>}
         {suggestion.kind === 'stack' && <button type="button" className="secondary-button" disabled={busy} aria-label={t("Stack a new habit after {0}", review.title)}

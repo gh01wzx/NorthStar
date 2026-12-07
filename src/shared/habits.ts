@@ -85,19 +85,24 @@ export function todayProgress(view: TaskView, rules: Map<string, ScoringRule>, m
 
 // The order for the timer cards: planned times that have arrived first, then untimed habits and
 // tasks, then later planned times. A timed habit already started today moves to the back, because
-// showing up is what counts; one that met its target is finished for the day.
+// showing up is what counts, and one past its goal goes after that, for another round. A task or a
+// habit that stops at its goal is finished for the day once it is met.
 export function nextUp(due: Task[], rules: Map<string, ScoringRule>, minutes: Record<string, number>, now: string): Task[] {
+  const met = (task: Task) => {
+    const rule = rules.get(task.recurrenceId ?? task.id);
+    return rule?.mode === 'minutes' && (minutes[task.id] ?? 0) >= rule.target;
+  };
   const rank = (task: Task) => {
+    if (met(task)) return 5;
     if ((minutes[task.id] ?? 0) > 0) return 4;
     const time = rules.get(task.recurrenceId ?? task.id)?.time ?? '';
     if (time && time <= now) return 0;
     return !time ? (isHabit(task) ? 1 : 2) : 3;
   };
   const time = (task: Task) => rules.get(task.recurrenceId ?? task.id)?.time ?? '';
-  return due.map((task, index) => ({ task, index })).filter(({ task }) => {
-    const rule = rules.get(task.recurrenceId ?? task.id);
-    return !(rule?.mode === 'minutes' && (minutes[task.id] ?? 0) >= rule.target);
-  }).sort((a, b) => rank(a.task) - rank(b.task) || time(a.task).localeCompare(time(b.task)) || a.index - b.index)
+  return due.map((task, index) => ({ task, index }))
+    .filter(({ task }) => !met(task) || hasRounds(task, rules.get(task.recurrenceId ?? task.id)!))
+    .sort((a, b) => rank(a.task) - rank(b.task) || time(a.task).localeCompare(time(b.task)) || a.index - b.index)
     .map(({ task }) => task);
 }
 
@@ -159,14 +164,36 @@ export function weekSessions(days: Record<string, number>, from: string, start: 
 export function goalBonus(rule: Pick<ScoringRule, 'target' | 'rate'>): number {
   return Math.round(rule.target * rule.rate * GOAL_BONUS / 100) * 100;
 }
+// Rounds past the goal. The goal is round one; each further goal amount is one more round, with
+// no upper limit, and every round after the goal earns the goal bonus again. Stopping at the goal
+// leaves no rounds after it.
+export function roundsOf(amount: number, target: number): { done: number; next: number; remaining: number } {
+  const goal = Math.max(1, target), done = Math.floor(Math.max(0, amount) / goal);
+  return { done, next: (done + 1) * goal, remaining: (done + 1) * goal - amount };
+}
+export const extraRounds = (amount: number, target: number) => Math.max(0, roundsOf(amount, target).done - 1);
+// Only habits go past their goal, and not one set to stop there.
+export const hasRounds = (task: Task, rule: Pick<ScoringRule, 'stopAtGoal'>) => isHabit(task) && !rule.stopAtGoal;
+// What a habit works toward now: the goal, and once it is met, the end of the next round.
+export function nextAim(amount: number, target: number, rounds: boolean): number {
+  return rounds && amount >= target ? roundsOf(amount, target).next : target;
+}
+// The chain bonus: each day in a habit's chain adds a tenth to what it earns that day, up to half
+// after five days. Any amount counts as a day, and the chain forgives one miss (see runsOf).
+export const CHAIN_BONUS_DAYS = 5;
+const chainTenths = (chain: number) => Math.min(Math.max(0, chain), CHAIN_BONUS_DAYS);
+export const chainMultiplier = (chain: number) => 1 + chainTenths(chain) / 10;
+export const chainBonus = (points: number, chain: number) => Math.round(points * chainTenths(chain) / 10);
 const STEADY = 0.85, HARD = 0.5;
 
+// A grow suggestion from rounds says on how many days the habit went past its goal.
 export type Suggestion = { kind: 'new' } | { kind: 'keep' } | { kind: 'steady' } | { kind: 'stack' }
-  | { kind: 'grow'; target: number } | { kind: 'ease'; target: number | null } | { kind: 'graduate'; days: number };
+  | { kind: 'grow'; target: number; rounds?: number } | { kind: 'ease'; target: number | null } | { kind: 'graduate'; days: number };
 export interface HabitReview {
   id: string;
   title: string;
   identity: string;
+  unit: 'minutes' | 'count';
   // Outcomes in the last seven days, oldest first. Days without an occurrence are left out.
   marks: Outcome[];
   // Shown up out of scheduled occurrences, rest days aside: the last seven days and the seven before.
@@ -175,8 +202,18 @@ export interface HabitReview {
   suggestion: Suggestion;
 }
 
+// Days in the last week that went past the goal before a bigger target is suggested. A goal reached
+// with room to spare is a sign it has become easy; a modest step up keeps it reachable.
+const ROUNDS_OFTEN = 3;
+function raised(rule: ScoringRule): number | undefined {
+  if (rule.unit === 'count') return Math.min(1440, Math.max(rule.target + 1, Math.round(rule.target * 1.25)));
+  return TARGET_STEPS.find(step => step > rule.target);
+}
+
+// amounts: what each habit logged by day, as the Personal view's week has it. Days it does not hold
+// count as nothing logged.
 export function reviewHabits(today: string, schedules: RecurrenceRule[], rules: Map<string, ScoringRule>,
-  recent: Record<string, Record<string, Outcome>>): HabitReview[] {
+  recent: Record<string, Record<string, Outcome>>, amounts: Record<string, Record<string, number>> = {}): HabitReview[] {
   const lastWeek = Array.from({ length: 7 }, (_, index) => addDays(today, index - 7));
   const weekBefore = lastWeek.map(day => addDays(day, -7));
   const met = (outcome: Outcome) => outcome === 'done';
@@ -194,9 +231,14 @@ export function reviewHabits(today: string, schedules: RecurrenceRule[], rules: 
     const age = daysBetween(schedule.startDate, today);
     const enough = week.total > 0 && before.total > 0 && week.total + before.total >= 4;
     const twoSteadyWeeks = enough && steady(week) && steady(before);
+    // Days with a round past the goal: twice the goal or more. A habit that stops at its goal has none.
+    const rounds = rule?.mode === 'minutes' && !rule.stopAtGoal
+      ? lastWeek.filter(day => outcomes[day] !== 'rest' && (amounts[schedule.id]?.[day] ?? 0) >= 2 * Math.max(1, rule.target)).length : 0;
+    const bigger = rule && rounds >= ROUNDS_OFTEN ? raised(rule) : undefined;
     let suggestion: Suggestion;
     if (age < 7 || (!enough && age < 14)) suggestion = { kind: 'new' };
     else if (twoSteadyWeeks && age >= GRADUATE_DAYS) suggestion = { kind: 'graduate', days: age };
+    else if (bigger) suggestion = { kind: 'grow', target: bigger, rounds };
     else if (twoSteadyWeeks && rule?.mode === 'minutes' && rule.unit !== 'count') {
       // Growing needs the target met, not only showing up.
       const next = TARGET_STEPS.find(step => step > rule.target);
@@ -205,7 +247,7 @@ export function reviewHabits(today: string, schedules: RecurrenceRule[], rules: 
     else if (week.total >= 3 && week.done / week.total < HARD) {
       suggestion = { kind: 'ease', target: rule?.mode === 'minutes' && rule.unit !== 'count' ? TARGET_STEPS.findLast(step => step < rule.target) ?? null : null };
     } else suggestion = { kind: 'keep' };
-    return { id: schedule.id, title: schedule.title, identity: rule?.identity ?? '', marks: held(lastWeek), week, before, suggestion };
+    return { id: schedule.id, title: schedule.title, identity: rule?.identity ?? '', unit: rule?.unit ?? 'minutes', marks: held(lastWeek), week, before, suggestion };
   });
 }
 

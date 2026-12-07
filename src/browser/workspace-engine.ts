@@ -3,7 +3,7 @@ import type { BrowserSqlite } from '../database/browser-sqlite.ts';
 import { MIGRATIONS, SCHEMA_VERSION } from '../database/schema.ts';
 import { inTransaction } from '../database/workspace-transaction.ts';
 import { createReplicaRepository } from '../database/windows-replica.ts';
-import { upgradeReplicaImage, type BrowserChange, type BrowserSeed } from '../shared/browser-workspace.ts';
+import { UPGRADABLE_IMAGES, upgradeReplicaImage, type BrowserChange, type BrowserSeed } from '../shared/browser-workspace.ts';
 import { workspaceDate } from '../shared/calendar.ts';
 import { commandIds, occurrenceId } from '../shared/workspace-ids.ts';
 import { sharedRoute } from '../shared/device-routes.ts';
@@ -21,7 +21,7 @@ class UncommittedReply {
 }
 
 export function browserWorkspaceEngine(sqlite: SQLiteModule, seed: BrowserSeed, now = Date.now) {
-  if (seed.head.version !== SCHEMA_VERSION && seed.head.version !== 42) throw new Error('Reconnect to the Mac to update this workspace.');
+  if (seed.head.version !== SCHEMA_VERSION && !UPGRADABLE_IMAGES.includes(seed.head.version)) throw new Error('Reconnect to the Mac to update this workspace.');
   new Intl.DateTimeFormat('en', { timeZone: seed.head.timeZone });
   const memory = new sqlite.Database(), db = browserSqlite(memory);
   try {
@@ -29,7 +29,7 @@ export function browserWorkspaceEngine(sqlite: SQLiteModule, seed: BrowserSeed, 
     for (const migration of MIGRATIONS) db.exec(migration.sql);
     db.exec('PRAGMA user_version=' + SCHEMA_VERSION);
     const replica = createReplicaRepository(db);
-    replica.update(replica.image(), replica.parse(seed.head.version === 42 ? upgradeReplicaImage(seed.image) : seed.image), () => {});
+    replica.update(replica.image(), replica.parse(seed.head.version === SCHEMA_VERSION ? seed.image : upgradeReplicaImage(seed.image, seed.head.version)), () => {});
     let acting: { time: number; id: () => string } | undefined;
     const model = createWorkspaceModel(db, () => workspaceDate(new Date(acting?.time ?? now()), seed.head.timeZone),
       true, () => acting?.id() ?? crypto.randomUUID(), occurrenceId);

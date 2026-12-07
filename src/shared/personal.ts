@@ -27,12 +27,13 @@ export interface ScoringRule extends HabitPlan {
   goalId?: string | null;
   // Days a week for a flexible weekly habit; each day with a check-in counts once.
   timesPerWeek?: number | null;
+  // A habit that ends at its goal, for one where more is not better: no rounds past the goal.
+  stopAtGoal?: boolean;
 }
 
-// A habit's goal bonus: earned points with no minutes and no rate (see the log action).
-export function isGoalBonus(entry: Pick<ActivityEntry, 'kind' | 'minutes' | 'rate' | 'amount'>): boolean {
-  return entry.kind === 'earn' && entry.minutes === 0 && entry.rate === 0 && entry.amount > 0;
-}
+// Points a habit earns on top of what is logged: reaching the goal, each round past it, and the
+// chain. They follow the activity: a correction or an undo recounts them.
+export type Bonus = 'goal' | 'round' | 'chain';
 
 // Scoring and plan details sent when a task or habit is created.
 export interface PlanDraft extends HabitPlan {
@@ -42,6 +43,7 @@ export interface PlanDraft extends HabitPlan {
   maintain?: number | null;
   goalId?: string | null;
   timesPerWeek?: number | null;
+  stopAtGoal?: boolean;
 }
 
 export interface Reward {
@@ -72,6 +74,8 @@ export interface ActivityEntry {
   // When a timed session began and ended. Other records only know when they were saved.
   startedAt?: string | null;
   endedAt?: string | null;
+  // Set on bonus credits and on their undos.
+  bonus?: Bonus | null;
 }
 
 export interface PersonalPreferences {

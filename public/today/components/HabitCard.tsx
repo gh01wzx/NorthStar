@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { points } from '../../../src/shared/personal.ts';
 import type { ScoringRule } from '../../../src/shared/personal.ts';
 import type { HabitStep, Task } from '../../../src/shared/tasks.ts';
-import { identityKey, nextTier, quickAmounts, tierLevel, tiersOf } from '../../../src/shared/habits.ts';
+import { chainMultiplier, hasRounds, identityKey, nextAim, nextTier, quickAmounts, roundsOf, tierLevel, tiersOf } from '../../../src/shared/habits.ts';
 import type { HabitInsight, Mark, TierLevel } from '../../../src/shared/habits.ts';
 import type { PersonalController } from '../usePersonal.ts';
 import { afterCue, cueText, habitAmount } from '../view-options.ts';
@@ -35,6 +35,15 @@ export function VoteCount({ votes }: { votes: number }) {
 // The short line shown when a step is finished, before the next step appears.
 const cheers: Record<1 | 2 | 3, string> = { 1: 'Checked in. Showing up is what counts.', 2: 'Maintained. The habit stays alive.', 3: 'Goal reached. Well done.' };
 const CHEER_MS = 1600;
+
+// The chain badge: how long the chain is and what it multiplies today's points by. Before anything
+// is logged today, it shows what the next log would earn. A habit without points shows the chain alone.
+function ChainBadge({ insight, started, points }: { insight: HabitInsight; started: boolean; points: boolean }) {
+  const today = started ? insight.chain : insight.chain + 1;
+  if (!points) return <span className="streak">{t("Chain {0}", insight.chain)}</span>;
+  return <span className="streak" title={t("Each day in the chain adds a tenth to that day's points, up to ×1.5. One miss is forgiven; two in a row start again.")}>
+    {t('Chain {0} · ×{1}', insight.chain, chainMultiplier(today).toFixed(1))}</span>;
+}
 
 // The current step as a ring: it fills toward this step only and closes with a check when the step is done.
 function StepRing({ fill, label, done, title }: { fill: number; label: string; done: boolean; title: string }) {
@@ -74,6 +83,11 @@ export function HabitCard({ task, rule, insight, state, logged, week, step, onEd
   const tiers = tiersOf(rule);
   const level: TierLevel = habit ? tierLevel(total, tiers) : total >= rule.target ? 3 : 0;
   const weekDone = !!week && week.done >= week.times;
+  // Past the goal, each further goal amount is one more round. A flexible habit whose week is done
+  // shows the week instead.
+  const rounds = hasRounds(task, rule) && !weekDone;
+  const round = roundsOf(total, tiers.goal);
+  const roundsDone = rounds && level === 3 ? round.done : 0;
 
   // A step finished by a log here gets its moment; opening the app or undoing never does.
   const [cheer, setCheer] = useState<1 | 2 | 3 | null>(null);
@@ -86,6 +100,17 @@ export function HabitCard({ task, rule, insight, state, logged, week, step, onEd
     const id = setTimeout(() => setCheer(null), CHEER_MS);
     return () => clearTimeout(id);
   }, [level]);
+  // Finishing a round past the goal gets its own short note, after the goal's.
+  const [roundCheer, setRoundCheer] = useState<number | null>(null);
+  const shownRounds = useRef(roundsDone);
+  useEffect(() => {
+    const before = shownRounds.current;
+    shownRounds.current = roundsDone;
+    if (roundsDone <= before || before < 1) { setRoundCheer(null); return; }
+    setRoundCheer(roundsDone);
+    const id = setTimeout(() => setRoundCheer(null), CHEER_MS);
+    return () => clearTimeout(id);
+  }, [roundsDone]);
 
   const stepGoal = !habit ? rule.target : level === 0 ? tiers.start : level === 1 ? tiers.maintain : tiers.goal;
   const stepFrom = !habit || level === 0 ? 0 : level === 1 ? tiers.start : tiers.maintain;
@@ -94,12 +119,15 @@ export function HabitCard({ task, rule, insight, state, logged, week, step, onEd
   const startLine = [rule.cue && afterCue(rule.cue), rule.starter || t('Start with {0}', amount(tiers.start))].filter(Boolean).join(' → ');
   // A flexible habit whose week is done shows the goal as met, so its note is about the week.
   const stepLine = cheer ? t(!habit ? 'Target reached.' : cheer === 3 && weekDone ? 'This week is done.' : cheers[cheer])
-    : level === 3 ? (weekDone ? t("This week is done. Extra days still earn points.") : t('Done today · {0}', amount(total)))
+    : roundCheer ? t('Round {0} done. Bonus earned.', roundCheer)
+    : level === 3 ? (weekDone ? t("This week is done. Extra days still earn points.")
+      : rounds ? t('Done today · {0} · {1} more for round {2}', amount(total), amount(round.remaining), round.done + 1)
+      : t('Done today · {0}', amount(total)))
     : !habit ? t('Goal: {0}', amount(rule.target))
     : level === 0 ? startLine : level === 1 ? t('Keep going to {0}', amount(tiers.maintain)) : t('Go for the goal: {0}', amount(tiers.goal));
 
   function open() {
-    if (state.data) setDraft({ id: crypto.randomUUID(), day: state.data.day, amount: String(next?.remaining ?? (counted ? 1 : tiers.start)) });
+    if (state.data) setDraft({ id: crypto.randomUUID(), day: state.data.day, amount: String(next?.remaining ?? (rounds ? round.remaining : counted ? 1 : tiers.start)) });
   }
   async function log(value: number) {
     if (!state.data || !draft || !(value >= 1 && value <= 1440)) return;
@@ -111,10 +139,12 @@ export function HabitCard({ task, rule, insight, state, logged, week, step, onEd
     event.preventDefault();
     void log(Number(draft?.amount));
   }
-  const quick = quickAmounts(total, rule.target, next?.remaining);
+  // After the goal, the amounts lead to the end of the next round.
+  const aim = nextAim(total, rule.target, rounds), suggested = next?.remaining ?? (rounds && level === 3 ? round.remaining : undefined);
+  const quick = quickAmounts(total, aim, suggested);
   const badge = week ? <span className="consistency">{t("{0} of {1} days this week", Math.min(week.done, week.times), week.times)}</span>
     : habit && insight.missedLast && !total ? <span className="nudge">{t("Never miss twice")}</span>
-    : habit && insight.chain > 1 ? <span className="streak">{t("Chain {0}", insight.chain)}</span> : null;
+    : habit && insight.chain > (rule.rate > 0 ? 0 : 1) ? <ChainBadge insight={insight} started={total > 0} points={rule.rate > 0} /> : null;
   const where = cueText(rule);
   const busy = state.busy || !state.data;
 
@@ -127,6 +157,8 @@ export function HabitCard({ task, rule, insight, state, logged, week, step, onEd
           <strong className="task-title">{task.title}</strong>
           {habit && <span className="step-pips" aria-hidden="true">{[0, 1, 2].map(index =>
             <i key={index} className={level > index || (cheer !== null && cheer > index) ? 'done' : level === index ? 'current' : ''} />)}</span>}
+          {roundsDone > 1 && <span className="rounds" title={t("Each goal amount past the goal is one more round and earns the goal bonus again.")}>
+            {t('{0} rounds', roundsDone)}</span>}
           {badge}
         </span>
         {rule.identity && <span className="identity">{rule.identity}</span>}
@@ -144,7 +176,7 @@ export function HabitCard({ task, rule, insight, state, logged, week, step, onEd
     {draft && <form className="log-panel" onSubmit={save}
       onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); setDraft(undefined); } }}>
       <div className="chip-row" role="group" aria-label={t("Record {0}", task.title)}>
-        {quick.map(value => <button key={value} type="button" className={`chip ${value === next?.remaining ? 'selected' : ''}`}
+        {quick.map(value => <button key={value} type="button" className={`chip ${value === suggested ? 'selected' : ''}`}
           disabled={busy || draft.day !== state.data?.day} onClick={() => void log(value)}>+{amount(value)}</button>)}
       </div>
       <div className="log-fields">

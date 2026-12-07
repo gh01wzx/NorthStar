@@ -1,7 +1,7 @@
 import { editSchedule } from './edit-schedule.ts';
 import { addDays, localDay, validDate } from '../shared/calendar.ts';
 import { occurrenceEnd } from '../shared/weekdays.ts';
-import { fullDaysBefore, goalBonus, runsOf, tierLevel, tiersOf } from '../shared/habits.ts';
+import { chainBonus, extraRounds, fullDaysBefore, goalBonus, runsOf, tierLevel, tiersOf } from '../shared/habits.ts';
 import { HISTORY_WEEKS } from '../shared/history.ts';
 import { planOn, versionsBySubject } from '../shared/insights.ts';
 import type { DayMark, HabitHistoryView } from '../shared/history.ts';
@@ -76,6 +76,15 @@ function sessionTimes(value: unknown, minutes: number, now: Date, savedTimer = f
   return { startedAt: new Date(start).toISOString(), endedAt: new Date(Math.min(start + minutes * 60_000, now.getTime())).toISOString() };
 }
 
+// Whether a counted or timed habit ends at its goal. Left out keeps the saved choice. Other plans
+// have no rounds past a goal, so the switch stays off for them.
+function stopInput(value: unknown, saved: boolean | undefined, mode: unknown, category: unknown): boolean {
+  if (mode !== 'minutes' || category !== 'habit') return false;
+  if (value === undefined) return !!saved;
+  if (typeof value !== 'boolean') throw new TaskInputError('Choose whether this habit stops at its goal.');
+  return value;
+}
+
 // Days a week for a flexible weekly habit. Left out keeps the saved value; null clears it.
 function timesInput(value: unknown, saved: number | null | undefined): number | null {
   if (value === undefined) return saved ?? null;
@@ -122,8 +131,50 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
   }
   function complete(task: SavedTask, now: Date, rule = taskRule(task)) {
     if (rule?.mode === 'minutes') throw new TaskInputError('Use Log minutes to record this activity.');
-    if (rule && rule.rate > 0) record(now, { id: nextId(), kind: 'earn', subject: task.id, title: task.title,
-      minutes: 0, rate: rule.rate, amount: rule.rate, reference: null });
+    if (rule && rule.rate > 0) {
+      record(now, { id: nextId(), kind: 'earn', subject: task.id, title: task.title,
+        minutes: 0, rate: rule.rate, amount: rule.rate, reference: null });
+      settleExtras(task.id, localDay(now), now);
+    }
+  }
+  // Undoes a bonus credit on its own day.
+  function undoCredit(credit: ActivityEntry, now: Date) {
+    record(now, { ...credit, id: nextId(), kind: 'reverse', reference: credit.id, amount: -credit.amount }, credit.day);
+  }
+  // Rounds past the goal, then the chain bonus on all the habit earned that day. Both are worked
+  // out again after every change to the day, and only the difference is recorded: a new credit
+  // when more is due, and undos of the latest credits when less is. Returns the points added.
+  function settleExtras(subject: string, day: string, now: Date, rate?: number): number {
+    const task = tasks.findTask(subject), current = task && taskRule(task);
+    if (!task?.recurrenceId || task.category !== 'habit' || !current) return 0;
+    let added = 0;
+    const plan = repository.durationPlan(current.subject, day);
+    if ((plan?.mode ?? current.mode) === 'minutes') {
+      const target = plan?.target ?? current.target, flexible = plan ? plan.timesPerWeek : current.timesPerWeek;
+      const value = goalBonus({ target, rate: rate ?? current.rate });
+      const amount = flexible ? repository.minutesOn(subject, day) : repository.minutes(subject);
+      const rounds = (plan ? plan.stopAtGoal : current.stopAtGoal) || !value ? 0 : extraRounds(amount, target);
+      const credits = repository.bonusCredits(subject, flexible ? day : null, 'round');
+      for (const credit of credits.slice(0, Math.max(0, credits.length - rounds))) { undoCredit(credit, now); added -= credit.amount; }
+      for (let round = credits.length; round < rounds; round++) {
+        record(now, { id: nextId(), kind: 'earn', subject, title: task.title, minutes: 0, rate: 0, amount: value, reference: null, bonus: 'round' }, day);
+        added += value;
+      }
+    }
+    // Any amount on the day extends the chain that came before it.
+    const earned = repository.pointsOn(subject, day);
+    const chain = earned > 0 ? runsOf(repository.habitOutcomes(task.recurrenceId, task.plannedDate).map(item => item.outcome).reverse()).now + 1 : 0;
+    const due = earned > 0 ? chainBonus(earned, chain) : 0;
+    let standing = 0;
+    for (const credit of repository.bonusCredits(subject, day, 'chain')) {
+      if (standing + credit.amount <= due) standing += credit.amount;
+      else { undoCredit(credit, now); added -= credit.amount; }
+    }
+    if (due > standing) {
+      record(now, { id: nextId(), kind: 'earn', subject, title: task.title, minutes: 0, rate: 0, amount: due - standing, reference: null, bonus: 'chain' }, day);
+      added += due - standing;
+    }
+    return added;
   }
   function correctionSubject(entry: ActivityEntry, newDay: string) {
     const original = tasks.findTask(entry.subject);
@@ -157,12 +208,12 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
     return { key: subject + (flexible ? ':' + day : ''), apply(now: Date) {
       const credits = repository.goalCredits(subject, flexible ? day : null);
       if (amount() < target) {
-        for (const credit of credits) record(now, { ...credit, id: nextId(), kind: 'reverse', reference: credit.id, amount: -credit.amount }, credit.day);
+        for (const credit of credits) undoCredit(credit, now);
         return 0;
       }
       const bonus = goalBonus({ ...rule, target, rate });
       if (before >= target || credits.length || !bonus) return 0;
-      record(now, { id: nextId(), kind: 'earn', subject, title: task.title, minutes: 0, rate: 0, amount: bonus, reference: null }, day);
+      record(now, { id: nextId(), kind: 'earn', subject, title: task.title, minutes: 0, rate: 0, amount: bonus, reference: null, bonus: 'goal' }, day);
       return bonus;
     } };
   }
@@ -187,7 +238,8 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
       rate: rule.rate, unit: rule.unit ?? 'minutes', amount: quantity * rule.rate, reference: null,
       ...sessionTimes(value.startedAt, quantity, now, savedTimer) }, day);
     if (savedTimer && (task.status !== 'pending' || day !== localDay(now))) adjustHistory(task.id);
-    return quantity * rule.rate + (bonus?.apply(now) ?? 0);
+    const goal = bonus?.apply(now) ?? 0;
+    return quantity * rule.rate + goal + settleExtras(task.id, day, now, rule.rate);
   }
   function mutate(action: string, input: unknown) {
     return transaction(now => {
@@ -244,7 +296,7 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
         const target = mode === 'minutes' ? integer(value.target, 1, 1440, 'Enter a target from 1 to 1440.') : 0;
         repository.saveRule({ subject, mode, unit, rate: integer(value.rate, 0, 100000, 'Enter a valid point value.'),
           target, ...tierInput(value, previous, mode, target), goalId: goalInput(value.goalId, previous?.goalId, repository.activeGoal), timesPerWeek: times,
-          ...planInput(value) }, now);
+          stopAtGoal: stopInput(value.stopAtGoal, previous?.stopAtGoal, mode, category), ...planInput(value) }, now);
       } else if (action === 'reward') {
         const id = operationId(value.id), previous = repository.reward(id);
         const title = string(value.title, 160, 'Keep the reward name within 160 characters.');
@@ -298,6 +350,8 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
         } else if (action === 'reverse' || action === 'edit') {
           const entry = repository.entry(operationId(value.subject));
           if (!entry || (entry.kind !== 'earn' && entry.kind !== 'redeem')) throw new TaskInputError('Choose an activity or redemption.');
+          // Rounds and the chain bonus are worked out from the activity, so they change with it.
+          if (entry.bonus === 'round' || entry.bonus === 'chain') throw new TaskInputError('This bonus follows its activity. Correct or undo the activity instead.');
           const adjustments = repository.adjustments(entry.id);
           if (adjustments.some(item => item.kind === 'reverse')) throw new TaskInputError('This entry was already undone.');
           const currentQuantity = entry.minutes + adjustments.reduce((sum, item) => sum + item.minutes, 0);
@@ -321,9 +375,16 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
             adjustHistory(entry.subject);
             if (subject !== entry.subject) adjustHistory(subject);
           }
-          if (action === 'reverse' && entry.kind === 'earn' && entry.minutes === 0) {
+          if (action === 'reverse' && entry.kind === 'earn' && entry.minutes === 0 && !entry.bonus) {
             const task = tasks.findTask(entry.subject);
             if (task && (!task.recurrenceId || (task.plannedDate === day && tasks.findRule(task.recurrenceId)))) tasks.reopenTask(task.id);
+          }
+          // Rounds and the chain bonus follow what the day now holds, on both days of a move. A log
+          // keeps the rate it was saved with; other credits leave the rounds at the plan's rate.
+          if (entry.kind === 'earn') {
+            const rate = entry.minutes > 0 ? entry.rate : undefined;
+            settleExtras(entry.subject, entry.day, now, rate);
+            if (subject !== entry.subject || newDay !== entry.day) settleExtras(subject, newDay, now, rate);
           }
         } else throw new TaskInputError('Unknown Personal action.');
       }
@@ -333,8 +394,10 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
   // Reopening a completed task returns its active completion credit, the same as Undo in Points history.
   function reopen(task: { id: string }, now: Date) {
     const credit = repository.activeCompletion(task.id);
-    if (credit) record(now, { id: nextId(), kind: 'reverse', subject: credit.subject, title: credit.title,
+    if (!credit) return;
+    record(now, { id: nextId(), kind: 'reverse', subject: credit.subject, title: credit.title,
       minutes: 0, rate: credit.rate, amount: -credit.amount, reference: credit.id }, credit.day);
+    settleExtras(credit.subject, credit.day, now);
   }
   // About half a year of marks per habit. A day takes its occurrence's outcome and then the tier its
   // logged amount reached; a day with a log below the check-in still shows that you started.
@@ -412,7 +475,8 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
       repository.saveRule({ subject, mode, unit,
         rate: plan.rate === undefined ? (timed ? 100 : 500) : integer(plan.rate, 0, 100000, 'Enter a valid point value.'),
         target, ...tierInput(plan, undefined, mode, target), goalId: goalInput(plan.goalId, null, repository.activeGoal),
-        timesPerWeek: plan.timesPerWeek === undefined || plan.timesPerWeek === null ? null : integer(plan.timesPerWeek, 1, 7, 'Choose 1 to 7 days a week.'), ...planInput(plan) }, now);
+        timesPerWeek: plan.timesPerWeek === undefined || plan.timesPerWeek === null ? null : integer(plan.timesPerWeek, 1, 7, 'Choose 1 to 7 days a week.'),
+        stopAtGoal: stopInput(plan.stopAtGoal, false, mode, repeating && (value.habit === true || value.category === 'habit') ? 'habit' : 'task'), ...planInput(plan) }, now);
     },
     reachedTarget(task: NonNullable<ReturnType<TaskRepository['findTask']>>) {
       const rule = taskRule(task);

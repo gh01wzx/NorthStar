@@ -44,9 +44,11 @@ Tick the square to complete a task. Use the circle to check in a habit. A timed 
 2. **Maintain:** halfway to the goal, unless you set another amount.
 3. **Goal:** the card turns green and earns a bonus of a fifth of the goal's points.
 
+After the goal you can keep going. Each further goal amount is one more **round**, with no limit, and each round earns the goal bonus again. For a 10-minute goal, 20 minutes is two rounds and 30 minutes is three. The card stays green and shows how much the next round needs. For a habit where more is not better, turn on **Stop at the goal** in its plan: it then ends at the goal as before.
+
 Choose **Record** to log an amount. Click a habit for its details, **Edit plan** and **Rest today**.
 
-- **Chain:** any logged amount counts. One miss is forgiven; two in a row break the chain. **Rest today** is a planned day off and never a miss.
+- **Chain:** any logged amount counts. One miss is forgiven; two in a row break the chain. **Rest today** and **Pause habits** never break it. Each day in the chain adds a tenth to what the habit earns that day, rounds and goal bonus included: ×1.1 on the first day, ×1.2 on the second, up to ×1.5 from the fifth. The card shows the chain and today's multiplier.
 - **Some days a week:** each seven-day period needs that many days with a check-in. This kind has no **Rest today**.
 - **Identity:** every day a habit is done is one vote for its identity.
 - **Pause:** for sickness or travel, choose **Pause habits** beside Today and pick an end date, up to 90 days ahead. Repeating tasks continue. **Resume now** ends the pause.
@@ -70,6 +72,7 @@ From 6 PM, Today offers **Close the day**, about one minute. It names the best t
 After about a week of records, Today offers a **Weekly review**. It shows how often you showed up, up to three good moments and at most one suggestion:
 
 - After two steady weeks (85% or more): a slightly higher target, or a new habit stacked after a steady one.
+- After an extra round on three or more days of the last week: a somewhat higher target, for counted habits too. The goal has become easy, so a modest step keeps it within reach.
 - After a week under half: an easier target, a smaller start or a different cue.
 - After 66 steady days: **Graduate** takes a habit out of Today and keeps its history.
 
@@ -93,6 +96,8 @@ From the editor you can delete one task, one occurrence or a whole repeating pla
 ### Points and rewards
 
 The panel beside Today shows your points, the last seven days, your balance and a pinned reward. In **Rewards**, add your own rewards with a price and redeem them. **Archive** removes a reward and keeps its history. **Reviews > All > Points and corrections** fixes a logged amount.
+
+The goal bonus, round bonuses and chain bonus are listed as entries of their own. Round and chain bonuses follow what was logged: correct or undo the log, and they are worked out again.
 
 ### Settings
 

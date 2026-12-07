@@ -11,7 +11,6 @@ import { APPLICATION_ID, MIGRATIONS, SCHEMA_VERSION } from '../src/database/sche
 import { applyPendingImport, inspectDataFile } from '../src/database/data-file.ts';
 import { toCsv } from '../src/database/export.ts';
 import { localDay } from '../src/shared/calendar.ts';
-import { isGoalBonus } from '../src/shared/personal.ts';
 import { createDataCare } from '../src/workspace/care.ts';
 import { openWorkspaceStore } from '../src/workspace/store.ts';
 import { startWorkspaceServer } from '../src/workspace/server.ts';
@@ -164,22 +163,26 @@ for (const frequency of ['daily', 'weekly'] as const) test(`${frequency} goal bo
       const id = randomUUID(), task = store.tasks.view().due.find(item => item.recurrenceId === habit.id)!;
       return { id, ...store.personal.mutate('log', { id, subject: task.id, day: localDay(now), minutes }) };
     };
+    // 10 minutes, the goal bonus of 2 points, and the first chain day adds a tenth of both.
     const first = log(10);
-    assert.equal(first.award, 1200);
+    assert.equal(first.award, 1320);
     store.personal.mutate('reverse', { id: randomUUID(), subject: first.id });
     assert.equal(store.personal.view().balance, 0);
     const second = log(10);
-    assert.equal(second.award, 1200);
+    assert.equal(second.award, 1320);
     store.personal.mutate('edit', { id: randomUUID(), subject: second.id, minutes: 1 });
-    assert.equal(store.personal.view().balance, 100);
-    assert.equal(log(9).award, 1100);
+    assert.equal(store.personal.view().balance, 110);
+    // 9 more minutes and the goal bonus again; the chain bonus tops up to a tenth of 12 points.
+    assert.equal(log(9).award, 1210);
     const entries = store.personal.view().entries;
-    assert.equal(entries.filter(item => isGoalBonus(item) && !entries.some(reverse => reverse.kind === 'reverse' && reverse.reference === item.id)).length, 1);
+    assert.equal(entries.filter(item => item.kind === 'earn' && item.bonus === 'goal' && !entries.some(reverse => reverse.kind === 'reverse' && reverse.reference === item.id)).length, 1);
     now = new Date(2026, 10, 3, 9);
-    assert.equal(log(10).award, 1200, 'The next day can earn its own bonus.');
-    const latest = store.personal.view().entries.find(entry => isGoalBonus(entry) && entry.day === localDay(now))!;
+    // A daily habit is on its second chain day. A weekly habit is still in its first week.
+    const chain = frequency === 'daily' ? 2 : 1;
+    assert.equal(log(10).award, 1200 + chain * 120, 'The next day can earn its own bonus.');
+    const latest = store.personal.view().entries.find(entry => entry.kind === 'earn' && entry.bonus === 'goal' && entry.day === localDay(now))!;
     store.personal.mutate('reverse', { id: randomUUID(), subject: latest.id });
-    assert.equal(store.personal.view().balance, 2200, 'Undoing the bonus still returns its points.');
+    assert.equal(store.personal.view().balance, 1320 + 1000 + chain * 100, 'Undoing the bonus still returns its points, and its share of the chain bonus.');
   } finally { store.close(); }
 });
 

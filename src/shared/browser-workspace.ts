@@ -8,18 +8,33 @@ const idPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 type Cell = string | number | null;
 export type ReplicaImage = Record<string, Cell[][]>;
 
-// Schema 42 images predate the shared split data and the saved point rates.
-export function upgradeReplicaImage(image: ReplicaImage): ReplicaImage {
-  const rates = new Map(image.personal_scoring!.map(row => [row[0], row[2]]));
-  const latest = new Map<Cell | undefined, Cell[]>();
-  for (const row of image.personal_plan_versions!) {
-    const previous = latest.get(row[1]);
-    if (!previous || String(previous[3]) < String(row[3])
-      || previous[3] === row[3] && (String(previous[2]) < String(row[2])
-        || previous[2] === row[2] && Number(previous[0]) < Number(row[0]))) latest.set(row[1], row);
+// Older images a device can still read, upgraded the way the schema migrations upgrade a database.
+export const UPGRADABLE_IMAGES: readonly number[] = [42, 43];
+export function upgradeReplicaImage(image: ReplicaImage, version: number): ReplicaImage {
+  let result = image;
+  // Schema 42 images predate the shared split data and the saved point rates.
+  if (version <= 42) {
+    const rates = new Map(result.personal_scoring!.map(row => [row[0], row[2]]));
+    const latest = new Map<Cell | undefined, Cell[]>();
+    for (const row of result.personal_plan_versions!) {
+      const previous = latest.get(row[1]);
+      if (!previous || String(previous[3]) < String(row[3])
+        || previous[3] === row[3] && (String(previous[2]) < String(row[2])
+          || previous[2] === row[2] && Number(previous[0]) < Number(row[0]))) latest.set(row[1], row);
+    }
+    result = { ...result, ticket_ai: [], personal_plan_versions: result.personal_plan_versions!.map(row =>
+      [...row, latest.get(row[1]) === row ? rates.get(row[1]) ?? null : null]) };
   }
-  return { ...image, ticket_ai: [], personal_plan_versions: image.personal_plan_versions!.map(row =>
-    [...row, latest.get(row[1]) === row ? rates.get(row[1]) ?? null : null]) };
+  // Schema 43 images predate named bonuses and the switch that stops a habit at its goal.
+  if (version <= 43) {
+    const entries = result.personal_entries!;
+    const goals = new Set(entries.filter(row => row[1] === 'earn' && row[8] === 0 && row[9] === 0 && Number(row[10]) > 0).map(row => row[0]));
+    result = { ...result,
+      personal_entries: entries.map(row => [...row, goals.has(row[0]) || row[1] === 'reverse' && goals.has(row[11]) ? 'goal' : null]),
+      personal_scoring: result.personal_scoring!.map(row => [...row, 0]),
+      personal_plan_versions: result.personal_plan_versions!.map(row => [...row, 0]) };
+  }
+  return result;
 }
 export interface ChangeGuard { table: string; key: string; before: Cell[] | null }
 export interface BrowserChange {

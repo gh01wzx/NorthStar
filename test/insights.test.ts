@@ -203,7 +203,7 @@ test('a new target never rewrites how past days went, and a timed session keeps 
   assert.deepEqual([store.insights.stats('all').shown, store.insights.stats('all').due], [1, 1]);
   store.personal.mutate('log', { id: randomUUID(), day: '2026-11-05', subject: store.tasks.view().due[0]!.id, minutes: 5 });
   assert.deepEqual([store.insights.stats('all').shown, store.insights.stats('all').due], [2, 2]);
-  store.personal.mutate('reverse', { subject: store.personal.view().entries.find(item => item.day === '2026-11-05' && item.kind === 'earn')!.id, id: randomUUID() });
+  store.personal.mutate('reverse', { subject: store.personal.view().entries.find(item => item.day === '2026-11-05' && item.kind === 'earn' && item.minutes > 0)!.id, id: randomUUID() });
   assert.deepEqual([store.insights.stats('all').shown, store.insights.stats('all').due], [1, 1]);
   assert.throws(() => store.insights.note({ week: '2026-11-03', note: 'x' }), /week/);
   store.insights.note({ week: '2026-11-02', note: '  Travelled  ' });

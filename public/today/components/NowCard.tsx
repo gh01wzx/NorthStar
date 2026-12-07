@@ -5,7 +5,7 @@ import type { FormEvent, PointerEvent, ReactNode } from 'react';
 import { motion } from 'motion/react';
 import type { ScoringRule } from '../../../src/shared/personal.ts';
 import type { Task } from '../../../src/shared/tasks.ts';
-import { nextTier, tiersOf } from '../../../src/shared/habits.ts';
+import { hasRounds, nextAim, nextTier, tiersOf } from '../../../src/shared/habits.ts';
 import { startText, whenText } from '../view-options.ts';
 import { spring } from './Animated.tsx';
 import { PlayIcon } from './Icons.tsx';
@@ -17,7 +17,7 @@ const START_SECONDS = 120;
 const clock = (seconds: number) => Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
 
 interface NowProps {
-  // Today's timed habits still below their target, ordered by planned time.
+  // Today's timed habits, ordered by planned time. Habits past their goal come last, for another round.
   items: Task[];
   due: Task[];
   rules: Map<string, ScoringRule>;
@@ -94,7 +94,7 @@ function TimerCarousel({ items, rules, progress, busy, onStart }: NowProps) {
           <div className="now-main">
             <p className="now-heading">{t("Two-minute habits")}</p>
             <p className="eyebrow">{later ? t('Next at ') + rule!.time : t('Next')}
-              {rule ? ' · ' + t('{0} / {1} min', progress[task.id] ?? 0, rule.target) : ''}</p>
+              {rule ? ' · ' + t('{0} / {1} min', progress[task.id] ?? 0, nextAim(progress[task.id] ?? 0, rule.target, hasRounds(task, rule))) : ''}</p>
             <h2 className="now-title"><span className="sr-only">{t("Next:")} </span>{task.title}</h2>
             {start && <p className="cue">{start}</p>}
             {where && <p className="starter">{where}</p>}
@@ -129,11 +129,11 @@ function RunningCard({ task, timer, rules, progress, busy, onCancel, onStop, usu
   const elapsed = Math.max(0, Math.floor((now - timer.startedAt) / 1000));
   const counted = rule?.mode === 'minutes' && rule.unit === 'count';
   const minutesHabit = rule?.mode === 'minutes' && !counted;
-  // The ring fills over two minutes, or up to a habit's next tier (the target for a task). Time
-  // keeps counting after that.
+  // The ring fills over two minutes, or up to a habit's next tier or round (the target for a task).
+  // Time keeps counting after that.
   const logged = progress[task.id] ?? 0;
   const step = minutesHabit && isHabit(task) ? nextTier(logged, tiersOf(rule)) : null;
-  const goal = minutesHabit ? Math.max(START_SECONDS, (step ? step.remaining : Math.max(0, rule.target - logged)) * 60) : START_SECONDS;
+  const goal = minutesHabit ? Math.max(START_SECONDS, (step ? step.remaining : Math.max(0, nextAim(logged, rule.target, hasRounds(task, rule)) - logged)) * 60) : START_SECONDS;
   const loggedMinutes = Math.min(1440, Math.max(1, Math.round(elapsed / 60)));
   const start = startText(rule), where = whenText(rule);
   const cancel = () => { void onCancel(); };

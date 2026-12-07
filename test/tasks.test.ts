@@ -91,7 +91,8 @@ test('a habit keeps its plan, plan edits apply, an invalid plan saves nothing an
       cue: 'finish breakfast', identity: '', time: '', place: '', starter: '', bundle: '' });
     assert.equal(store.personal.view().rules.find(item => item.subject === rule.id)?.cue, 'finish breakfast');
     store.personal.mutate('log', { id: randomUUID(), day: '2026-11-04', subject: occurrence.id, minutes: 3 });
-    assert.deepEqual({ ...store.personal.view().week.points }, { '2026-11-04': 600 });
+    // Three minutes at 2 points, and the first day of the chain adds a tenth.
+    assert.deepEqual({ ...store.personal.view().week.points }, { '2026-11-04': 660 });
     assert.throws(() => store.tasks.add({ title: 'Bad time', plannedDate: '2026-11-04', frequency: 'none', plan: { ...plan, time: '25:00' } }),
       /valid time/);
     assert.equal(store.tasks.view().due.some(item => item.title === 'Bad time'), false);

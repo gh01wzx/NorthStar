@@ -1,6 +1,6 @@
 import { t } from '../../workspace/locale.ts';
 import { useState } from 'react';
-import { isGoalBonus, points } from '../../../src/shared/personal.ts';
+import { points } from '../../../src/shared/personal.ts';
 import type { ActivityEntry, Reward } from '../../../src/shared/personal.ts';
 import type { PersonalController } from '../usePersonal.ts';
 import { CloseIcon, PencilIcon, StarIcon, UndoIcon } from './Icons.tsx';
@@ -78,6 +78,8 @@ export function RewardShop({ state }: { state: PersonalController }) {
   </section>;
 }
 
+const bonusLabels = { goal: 'Goal bonus', round: 'Round bonus', chain: 'Chain bonus' } as const;
+
 export function ActivityHistory({ state, page }: { state: PersonalController; page: HistoryPoint[] }) {
   const [edit, setEdit] = useState<{ entry: ActivityEntry; id: string; minutes: string; day: string }>();
   // Undo is permanent for that entry, so it takes a second click.
@@ -86,10 +88,11 @@ export function ActivityHistory({ state, page }: { state: PersonalController; pa
     {!page.length && <p className="list-note">{t("No points activity yet.")}</p>}
     {!!page.length && <ul className="reward-list glass">{page.map(entry => {
       const undone = !!entry.reversed;
-      const original = entry.kind === 'earn' || entry.kind === 'redeem';
+      // Rounds and the chain bonus follow their activity, so only the activity can be corrected or undone.
+      const original = entry.kind === 'redeem' || entry.kind === 'earn' && entry.bonus !== 'round' && entry.bonus !== 'chain';
       return <li key={entry.id} className="reward-row">
         <div className="reward-info"><strong>{entry.title}</strong><p>{[entry.day,
-          t(entry.kind === 'reverse' ? 'Undone' : entry.kind === 'edit' ? 'Corrected' : entry.kind === 'redeem' ? 'Redeemed' : isGoalBonus(entry) ? 'Goal bonus' : 'Earned'),
+          t(entry.kind === 'reverse' ? 'Undone' : entry.kind === 'edit' ? 'Corrected' : entry.kind === 'redeem' ? 'Redeemed' : entry.bonus ? bonusLabels[entry.bonus] : 'Earned'),
           t('{0} points', (entry.amount > 0 ? '+' : '') + points(entry.amount)), entry.minutes ? entry.minutes + ' ' + t(entry.unit === 'count' ? 'counts' : 'min') : ''].filter(Boolean).join(' · ')}</p></div>
         {original && !undone && (undoing === entry.id ? <div className="confirm-actions" role="group" aria-label={t("Undo {0}?", entry.title)}>
           <span>{entry.kind === 'redeem' ? t('Refund these points?') : t('Remove these points?')}</span>

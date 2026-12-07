@@ -565,6 +565,8 @@ test('Windows preserves and sends its local work after upgrading a schema 42 bas
       metadata.version = 42;
       delete metadata.base.ticket_ai;
       metadata.base.personal_plan_versions = metadata.base.personal_plan_versions.map((row: unknown[]) => row.slice(0, 12));
+      metadata.base.personal_entries = metadata.base.personal_entries.map((row: unknown[]) => row.slice(0, 15));
+      metadata.base.personal_scoring = metadata.base.personal_scoring.map((row: unknown[]) => row.slice(0, 15));
       db.prepare('UPDATE windows_replica SET state=? WHERE singleton=1').run(JSON.stringify(metadata));
     } finally { db.close(); }
   });

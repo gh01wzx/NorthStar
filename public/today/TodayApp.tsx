@@ -149,10 +149,10 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
     { key: 'tasks', title: focusOpen.length ? 'Other tasks' : 'Tasks', items: rows.filter(task => !isHabit(task) && !focusIds.includes(task.id)) },
   ];
   // What was done or cancelled. A missed day is an empty square in the review, not an entry to read.
-  // The swipeable timer cards: today's timed habits still below their target.
+  // The swipeable timer cards: today's timed habits, with those past their goal last for another round.
   const timers = (view && data ? nextUp(view.due, rules, amounts, minute) : []).filter(task => { const rule = ruleFor(task); return rule?.mode === 'minutes' && rule.unit !== 'count'; });
   const anchors = useMemo(() => [...new Set((data?.rules ?? []).map(rule => rule.cue).filter(Boolean))], [data]);
-  const reviews = useMemo(() => view && data ? reviewHabits(view.today, view.recurrences, rules, data.recent) : [], [view, data, rules]);
+  const reviews = useMemo(() => view && data ? reviewHabits(view.today, view.recurrences, rules, data.recent, data.week.minutes) : [], [view, data, rules]);
   const week = today ? weekOf(today) : '';
   // The weekly prompt waits until at least one habit has enough days to say something useful.
   const reviewDue = reviewedWeek !== week && reviews.some(review => review.suggestion.kind !== 'new');

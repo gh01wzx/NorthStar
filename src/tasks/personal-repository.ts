@@ -2,13 +2,13 @@ import type { WorkspaceDatabase } from '../database/workspace-db.ts';
 import { calendarOffset, calendarTimeZone, localDay } from '../shared/calendar.ts';
 import { identityKey, outcomeOf } from '../shared/habits.ts';
 import type { PlanVersion } from '../shared/insights.ts';
-import type { ActivityEntry, Outcome, Reward, ScoringRule } from '../shared/personal.ts';
+import type { ActivityEntry, Bonus, Outcome, Reward, ScoringRule } from '../shared/personal.ts';
 import type { TaskStatus } from '../shared/tasks.ts';
 import { HISTORY_PAGE } from '../shared/history.ts';
 import type { HistoryPoint, HistoryRange } from '../shared/history.ts';
 
-const entryColumns = 'id,kind,subject,title,day,logged_at AS loggedAt,minutes,rate,amount,reference,unit,started_at AS startedAt,ended_at AS endedAt';
-const ruleColumns = 'subject,mode,rate,target,cue,identity,plan_time AS time,place,starter,bundle,unit,start_amount AS start,maintain_amount AS maintain,goal_id AS goalId,times_per_week AS timesPerWeek';
+const entryColumns = 'id,kind,subject,title,day,logged_at AS loggedAt,minutes,rate,amount,reference,unit,started_at AS startedAt,ended_at AS endedAt,bonus';
+const ruleColumns = 'subject,mode,rate,target,cue,identity,plan_time AS time,place,starter,bundle,unit,start_amount AS start,maintain_amount AS maintain,goal_id AS goalId,times_per_week AS timesPerWeek,stop_at_goal AS stopAtGoal';
 const rewardColumns = 'r.id,r.title,r.cost,r.note,r.once_only AS onceOnly,r.archived';
 const activeRedemption = `p.kind='redeem' AND p.subject=r.id AND NOT EXISTS (
   SELECT 1 FROM personal_entries x WHERE x.reference=p.id AND x.kind='reverse')`;
@@ -22,10 +22,10 @@ export function createPersonalRepository(db: WorkspaceDatabase) {
   const rewardsQuery = `SELECT ${rewardColumns}, EXISTS(SELECT 1 FROM personal_entries p WHERE ${activeRedemption}) AS used FROM personal_rewards r`;
   const ruleBySubject = db.prepare(`SELECT ${ruleColumns} FROM personal_scoring WHERE subject=?`);
   const currentRules = db.prepare(`SELECT ${ruleColumns} FROM personal_scoring WHERE subject IN (${currentSubjects})`);
-  const upsertRule = db.prepare(`INSERT INTO personal_scoring(subject,mode,rate,target,cue,identity,plan_time,place,starter,bundle,unit,start_amount,maintain_amount,goal_id,times_per_week)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(subject) DO UPDATE SET mode=excluded.mode,rate=excluded.rate,target=excluded.target,
+  const upsertRule = db.prepare(`INSERT INTO personal_scoring(subject,mode,rate,target,cue,identity,plan_time,place,starter,bundle,unit,start_amount,maintain_amount,goal_id,times_per_week,stop_at_goal)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(subject) DO UPDATE SET mode=excluded.mode,rate=excluded.rate,target=excluded.target,
     cue=excluded.cue,identity=excluded.identity,plan_time=excluded.plan_time,place=excluded.place,starter=excluded.starter,bundle=excluded.bundle,unit=excluded.unit,
-    start_amount=excluded.start_amount,maintain_amount=excluded.maintain_amount,goal_id=excluded.goal_id,times_per_week=excluded.times_per_week`);
+    start_amount=excluded.start_amount,maintain_amount=excluded.maintain_amount,goal_id=excluded.goal_id,times_per_week=excluded.times_per_week,stop_at_goal=excluded.stop_at_goal`);
   // Reversing an earning reduces earned points. Reversing a redemption does not.
   const earnedEntry = `kind IN ('earn','edit') OR (kind='reverse' AND EXISTS (
     SELECT 1 FROM personal_entries original WHERE original.id=p.reference AND original.kind='earn'))`;
@@ -38,7 +38,7 @@ export function createPersonalRepository(db: WorkspaceDatabase) {
   const entryAdjustments = db.prepare('SELECT ' + entryColumns + ' FROM personal_entries WHERE reference=? ORDER BY rowid');
   const recentEntries = db.prepare('SELECT ' + entryColumns + ' FROM personal_entries ORDER BY logged_at DESC, rowid DESC LIMIT 150');
   const completionCredit = db.prepare(`SELECT ${entryColumns} FROM personal_entries e
-    WHERE e.subject=? AND e.kind='earn' AND e.minutes=0
+    WHERE e.subject=? AND e.kind='earn' AND e.minutes=0 AND e.bonus IS NULL
       AND NOT EXISTS (SELECT 1 FROM personal_entries x WHERE x.reference=e.id AND x.kind='reverse')
     ORDER BY e.rowid DESC LIMIT 1`);
   const weekMinutes = db.prepare(`SELECT COALESCE(t.recurrence_id,p.subject) AS habit, p.day, SUM(p.minutes) AS minutes
@@ -73,16 +73,31 @@ export function createPersonalRepository(db: WorkspaceDatabase) {
     GROUP BY s.identity`);
   const identityList = db.prepare("SELECT DISTINCT identity FROM personal_scoring WHERE identity<>'' ORDER BY identity COLLATE NOCASE, identity");
   const storedPreferences = db.prepare("SELECT value FROM personal_preferences WHERE key='settings'");
-  const versionColumns = ['mode', 'unit', 'target', 'start_amount', 'maintain_amount', 'times_per_week', 'plan_time', 'rate'] as const;
+  const versionColumns = ['mode', 'unit', 'target', 'start_amount', 'maintain_amount', 'times_per_week', 'plan_time', 'rate', 'stop_at_goal'] as const;
   const latestVersion = db.prepare(`SELECT ${versionColumns.join(',')} FROM personal_plan_versions WHERE subject=? ORDER BY day DESC,saved_at DESC,id DESC LIMIT 1`);
-  const insertVersion = db.prepare(`INSERT INTO personal_plan_versions(subject,saved_at,day,${versionColumns.join(',')},source) VALUES (?,?,?,?,?,?,?,?,?,?,?,'saved')`);
+  const insertVersion = db.prepare(`INSERT INTO personal_plan_versions(subject,saved_at,day,${versionColumns.join(',')},source) VALUES (?,?,?,${versionColumns.map(() => '?').join(',')},'saved')`);
+  // One habit's outcomes before a day, newest first: at least the latest seven, and back to where
+  // its chain ended at two misses in a row.
+  function habitOutcomes(habit: string, day: string): { day: string; outcome: Outcome }[] {
+    const outcomes: { day: string; outcome: Outcome }[] = [];
+    let misses = 0;
+    for (const row of pastOutcomes.iterate(habit, day)) {
+      const outcome = outcomeOf(String(row.status) as TaskStatus, Number(row.minutes))!;
+      outcomes.push({ day: String(row.day), outcome });
+      if (outcome !== 'rest') misses = outcome === 'missed' ? misses + 1 : 0;
+      if (misses >= 2 && outcomes.length >= 7) break;
+    }
+    return outcomes;
+  }
+  // SQLite keeps the switch as 0 or 1.
+  const scoring = (row: Record<string, unknown> | undefined) => row && { ...row, stopAtGoal: row.stopAtGoal === 1 } as unknown as ScoringRule;
   function reward(row: Record<string, unknown>): Reward {
     return { id: String(row.id), title: String(row.title), cost: Number(row.cost), note: String(row.note),
       onceOnly: !!row.onceOnly, archived: !!row.archived, used: !!row.used };
   }
   return {
     rule(subject: string) {
-      return ruleBySubject.get(subject) as ScoringRule | undefined;
+      return scoring(ruleBySubject.get(subject));
     },
     identities() {
       const names = new Map<string, string>();
@@ -92,16 +107,16 @@ export function createPersonalRepository(db: WorkspaceDatabase) {
       }
       return [...names.values()];
     },
-    rules() { return currentRules.all() as unknown as ScoringRule[]; },
+    rules() { return currentRules.all().map(row => scoring(row)!); },
     // The plan as saved now, and as a version of its own when the amounts or the time changed.
     saveRule(rule: ScoringRule, now: Date) {
-      const version = [rule.mode, rule.unit ?? 'minutes', rule.target, rule.start ?? null, rule.maintain ?? null, rule.timesPerWeek ?? null, rule.time, rule.rate];
+      const version = [rule.mode, rule.unit ?? 'minutes', rule.target, rule.start ?? null, rule.maintain ?? null, rule.timesPerWeek ?? null, rule.time, rule.rate, Number(!!rule.stopAtGoal)];
       const last = latestVersion.get(rule.subject);
       if (!last || versionColumns.some((column, index) => last[column] !== version[index])) {
         insertVersion.run(rule.subject, now.toISOString(), localDay(now), ...version);
       }
       upsertRule.run(rule.subject, rule.mode, rule.rate, rule.target, rule.cue, rule.identity, rule.time, rule.place,
-        rule.starter, rule.bundle, rule.unit ?? 'minutes', rule.start ?? null, rule.maintain ?? null, rule.goalId ?? null, rule.timesPerWeek ?? null);
+        rule.starter, rule.bundle, rule.unit ?? 'minutes', rule.start ?? null, rule.maintain ?? null, rule.goalId ?? null, rule.timesPerWeek ?? null, Number(!!rule.stopAtGoal));
     },
     reward(id: string) {
       const row = rewardById.get(id);
@@ -135,10 +150,22 @@ export function createPersonalRepository(db: WorkspaceDatabase) {
     },
     goalCredits(subject: string, day: string | null) {
       return db.prepare(`SELECT ${entryColumns} FROM personal_entries e
-        WHERE e.subject=? AND e.kind='earn' AND e.minutes=0 AND e.rate=0 AND e.amount>0
+        WHERE e.subject=? AND e.kind='earn' AND e.bonus='goal'
           AND (? IS NULL OR e.day=?)
           AND NOT EXISTS (SELECT 1 FROM personal_entries x WHERE x.reference=e.id AND x.kind='reverse')`)
         .all(subject, day, day) as unknown as ActivityEntry[];
+    },
+    // Round or chain credits still standing for an occurrence, on one day or on any, newest first.
+    bonusCredits(subject: string, day: string | null, bonus: Exclude<Bonus, 'goal'>) {
+      return db.prepare(`SELECT ${entryColumns} FROM personal_entries e
+        WHERE e.subject=? AND e.kind='earn' AND e.bonus=? AND (? IS NULL OR e.day=?)
+          AND NOT EXISTS (SELECT 1 FROM personal_entries x WHERE x.reference=e.id AND x.kind='reverse')
+        ORDER BY e.rowid DESC`).all(subject, bonus, day, day) as unknown as ActivityEntry[];
+    },
+    // What an occurrence earned on a day before its chain bonus, corrections and undos included.
+    pointsOn(subject: string, day: string) {
+      return Number(db.prepare(`SELECT COALESCE(SUM(amount),0) AS points FROM personal_entries
+        WHERE subject=? AND day=? AND kind IN ('earn','edit','reverse') AND COALESCE(bonus,'')<>'chain'`).get(subject, day)?.points ?? 0);
     },
     ruleAt(subject: string, day: string, at: string) {
       return db.prepare(`SELECT mode, unit, rate, target, times_per_week AS timesPerWeek, start_amount AS start,
@@ -146,14 +173,14 @@ export function createPersonalRepository(db: WorkspaceDatabase) {
         .get(subject, day, at) as Pick<ScoringRule, 'mode' | 'unit' | 'target' | 'timesPerWeek' | 'start' | 'maintain'> & { rate: number | null } | undefined;
     },
     durationPlan(subject: string, day: string) {
-      return db.prepare(`SELECT mode, target, start_amount AS start, maintain_amount AS maintain, times_per_week AS timesPerWeek FROM personal_plan_versions
-        WHERE subject=? AND day<=? ORDER BY day DESC, saved_at DESC, id DESC LIMIT 1`)
-        .get(subject, day) as Pick<ScoringRule, 'mode' | 'target' | 'start' | 'maintain' | 'timesPerWeek'> | undefined;
+      const row = db.prepare(`SELECT mode, target, start_amount AS start, maintain_amount AS maintain, times_per_week AS timesPerWeek, stop_at_goal AS stopAtGoal FROM personal_plan_versions
+        WHERE subject=? AND day<=? ORDER BY day DESC, saved_at DESC, id DESC LIMIT 1`).get(subject, day);
+      return scoring(row) as Pick<ScoringRule, 'mode' | 'target' | 'start' | 'maintain' | 'timesPerWeek' | 'stopAtGoal'> | undefined;
     },
     insert(entry: ActivityEntry, now: Date) {
-      db.prepare('INSERT INTO personal_entries(id,kind,subject,title,day,logged_at,time_zone,offset_minutes,minutes,rate,amount,reference,unit,started_at,ended_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      db.prepare('INSERT INTO personal_entries(id,kind,subject,title,day,logged_at,time_zone,offset_minutes,minutes,rate,amount,reference,unit,started_at,ended_at,bonus) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
         .run(entry.id, entry.kind, entry.subject, entry.title, entry.day, entry.loggedAt,
-          calendarTimeZone(now), calendarOffset(now), entry.minutes, entry.rate, entry.amount, entry.reference, entry.unit ?? 'minutes', entry.startedAt ?? null, entry.endedAt ?? null);
+          calendarTimeZone(now), calendarOffset(now), entry.minutes, entry.rate, entry.amount, entry.reference, entry.unit ?? 'minutes', entry.startedAt ?? null, entry.endedAt ?? null, entry.bonus ?? null);
     },
     moveActivity(entry: ActivityEntry, day: string, subject: string, operation: string) {
       db.prepare('UPDATE personal_entries SET day=?,subject=? WHERE id=? OR reference=?').run(day, subject, entry.id, entry.id);
@@ -175,18 +202,9 @@ export function createPersonalRepository(db: WorkspaceDatabase) {
     },
     // Each current habit's outcomes before a day, newest first, back to where its chain ended.
     outcomesBefore(day: string): { habit: string; outcomes: { day: string; outcome: Outcome }[] }[] {
-      return currentHabits.all().map(({ id }) => {
-        const outcomes: { day: string; outcome: Outcome }[] = [];
-        let misses = 0;
-        for (const row of pastOutcomes.iterate(id!, day)) {
-          const outcome = outcomeOf(String(row.status) as TaskStatus, Number(row.minutes))!;
-          outcomes.push({ day: String(row.day), outcome });
-          if (outcome !== 'rest') misses = outcome === 'missed' ? misses + 1 : 0;
-          if (misses >= 2 && outcomes.length >= 7) break;
-        }
-        return { habit: String(id), outcomes };
-      });
+      return currentHabits.all().map(({ id }) => ({ habit: String(id), outcomes: habitOutcomes(String(id), day) }));
     },
+    habitOutcomes,
     votes() {
       const result: Record<string, number> = Object.create(null);
       for (const row of identityVotes.all()) {

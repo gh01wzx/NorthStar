@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { REPLICA_HASH, REPLICA_LIMIT, REPLICA_VERSION, ReplicaConflict, type ReplicaImage } from '../database/windows-replica.ts';
 import { replicaHash } from '../database/replica-hash.ts';
-import { BROWSER_CHUNK_BYTES, BROWSER_MAX_CHUNKS, parseBrowserHead, upgradeReplicaImage } from '../shared/browser-workspace.ts';
+import { BROWSER_CHUNK_BYTES, BROWSER_MAX_CHUNKS, UPGRADABLE_IMAGES, parseBrowserHead, upgradeReplicaImage } from '../shared/browser-workspace.ts';
 import type { BrowserHead } from '../shared/browser-workspace.ts';
 import { pruneSnapshots } from '../database/backup.ts';
 import { SQLITE_CONSTRAINT, sqliteCode } from '../database/sqlite-codes.ts';
@@ -150,8 +150,9 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
       const value = JSON.parse(raw) as Saved;
       if (typeof value.authority !== 'string' || !REPLICA_HASH.test(value.authority) || typeof value.timeZone !== 'string') throw new Error('INVALID_REPLICA_STATE');
       new Intl.DateTimeFormat('en', { timeZone: value.timeZone });
-      if (value.version === 42) {
-        saved = { ...value, version, base: repository.parse(upgradeReplicaImage(value.base)) };
+      const older = value.version !== version && UPGRADABLE_IMAGES.includes(value.version);
+      if (older) {
+        saved = { ...value, version, base: repository.parse(upgradeReplicaImage(value.base, value.version)) };
         upgrading = true;
         // The previous request is still in the migration backup. Reconcile the
         // live copy with the new Mac image before issuing a fresh receipt.
@@ -161,7 +162,7 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
         if (value.version !== version) throw new Error('INVALID_REPLICA_VERSION');
         saved = value;
       }
-      if (value.pending && value.version !== 42) {
+      if (value.pending && !older) {
         repository.parse(value.pending.local);
         repository.parse(value.pending.image);
       }

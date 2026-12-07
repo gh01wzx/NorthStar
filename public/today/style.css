@@ -448,6 +448,8 @@ html[data-size="large"] { zoom: 1.125; }
 .step-pips i { width: 7px; height: 7px; border-radius: 50%; background: var(--fill-strong); transition: background-color .3s var(--ease), transform .3s var(--ease); }
 .step-pips i.current { background: var(--accent); }
 .step-pips i.done { background: var(--green); transform: scale(1.15); }
+/* Rounds past the goal, next to the step pips. */
+.rounds { padding: 1px 8px; border-radius: 999px; background: var(--green-soft); color: var(--green-text); font-weight: 700; font-variant-numeric: tabular-nums; }
 /* The current step as a ring that closes with a check. */
 .step-ring { position: relative; flex: none; display: grid; place-items: center; width: 48px; height: 48px; }
 .step-ring > svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }

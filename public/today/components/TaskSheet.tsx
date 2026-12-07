@@ -18,7 +18,7 @@ type Kind = 'once' | 'repeat' | 'checkoff';
 // "After I" field, for example when stacking a new habit after a steady one.
 export type SheetRequest = { mode: 'create'; id: string; guided?: boolean; title?: string; cue?: string }
   | { mode: 'edit'; id: string; task: Task | undefined; series: RecurrenceRule | undefined; effective: string; rule: ScoringRule | undefined };
-export interface PlanUpdate extends HabitPlan { category: 'task' | 'habit'; mode: 'minutes' | 'complete'; unit?: 'minutes' | 'count'; rate: number; target: number; schedule?: { frequency: Frequency; weekdays: Weekday[] | null; date: string; previous: string; flexible?: boolean }; title?: string; start?: number | null; maintain?: number | null; goalId?: string | null; timesPerWeek?: number | null }
+export interface PlanUpdate extends HabitPlan { category: 'task' | 'habit'; mode: 'minutes' | 'complete'; unit?: 'minutes' | 'count'; rate: number; target: number; schedule?: { frequency: Frequency; weekdays: Weekday[] | null; date: string; previous: string; flexible?: boolean }; title?: string; start?: number | null; maintain?: number | null; goalId?: string | null; timesPerWeek?: number | null; stopAtGoal?: boolean }
 
 interface SheetProps {
   request: SheetRequest | null;
@@ -116,6 +116,7 @@ function SheetForm({ request, today, busy, reward, anchors, identities, habits, 
   // A habit's check-in and maintain amounts. Empty uses the defaults shown as placeholders.
   const [start, setStart] = useState(rule?.start ? String(rule.start) : '');
   const [maintain, setMaintain] = useState(rule?.maintain ? String(rule.maintain) : '');
+  const [stopAtGoal, setStopAtGoal] = useState(!!rule?.stopAtGoal);
   // A link to a goal that has since closed is not offered again.
   const [goalId, setGoalId] = useState(rule?.goalId && goals.some(goal => goal.id === rule.goalId) ? rule.goalId : '');
   const [plan, setPlan] = useState<HabitPlan>(request.mode === 'create' && request.cue ? { ...emptyPlan, cue: request.cue } : planOf(rule));
@@ -190,12 +191,12 @@ function SheetForm({ request, today, busy, reward, anchors, identities, habits, 
     const failure = await noteFailure() || (editing
       ? await onSavePlan(series?.id ?? task!.id, { ...shown, category,
           ...(changedSchedule ? { schedule: { date, frequency, weekdays: days, previous: JSON.stringify([series.frequency, series.weekdays, series.nextDate]), ...(flexible ? { flexible: true } : {}) } } : {}),
-          ...(tiered ? { timesPerWeek: flexible ? Number(times) : null } : {}),
+          ...(tiered ? { timesPerWeek: flexible ? Number(times) : null, stopAtGoal } : {}),
           ...(renamed ? { title: title.trim() } : {}), ...tierAmounts, goalId: goalId || null, mode: counted ? 'minutes' : 'complete', unit, rate, target: minutes })
       : await onCreate({ category, title, plannedDate: date, frequency: repeating ? frequency : 'none', mode: repeating ? 'minutes' : 'complete', unit,
         ...(noted && note.trim() ? { note: note.trim() } : {}),
         ...(repeating && frequency === 'weekly' ? flexible ? { flexible: true } : { weekdays } : {}),
-        plan: { ...shown, ...tierAmounts, goalId: goalId || null, ...(flexible ? { timesPerWeek: Number(times) } : {}), rate, target: minutes } }));
+        plan: { ...shown, ...tierAmounts, ...(tiered ? { stopAtGoal } : {}), goalId: goalId || null, ...(flexible ? { timesPerWeek: Number(times) } : {}), rate, target: minutes } }));
     setSaving(false);
     if (failure) setError(failure); else onClose();
   }
@@ -318,7 +319,9 @@ function SheetForm({ request, today, busy, reward, anchors, identities, habits, 
               <input type="number" min="1" max="1440" step="1" value={maintain} placeholder={String(defaults.maintain)} disabled={saving}
                 onChange={event => setMaintain(event.target.value)} /></label>
           </div>
-          <p className="group-note">{t("Each day starts with the check-in, an easy version even on a busy day. Then maintain, then the goal. Leave a field empty for its default.")}</p></>}
+          <p className="group-note">{t("Each day starts with the check-in, an easy version even on a busy day. Then maintain, then the goal. Leave a field empty for its default.")}</p>
+          <label className="check-label"><input type="checkbox" checked={stopAtGoal} disabled={saving} onChange={event => setStopAtGoal(event.target.checked)} /> {t("Stop at the goal")}</label>
+          <p className="group-note">{t("Past the goal, each further goal amount is a round that earns the goal bonus again. Stop at the goal for a habit where more is not better.")}</p></>}
         </section>
         {!editing && category === 'habit' && habits >= HABIT_LIMIT && <p className="soft-note">{t("You are already building {0} habits. New habits stick better one at a time, so you might add this one when another feels easy.", habits)}</p>}
       </>}

@@ -1,5 +1,5 @@
 export const APPLICATION_ID = 0x46464c57;
-export const SCHEMA_VERSION = 43;
+export const SCHEMA_VERSION = 44;
 // Schema 1 is an explicit synthetic prior product schema, not a historic release.
 export const MIGRATIONS = [
   { version: 1, sql: `PRAGMA application_id=${APPLICATION_ID};
@@ -414,4 +414,11 @@ export const MIGRATIONS = [
     UPDATE personal_plan_versions AS p SET rate=(SELECT rate FROM personal_scoring WHERE subject=p.subject)
     WHERE id=(SELECT id FROM personal_plan_versions WHERE subject=p.subject ORDER BY day DESC,saved_at DESC,id DESC LIMIT 1);
     UPDATE OR IGNORE windows_sync_receipts SET id='browser:'||substr(id,-36) WHERE id LIKE 'browser:%:%';` },
+  // Rounds past the goal and the chain bonus are point credits of their own, named like the goal
+  // bonus, so a correction takes back exactly what no longer counts. A habit may stop at its goal.
+  { version: 44, sql: `ALTER TABLE personal_entries ADD COLUMN bonus TEXT CHECK(bonus IS NULL OR bonus IN ('goal','round','chain'));
+    UPDATE personal_entries SET bonus='goal' WHERE kind='earn' AND minutes=0 AND rate=0 AND amount>0;
+    UPDATE personal_entries SET bonus='goal' WHERE kind='reverse' AND reference IN (SELECT id FROM personal_entries WHERE bonus='goal');
+    ALTER TABLE personal_scoring ADD COLUMN stop_at_goal INTEGER NOT NULL DEFAULT 0 CHECK(stop_at_goal IN (0,1));
+    ALTER TABLE personal_plan_versions ADD COLUMN stop_at_goal INTEGER NOT NULL DEFAULT 0 CHECK(stop_at_goal IN (0,1));` },
 ] as const;
