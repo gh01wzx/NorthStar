@@ -13,6 +13,7 @@
 - Work through the approved batch in order, review your own work, and open one implementation PR at a time. The owner tests everything locally at the end.
 - Local tests (`npm run typecheck`, `npm run test:source`) may run when a change needs them. Record what ran and any failures. No live model trials, paid services, deployment or new account scopes without separate approval. Merge finished code within the approved batch. Publish a release only when the owner asks.
 - A coding task is done only when its PR is seen merged.
+- When the owner says to go straight to main, commit on `main` and push it, without an Issue or PR. The commit message then records what changed, what ran and what was not checked.
 - The Issue number is the task ID: `[ID] Plain-English outcome` for Issue and PR titles, `ID-short-outcome` for branches, and `Closes #ID` in the PR.
 - Keep lasting rules here. Keep status, approvals and history in GitHub, not in this file.
 
@@ -20,7 +21,7 @@
 
 - An Issue says why the user needs the change, what they can do, and how to check it. Explain unfamiliar terms.
 - A PR starts with what changed, how to try the exact build, and known problems. Put implementation details in a collapsed engineering notes section.
-- Put information where [the development guide](docs/DEVELOPMENT.md#where-information-belongs) says. Plans go in Issues; results go in the PR.
+- Put information where [the development guide](docs/DEVELOPMENT.md#where-information-belongs) says. Plans go in Issues; results go in the PR. Audits, findings and open decisions are plans too: they go in Issues, not in files in the repository.
 - When replacing code, remove what is no longer used and fix its references, tests, commands and docs in the same change. Keep migrations, compatibility behavior and tools that still have a user.
 - After a merge, update the Issue. Do not copy temporary PR status into other documents.
 - Keep apart what was run, what was read in the code, what the owner reported, and what is guessed. Tie checks and approvals to a commit SHA; a later change voids them.

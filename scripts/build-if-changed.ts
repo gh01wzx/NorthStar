@@ -4,6 +4,7 @@ import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeBuildInfo } from './write-build-info.ts';
+import { buildInUse } from './build-in-use.ts';
 
 // The platform launchers call this instead of a full build. A full build type-checks and compiles
 // everything again, which costs several seconds on every launch even when nothing changed.
@@ -44,6 +45,9 @@ if (present.every(Boolean) && (await readFile(record, 'utf8').catch(() => '')).t
   // The compiled app already matches the source. Only the Git details shown in the app can be newer.
   await writeBuildInfo();
   console.log('The FocusFlow build matches the source. Skipping the rebuild.');
+} else if (await buildInUse(process.cwd())) {
+  // Rebuilding deletes dist, which the open app still reads. The launcher then brings that app forward.
+  console.log('FocusFlow is open, so it keeps its current build. Quit it and start it again to use the changed source.');
 } else {
   const build = spawnSync('npm run build', { stdio: 'inherit', shell: true });
   // Saves the hash taken before building, so a change made during the build is built next time.

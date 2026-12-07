@@ -10,12 +10,12 @@ FocusFlow runs three parts on the host computer: a React interface, a local HTTP
 | Interface | [shell](../public/workspace/WorkspaceShell.tsx), [Personal](../public/today/TodayApp.tsx), [Projects](../public/projects/ProjectsApp.tsx) |
 | Requests and service | [clients](../src/client), [request checks](../src/http/request.ts), [service](../src/workspace/server.ts), [store](../src/workspace/store.ts) |
 | Tasks, repeats, habits, points | [tasks](../src/tasks), [calendar](../src/shared/calendar.ts), [habits](../src/shared/habits.ts) |
-| Later, goals, history | [ideas](../src/tasks/someday.ts), [goals](../src/tasks/goals.ts), [history](../src/shared/history.ts) |
-| Reviews and statistics | [review rules](../src/shared/insights.ts), [periods](../src/shared/periods.ts), [statistics](../src/shared/stats.ts), [review data](../src/tasks/insights.ts), [wording](../public/today/review-text.ts) |
+| Later, goals, history | [ideas](../src/tasks/someday-service.ts), [goals](../src/tasks/goals-service.ts), [history](../src/shared/history.ts) |
+| Reviews and statistics | [review rules](../src/shared/insights.ts), [periods](../src/shared/periods.ts), [statistics](../src/shared/stats.ts), [review data](../src/tasks/insights-service.ts), [wording](../public/today/review-text.ts) |
 | AI folder | [folder](../src/workspace/ai-folder.ts), [instructions](../public/workspace/ai-texts.ts) |
 | Backups, export, reminders | [data care](../src/workspace/care.ts), [export](../src/database/export.ts), [reminders](../src/workspace/reminders.ts) |
-| Projects | [projects](../src/projects), [path](../src/shared/path.ts), [steps in Today](../src/projects/today.ts), [habits for steps](../src/projects/habits.ts), [book](../src/projects/book.ts), [book rules](../src/shared/book.ts) |
-| Notes for AI apps | [links and answers](../src/shared/notes.ts), [note folders](../src/workspace/notes.ts), [cutting steps](../src/projects/split.ts), [wording](../public/projects/note-text.ts) |
+| Projects | [projects](../src/projects), [path](../src/shared/path.ts), [steps in Today](../src/projects/today-service.ts), [habits for steps](../src/projects/habits-service.ts), [book](../src/projects/book-service.ts), [book rules](../src/shared/book.ts) |
+| Notes for AI apps | [links and answers](../src/shared/notes.ts), [note folders](../src/workspace/notes.ts), [cutting steps](../src/projects/split-service.ts), [wording](../public/projects/note-text.ts) |
 | GitHub | [GitHub](../src/github), [publication](../src/publication), [linked work](../src/sync) |
 | Database | [database](../src/database), [recovery](DEVELOPMENT.md#backup-and-recovery) |
 
@@ -26,7 +26,7 @@ FocusFlow runs three parts on the host computer: a React interface, a local HTTP
 - **The HTTP service** checks origin, input and scope, then calls services.
 - **Services** hold the rules. **Repositories** (`*-repository.ts`) hold the SQL. Work that must commit together shares one transaction.
 
-`npm run check:boundaries` enforces these layers. Older combined modules (such as `src/projects/book.ts`) only re-export their repository and service.
+`npm run check:boundaries` enforces these layers. It also rejects `fetch` inside components: they go through the clients.
 
 ## Desktop
 

@@ -2,10 +2,9 @@ import { jsonOptions, requestJson } from './request.ts';
 import type { PersonalView } from '../shared/personal.ts';
 import { parseHabitHistory } from '../shared/history.ts';
 
+// Goes through the shared sender like every other read, so a browser device reads its own copy.
 export async function readHabitHistory() {
-  const response = await fetch('/api/habits/history', { cache: 'no-store' });
-  if (!response.ok) throw new Error('Could not read habit history.');
-  return parseHabitHistory(await response.json());
+  return parseHabitHistory(await requestJson(fetch, '/api/habits/history', { cache: 'no-store' }, 'Could not read habit history.'));
 }
 
 export async function readPersonal(action?: string, input?: unknown): Promise<{ view: PersonalView; award: number }> {

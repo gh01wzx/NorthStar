@@ -9,6 +9,14 @@ async function sessionRequest(path: string, input?: unknown) {
   } finally { clearTimeout(timer); }
 }
 
+// The change count of this computer's data, which paired devices also write to. Null when it cannot be read.
+export async function readDataRevision(): Promise<number | null> {
+  const response = await fetch('/api/device-status', { cache: 'no-store' });
+  if (!response.ok) return null;
+  const { revision } = await response.json() as { revision: unknown };
+  return typeof revision === 'number' ? revision : null;
+}
+
 export const deviceSettings = async (input?: unknown) => await request('device-settings', input) as DeviceSettings;
 export const makeBrowserLink = async (address: string) => await request('device-settings/browser-link', { address }) as { link: string; expiresAt: number };
 export const shareBrowserProfile = () => request('device-settings/browser-profile', {});

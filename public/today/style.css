@@ -255,6 +255,9 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 * { scrollbar-width: thin; scrollbar-color: rgba(60, 60, 67, .28) transparent; }
 ::placeholder { color: #a1a1a6; }
 
+/* Shown instead of a blank window when a page fails to draw. */
+.page-failure { display: grid; justify-items: start; gap: 16px; max-width: 560px; margin: 0 auto; padding: 64px 24px; }
+
 /* Buttons. There are three looks: one colored button for what a screen is for, white ones for the rest,
    and round icons at the end of a row. Red only confirms a deletion. They have fixed places: a page's
    at its top right, a card's and a window's at their bottom right with the main one last, deleting at

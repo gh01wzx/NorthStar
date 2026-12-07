@@ -1,7 +1,7 @@
 import { disconnectedWindows, WindowsConnectionSettings, WindowsConnectionStatus, windowsStatusMessage, windowsWorkspace } from './WindowsConnection.tsx';
 import { reportInterfaceReady } from '../../src/client/build.ts';
 import { useEffect, useState, type ReactNode } from 'react';
-import { deviceSession, windowsReplication } from '../../src/client/devices.ts';
+import { deviceSession, readDataRevision, windowsReplication } from '../../src/client/devices.ts';
 import type { WindowsReplicationStatus } from '../../src/shared/devices.ts';
 import { setWorkspaceSender } from '../../src/client/request.ts';
 import { deviceRefresh, readDeviceStatus, recoverReceipts, remoteWorkspace, sendWorkspaceRequest, updateReplicaCalendar } from './device-connection.ts';
@@ -137,10 +137,8 @@ function BrowserConnection({ children }: { children: ReactNode }) {
     async function look() {
       if (document.hidden) return;
       try {
-        const response = await fetch('/api/device-status', { cache: 'no-store' });
-        if (!response.ok) return;
-        const { revision } = await response.json() as { revision: unknown };
-        if (!active || typeof revision !== 'number') return;
+        const revision = await readDataRevision();
+        if (!active || revision === null) return;
         if (last !== undefined && revision !== last) window.dispatchEvent(new Event(deviceRefresh));
         last = revision;
       } catch { /* The next look tries again. */ }

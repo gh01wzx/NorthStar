@@ -47,14 +47,22 @@ test('project domain cannot import SQL or Personal task business rules at runtim
   assert.equal(errors.filter(error => error.includes('forbidden dependency')).length, 2);
 });
 
-test('new domain files receive the same boundaries and compatibility entries contain no business rules', () => {
+test('new domain files receive the same boundaries', () => {
   const errors = checkArchitecture([
     { path: 'src/tasks/new-feature.ts', content: "import './personal-repository.ts'; import 'node:fs';" },
     { path: 'src/tasks/personal-service.ts', content: "import type { DatabaseSync } from 'node:sqlite';" },
     { path: 'src/tasks/personal-repository.ts', content: '' },
     { path: 'src/projects/book-service.ts', content: "import '../tasks/new-feature.ts';" },
-    { path: 'src/projects/book.ts', content: 'export function rule() {}' },
   ]);
   assert.equal(errors.filter(error => error.includes('forbidden dependency')).length, 4);
-  assert.ok(errors.some(error => error.includes('compatibility entries')));
+});
+
+test('components load and save through clients, never with their own fetch', () => {
+  const errors = checkArchitecture([
+    { path: 'public/Panel.tsx', content: "export async function load() { return fetch('/api/tasks'); }" },
+    { path: 'public/client-use.tsx', content: "import { readTasks } from '../src/client/tasks.ts'; export const load = () => readTasks(fetch);" },
+    { path: 'src/client/tasks.ts', content: 'export const readTasks = (transport: typeof fetch) => transport(\'/api/tasks\');' },
+    { path: 'public/controller.ts', content: "export const poll = () => fetch('/api/build');" },
+  ]);
+  assert.deepEqual(errors, ['public/Panel.tsx: components call clients instead of fetch']);
 });

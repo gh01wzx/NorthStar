@@ -87,7 +87,12 @@ export function createPersonalService(repository: PersonalRepository, tasks: Tas
   const taskRule = (task: { id: string; recurrenceId: string | null }) => repository.rule(task.recurrenceId ?? task.id);
   const preferences = (): PersonalPreferences => {
     const stored = repository.preferences();
-    return typeof stored === 'string' ? { ...personalDefaults, ...JSON.parse(stored) } : { ...personalDefaults };
+    if (typeof stored !== 'string') return { ...personalDefaults };
+    // Damaged preferences fall back to the defaults instead of blocking the whole Personal page.
+    try {
+      const saved: unknown = JSON.parse(stored);
+      return saved && typeof saved === 'object' && !Array.isArray(saved) ? { ...personalDefaults, ...saved } : { ...personalDefaults };
+    } catch { return { ...personalDefaults }; }
   };
   // The pause covering today or starting later, if any.
   const currentPause = (day: string) => {

@@ -40,7 +40,7 @@ For a token instead: in **Connection settings**, follow the link to create a fin
 
 The sign-in is encrypted with Electron's safeStorage: the Mac Keychain or Windows DPAPI. Only the encrypted bytes are saved, in `github/connection.bin` in the profile, apart from your task data. The interface never receives the token. Without system encryption, FocusFlow refuses to connect rather than save plain text. On a Mac, allow Keychain access when asked.
 
-This protects against other users of the computer, not against other programs running as you.
+The encryption keeps other users of the computer from reading the saved file. It does not protect against programs running as you. While FocusFlow runs, its local service accepts requests from any program on this computer, whichever user started it. Such a program can ask FocusFlow to act on GitHub with your sign-in, within the permissions you granted.
 
 A GitHub App sign-in renews itself. If access is revoked or renewal fails, sign in again. The browser-only version cannot connect to GitHub.
 

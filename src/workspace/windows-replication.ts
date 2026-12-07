@@ -4,6 +4,7 @@ import { replicaHash } from '../database/replica-hash.ts';
 import { BROWSER_CHUNK_BYTES, BROWSER_MAX_CHUNKS, parseBrowserHead, upgradeReplicaImage } from '../shared/browser-workspace.ts';
 import type { BrowserHead } from '../shared/browser-workspace.ts';
 import { pruneSnapshots } from '../database/backup.ts';
+import { SQLITE_CONSTRAINT, sqliteCode } from '../database/sqlite-codes.ts';
 import { HttpError } from '../http/request.ts';
 import type { WindowsReplicationStatus } from '../shared/devices.ts';
 import type { openWorkspaceStore } from './store.ts';
@@ -122,7 +123,7 @@ export function createReplicaHost(store: Store, authority: string, timeZone: str
       try { repository.update(before.image, image, () => repository.saveReceipt(id, fingerprint), true, replace); }
       catch (error) {
         if (error instanceof ReplicaConflict
-          || error instanceof Error && 'errcode' in error && typeof error.errcode === 'number' && (error.errcode & 0xff) === 19) {
+          || sqliteCode(error) === SQLITE_CONSTRAINT) {
           throw new HttpError(422, replace ? 'The Mac could not use the Windows copy. Its data was kept.'
             : 'The Windows changes need review. Both copies were kept.');
         }
@@ -291,6 +292,8 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
         recovery = false;
         // Tell the Mac, in case the owner chose the Mac copy there.
         await link.forward('/api/windows-replica/loaded', { digest }, {}).catch(() => undefined);
+        // Keep the newest 30 of these backups, like the daily ones.
+        await pruneSnapshots(store.backupDirectory, 'before-using-mac-copy-', 30).catch(() => undefined);
         return;
       }
       const current = localImage();
@@ -418,6 +421,7 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
     if (prior !== saved || running || replicaHash(localImage()) !== fingerprint) throw new HttpError(409, 'The note changed. Compare its latest versions.');
     const next = { ...prior, held: (prior.held ?? []).filter(item => item !== key) };
     install(image, take === 'mac' ? repository.takeNotes(image, prior.base, [key]) : image, next);
+    await pruneSnapshots(store.backupDirectory, 'windows-note-review-', 30).catch(() => undefined);
     await sync();
   }
 

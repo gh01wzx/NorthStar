@@ -8,7 +8,11 @@ import { privateAddress } from './device-network.ts';
 const run = promisify(execFile);
 const openssl = process.platform === 'darwin' ? '/usr/bin/openssl' : 'openssl';
 const common = '[req]\ndistinguished_name = name\n[name]\n';
-const authority = common + '[authority]\nbasicConstraints = critical, CA:TRUE, pathlen:0\nkeyUsage = critical, keyCertSign, cRLSign\nsubjectKeyIdentifier = hash\n';
+// The root may only vouch for the private addresses that sharing accepts (see privateAddress) and for
+// .local names. A device that trusts it then cannot be shown a forged public website. It is not
+// marked critical, so a device that cannot read the limit still accepts the root.
+const authority = common + '[authority]\nbasicConstraints = critical, CA:TRUE, pathlen:0\nkeyUsage = critical, keyCertSign, cRLSign\nsubjectKeyIdentifier = hash\n'
+  + 'nameConstraints = permitted;IP:10.0.0.0/255.0.0.0, permitted;IP:172.16.0.0/255.240.0.0, permitted;IP:192.168.0.0/255.255.0.0, permitted;DNS:local\n';
 
 async function command(directory: string, ...args: string[]) {
   await run(openssl, args, { cwd: directory, timeout: 15_000, windowsHide: true });

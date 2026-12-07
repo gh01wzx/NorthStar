@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { inTransaction } from '../database/connection.ts';
+import { SQLITE_BUSY, SQLITE_LOCKED, sqliteCode } from '../database/sqlite-codes.ts';
 import { HttpError } from '../http/request.ts';
 import { OPERATION_ID, OPERATION_WINDOW } from '../shared/devices.ts';
 
@@ -32,11 +33,8 @@ export function createDeviceRepository(db: DatabaseSync) {
       });
     } catch (failure) {
       if (failure instanceof RejectedWrite) return failure.result;
-      // Node exposes SQLite's numeric result code on its database errors.
-      if (failure instanceof Error && 'errcode' in failure && typeof failure.errcode === 'number'
-        && [5, 6].includes(failure.errcode & 0xff)) {
-        throw new WriteBusy();
-      }
+      const code = sqliteCode(failure);
+      if (code === SQLITE_BUSY || code === SQLITE_LOCKED) throw new WriteBusy();
       throw failure;
     } finally { writing = false; }
   }

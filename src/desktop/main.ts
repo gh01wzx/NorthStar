@@ -2,8 +2,8 @@ import { createWindowsClient } from '../workspace/windows-client.ts';
 import { windowsLinkStorage } from './windows-link-storage.ts';
 import { deviceSharingConfigured } from '../workspace/device-access.ts';
 import { app, BrowserWindow, clipboard, dialog, Menu, nativeImage, safeStorage, ShareMenu, shell } from 'electron';
-import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { startWorkspaceServer } from '../workspace/server.ts';
 import type { LocalServer } from '../http/local-server.ts';
 import { MigrationError, NewerDatabaseError } from '../database/migrate.ts';
@@ -19,10 +19,25 @@ import { awaitInterfaceReady, StartupFailure } from '../runtime/startup.ts';
 import { RUNTIME_MARKER } from '../runtime/diagnostic.ts';
 import { loginAgentOn, setLoginAgent } from '../runtime/login-agent.ts';
 import { keepInTray } from './tray.ts';
+import { translate } from '../shared/translate.ts';
 
 let window: BrowserWindow | null = null;
 let service: LocalServer | undefined;
 let tray: ReturnType<typeof keepInTray> | undefined;
+
+// Native dialogs use the interface language chosen in Settings, read from the service when it runs.
+// Before that, they follow the system language.
+let dialogLanguage: string | undefined;
+function say(source: string, ...values: (string | number)[]): string {
+  const language = dialogLanguage ?? (app.getPreferredSystemLanguages()[0]?.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en');
+  return translate(language, source, ...values);
+}
+async function learnDialogLanguage(origin: string): Promise<void> {
+  try {
+    const settings = await (await fetch(origin + '/api/interface', { signal: AbortSignal.timeout(2000) })).json() as { language?: unknown };
+    if (settings.language === 'zh-CN' || settings.language === 'en') dialogLanguage = settings.language;
+  } catch { /* Keep the language known so far. */ }
+}
 
 app.setName(productName());
 if (process.platform === 'win32') app.setAppUserModelId('dev.focusflow.desktop');
@@ -55,6 +70,16 @@ async function startDesktop(): Promise<void> {
       app.quit();
     } else {
       preparingProfile = false;
+      // A source run marks its build as in use, so a rebuild from this checkout does not delete the
+      // files it still reads (scripts/build-in-use.ts). The mark goes when the app quits.
+      if (!app.isPackaged) {
+        const mark = join(app.getAppPath(), 'dist', 'in-use', String(process.pid));
+        try {
+          mkdirSync(dirname(mark), { recursive: true });
+          writeFileSync(mark, '');
+          process.on('exit', () => { try { rmSync(mark, { force: true }); } catch { /* Checked again at the next build. */ } });
+        } catch { /* A read-only checkout runs without the mark. */ }
+      }
       app.on('second-instance', () => {
         if (!interfaceReady) return;
         if (window?.isMinimized()) window.restore();
@@ -97,9 +122,9 @@ async function startDesktop(): Promise<void> {
       const chosen = personal && !usingWindowsCopy ? readDataLocation(profileDirectory) : null;
       if (chosen && dataLocationReady(chosen)) dataDirectory = chosen;
       else if (chosen) {
-        const answer = dialog.showMessageBoxSync({ type: 'warning', title: 'FocusFlow', buttons: ['Quit', 'Open the default folder for now'],
-          defaultId: 0, cancelId: 0, message: 'Your data folder cannot be reached.',
-          detail: `FocusFlow keeps your data in ${chosen}, but its database is not there now. Reconnect the drive and open FocusFlow again to resume using it.\n\nThe default folder (${defaultData}) may have older data. If you open it for now, device sharing is paused and edits stay in that folder.` });
+        const answer = dialog.showMessageBoxSync({ type: 'warning', title: 'FocusFlow', buttons: [say('Quit'), say('Open the default folder for now')],
+          defaultId: 0, cancelId: 0, message: say('Your data folder cannot be reached.'),
+          detail: say('FocusFlow keeps your data in {0}, but its database is not there now. Reconnect the drive and open FocusFlow again to resume using it.\n\nThe default folder ({1}) may have older data. If you open it for now, device sharing is paused and edits stay in that folder.', chosen, defaultData) });
         if (answer === 0) { app.exit(0); return; }
         everyday = false;
       }
@@ -108,16 +133,17 @@ async function startDesktop(): Promise<void> {
       const sharing = process.platform === 'darwin' && (everyday || !!profile.workspaceLabel?.startsWith('Review ')
         && process.env.FOCUSFLOW_REVIEW_SHARE === '1' && !process.env.FOCUSFLOW_TEST_PROFILE);
       if (sharing && deviceSharingConfigured(profileDirectory) && !dataLocationReady(dataDirectory)) {
-        dialog.showErrorBox('FocusFlow', 'The shared database is missing. Reconnect or restore the saved data before opening FocusFlow.');
+        dialog.showErrorBox('FocusFlow', say('The shared database is missing. Reconnect or restore the saved data before opening FocusFlow.'));
         app.exit(1);
         return;
       }
       const pickFolder = async (title: string) => {
-        const options = { title, properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[] };
+        if (service) await learnDialogLanguage(service.origin);
+        const options = { title: say(title), properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[] };
         const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
         return result.canceled ? null : result.filePaths[0] ?? null;
       };
-      const dataFiles = [{ name: 'FocusFlow data', extensions: ['focusflow', 'db'] }];
+      const dataFiles = () => [{ name: say('FocusFlow data'), extensions: ['focusflow', 'db'] }];
       let confirmReady!: () => void;
       const ready = new Promise<void>(resolve => { confirmReady = resolve; });
       const loginArgs = app.isPackaged ? ['--background'] : [app.getAppPath(), '--personal', '--background'];
@@ -143,12 +169,14 @@ async function startDesktop(): Promise<void> {
         desktop: {
           chooseFolder: () => pickFolder('FocusFlow backups'),
           async saveFile(name: string) {
-            const options = { title: 'Export FocusFlow data', defaultPath: join(app.getPath('documents'), name), filters: dataFiles };
+            if (service) await learnDialogLanguage(service.origin);
+            const options = { title: say('Export FocusFlow data'), defaultPath: join(app.getPath('documents'), name), filters: dataFiles() };
             const result = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options);
             return result.canceled ? null : result.filePath ?? null;
           },
           async openFile() {
-            const options = { title: 'Import FocusFlow data', properties: ['openFile'] as 'openFile'[], filters: dataFiles };
+            if (service) await learnDialogLanguage(service.origin);
+            const options = { title: say('Import FocusFlow data'), properties: ['openFile'] as 'openFile'[], filters: dataFiles() };
             const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
             return result.canceled ? null : result.filePaths[0] ?? null;
           },
@@ -225,7 +253,8 @@ async function startDesktop(): Promise<void> {
         if (reloads.length >= 3) return;
         reloads.push(now);
         if (reloads.length === 3) {
-          dialog.showErrorBox('FocusFlow', 'The FocusFlow window keeps closing. Quit FocusFlow from its menu and open it again. Your saved data stays in its folder.');
+          void learnDialogLanguage(origin).then(() => dialog.showErrorBox('FocusFlow',
+            say('The FocusFlow window keeps closing. Quit FocusFlow from its menu and open it again. Your saved data stays in its folder.')));
           return;
         }
         void window.loadURL(origin).catch(() => {});
@@ -246,21 +275,22 @@ async function startDesktop(): Promise<void> {
       if (profile.workspaceLabel && process.env.FOCUSFLOW_PREVIEW_READY === '1') console.log('FocusFlow review window ready');
     }
   } catch (error: unknown) {
-    const message = preparingProfile
-      ? 'FocusFlow could not prepare its data profile. Check the review name, conflicting launch settings and write access. Keep existing data; do not reset or delete the profile.'
+    const [source, ...values]: [string, ...string[]] = preparingProfile
+      ? ['FocusFlow could not prepare its data profile. Check the review name, conflicting launch settings and write access. Keep existing data; do not reset or delete the profile.']
       : error instanceof NewerDatabaseError
-      ? 'This data belongs to a newer app version. Open that version, or restore a verified backup to a separate location before using an older version.'
+      ? ['This data belongs to a newer app version. Open that version, or restore a verified backup to a separate location before using an older version.']
       : error instanceof MigrationError
-      ? 'The database upgrade failed and was rolled back. Keep the data directory and its backups. Use a compatible previous version or follow the recovery guide.'
+      ? ['The database upgrade failed and was rolled back. Keep the data directory and its backups. Use a compatible previous version or follow the recovery guide.']
       : error instanceof DataLocationError
-      ? `FocusFlow stopped because it could not read its saved data location in ${error.path}. Keep this file and both data folders. Restore the saved location before opening FocusFlow again.`
+      ? ['FocusFlow stopped because it could not read its saved data location in {0}. Keep this file and both data folders. Restore the saved location before opening FocusFlow again.', error.path]
       : error instanceof StartupFailure && error.code === 'WINDOW_LOAD_FAILED'
-      ? 'The desktop window could not load the local interface. Keep your data and report this build. Run the single-attempt desktop diagnostic before another launch.'
+      ? ['The desktop window could not load the local interface. Keep your data and report this build. Run the single-attempt desktop diagnostic before another launch.']
       : error instanceof StartupFailure
-      ? 'The interface did not confirm usable task data within 15 seconds. A blank window is not a successful start. Keep your data and report this build; do not repeatedly relaunch unchanged.'
-      : 'FocusFlow could not open your local data. Keep the data directory and backups, check available disk space, and try again.';
-    if (process.env.FOCUSFLOW_TEST_PROFILE) console.error(message);
-    else dialog.showErrorBox('FocusFlow could not start', message);
+      ? ['The interface did not confirm usable task data within 15 seconds. A blank window is not a successful start. Keep your data and report this build; do not repeatedly relaunch unchanged.']
+      : ['FocusFlow could not open your local data. Keep the data directory and backups, check available disk space, and try again.'];
+    // Test runs read the English text.
+    if (process.env.FOCUSFLOW_TEST_PROFILE) console.error(translate('en', source, ...values));
+    else dialog.showErrorBox(say('FocusFlow could not start'), say(source, ...values));
     window?.destroy();
     await service?.close().catch(() => {});
     app.exit(1);

@@ -20,12 +20,12 @@ Use the [task template](../.github/ISSUE_TEMPLATE/task.md) and the [pull request
 
 | Command | What it does |
 | --- | --- |
-| `./Start-FocusFlow.command` / `Start-FocusFlow.cmd` | Opens your everyday app. Rebuilds only when the source or dependencies changed. |
+| `./Start-FocusFlow.command` / `Start-FocusFlow.cmd` | Opens your everyday app. Rebuilds only when the source or dependencies changed and FocusFlow is not already running from that build. |
 | Add `--review NAME` to a launcher | Builds and opens a separate workspace. |
 | `npm start` / `npm run start:web` | Opens a development workspace in Electron or a browser. |
 | `npm run typecheck` | Checks module boundaries and types. |
 | `npm run check:language` | Checks that source and docs are in English. |
-| `npm run build` | Rebuilds `dist`. |
+| `npm run build` | Rebuilds `dist`. Stops if FocusFlow is running from it. |
 | `npm run test:source` / `npm test` | Runs the tests from source, or from `dist`. |
 | `npm run diagnose:desktop` | Starts the built desktop runtime once, without task data. |
 | `npm run package:mac` / `npm run package:windows` | Builds the Mac disk image or the Windows installer into `release`. |
@@ -37,7 +37,7 @@ GitHub workflows run only by hand. **Desktop checks** has a `mac-source` job tha
 ## Releases
 
 1. Set the version in `package.json` and `package-lock.json`, and push to `main`.
-2. In GitHub Actions, run **Release** with the tag `vVERSION`. It builds `FocusFlow-VERSION-x64.exe` and `FocusFlow-VERSION-arm64.dmg`, opens each app once without data, and attaches both to a draft release.
+2. In GitHub Actions, run **Release** with the tag `vVERSION`. It runs the type checks and source tests, builds `FocusFlow-VERSION-x64.exe` and `FocusFlow-VERSION-arm64.dmg`, opens each app once without data, and attaches both to a draft release.
 3. Write the release notes and publish the draft.
 
 The packages are not signed. They use the same everyday data as the source launcher, so never open data with an older version than the one that last saved it.
@@ -55,7 +55,7 @@ The root folder is:
 | `npm start` or `npm run start:web` | `workspaces/development/CHECKOUT_ID/schema-N` |
 | `--review NAME` | `workspaces/reviews/NAME/schema-N` |
 
-Each folder holds `data/tracker.db` and its settings. The database is one file. If the everyday data was moved in Settings, `data-location.json` in the profile names the folder, and it is used only while `tracker.db` is there. An import waits beside the data as `tracker.db.import` and replaces it at the next start; the old file goes to `backups` as `replaced-<time>.db`.
+Each folder holds `data/tracker.db` and its settings. The database is one file. If the everyday data was moved in Settings, `data-location.json` in the profile names the folder, and it is used only while `tracker.db` is there. An import waits beside the data as `tracker.db.import` and replaces it at the next start; the old file goes to `backups` as `replaced-<time>.db`. Unexpected service errors are written to `logs/errors.log` in the profile (beside the database for `npm run start:web`); past 1 MB the previous log is kept as `errors.old.log`.
 
 Each profile keeps the same local port (between 20000 and 39999, worked out from its path), so the browser keeps its saved view settings across restarts.
 

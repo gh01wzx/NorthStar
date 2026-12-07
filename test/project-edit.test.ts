@@ -111,7 +111,7 @@ test('real edit API preserves selection, exposes updated actions and retains sto
     const db = new DatabaseSync(join(root, 'tracker.db'));
     try { db.exec("CREATE TRIGGER reject_edit BEFORE UPDATE ON project_tickets BEGIN SELECT RAISE(ABORT,'test write failure'); END;"); }
     finally { db.close(); }
-    await assert.rejects(client.editTicket(ticketId, { ...draft, title: 'Unsaved' }), /Could not save local data/);
+    await assert.rejects(client.editTicket(ticketId, { ...draft, title: 'Unsaved' }), /Something went wrong/);
     assert.deepEqual(await client.read(id), expected);
     const path = '/api/project-tickets/' + ticketId + '/details';
     assert.equal((await fetch(server.origin + path, {

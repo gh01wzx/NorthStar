@@ -6,12 +6,10 @@ export interface SourceModule {
   content: string;
 }
 
-const entries = new Set(['src/projects/book.ts', 'src/projects/habits.ts', 'src/projects/personas.ts',
-  'src/projects/split.ts', 'src/projects/today.ts', 'src/tasks/goals.ts', 'src/tasks/someday.ts', 'src/tasks/insights.ts']);
 const adapters = new Set(['src/projects/git.ts', 'src/tasks/notes.ts']);
 function domain(path: string): boolean {
   return /^src\/(tasks|projects)\//.test(path) && !/(?:^|[-/])repository\.ts$/.test(path)
-    && !path.endsWith('/routes.ts') && !entries.has(path) && !adapters.has(path);
+    && !path.endsWith('/routes.ts') && !adapters.has(path);
 }
 
 function allowedDependency(from: string, to: string, typeOnly: boolean): boolean {
@@ -50,12 +48,8 @@ export function checkArchitecture(modules: SourceModule[]): string[] {
     const dependencies: string[] = [];
     edges.set(module.path, dependencies);
     const source = ts.createSourceFile(module.path, module.content, ts.ScriptTarget.Latest, true);
-    if (entries.has(module.path) && source.statements.some(node => !ts.isExportDeclaration(node)
-      || !node.moduleSpecifier || !ts.isStringLiteral(node.moduleSpecifier)
-      || ![module.path.replace(/\.ts$/, '-repository.ts'), module.path.replace(/\.ts$/, '-service.ts')]
-        .includes(posix.normalize(posix.join(posix.dirname(module.path), node.moduleSpecifier.text))))) {
-      errors.push(`${module.path}: compatibility entries may only re-export their repository and service`);
-    }
+    // Components load and save through the clients in src/client, never with fetch of their own.
+    const component = module.path.startsWith('public/') && module.path.endsWith('.tsx');
     function dependency(specifier: string, typeOnly: boolean) {
       const local = specifier.startsWith('.');
       const target = local ? posix.normalize(posix.join(posix.dirname(module.path), specifier)) : specifier;
@@ -84,6 +78,8 @@ export function checkArchitecture(modules: SourceModule[]): string[] {
       } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)
         && node.moduleReference.expression && ts.isStringLiteral(node.moduleReference.expression)) {
         dependency(node.moduleReference.expression.text, node.isTypeOnly);
+      } else if (component && ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'fetch') {
+        errors.push(`${module.path}: components call clients instead of fetch`);
       } else if (ts.isCallExpression(node)
         && (node.expression.kind === ts.SyntaxKind.ImportKeyword
           || (ts.isIdentifier(node.expression) && node.expression.text === 'require'))) {

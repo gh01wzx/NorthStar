@@ -24,6 +24,9 @@ import { matchPublicationRoute, dispatchPublicationRoute } from '../publication/
 import { createLinkedWorkService, LinkedWorkError } from '../sync/service.ts';
 import { matchLinkedWorkRoute, dispatchLinkedWorkRoute } from '../sync/routes.ts';
 import { readBuildInfo } from '../runtime/build-info.ts';
+import { createErrorLog } from '../runtime/error-log.ts';
+import { SQLITE_FULL, sqliteCode } from '../database/sqlite-codes.ts';
+import { pruneSnapshots } from '../database/backup.ts';
 import type { GitHubService } from '../github/service.ts';
 import { matchGitHubRoute, dispatchGitHubRoute } from '../github/routes.ts';
 import { matchProjectRoute } from '../projects/routes.ts';
@@ -89,6 +92,9 @@ export async function startWorkspaceServer(options: {
   listen?: typeof listenLocal;
 }): Promise<LocalServer> {
   const profileDirectory = options.profileDirectory ?? join(options.dataDirectory, '..');
+  // Kept in the desktop profile, so it stays on this computer when the data folder was moved.
+  // Without a profile (development and tests), it sits beside the database.
+  const errorLog = createErrorLog(join(options.profileDirectory ?? options.dataDirectory, 'logs'));
   const clock = options.clock ?? (() => new Date());
   const windowsClient = options.windowsClient;
   let mirror: Awaited<ReturnType<typeof openWorkspaceStore>> | undefined;
@@ -179,6 +185,7 @@ export async function startWorkspaceServer(options: {
           } else if (action === 'show-backups') {
             if (!replica.ready() && !replica.status().pending) throw new HttpError(409, 'Waiting for the first copy from the Mac.');
             const backup = await mirror!.replicaBackup('windows-copy');
+            await pruneSnapshots(mirror!.backupDirectory, 'windows-copy-', 30).catch(() => undefined);
             options.desktop?.reveal?.(backup.path);
             sendJson(response, 200, { opened: true });
           } else {
@@ -579,15 +586,19 @@ export async function startWorkspaceServer(options: {
       result(input, () => dispatchWorkspace(store, method, resource, input, remote)
         ?? { status: 404, body: { error: 'Not found' } });
     } catch (error) {
+      const known = error instanceof HttpError || error instanceof WorkspaceSwitching || error instanceof TaskInputError || error instanceof ProjectInputError || error instanceof ProjectNotFoundError || error instanceof PublicationError || error instanceof LinkedWorkError || error instanceof GitFailure || error instanceof CareInputError;
+      // An error without a message for people goes to the error log, so its cause can be found later.
+      if (!known && !(error instanceof BookDraftConflict)) void errorLog(`${request.method ?? ''} ${(request.url ?? '').split('?')[0]}`, error);
       if (response.headersSent) {
         response.end();
         return;
       }
-      const known = error instanceof HttpError || error instanceof WorkspaceSwitching || error instanceof TaskInputError || error instanceof ProjectInputError || error instanceof ProjectNotFoundError || error instanceof PublicationError || error instanceof LinkedWorkError || error instanceof GitFailure || error instanceof CareInputError;
+      const diskFull = sqliteCode(error) === SQLITE_FULL || !!error && typeof error === 'object' && 'code' in error && error.code === 'ENOSPC';
       const status = error instanceof HttpError ? error.status : error instanceof BookDraftConflict ? 412 : error instanceof WorkspaceSwitching ? 423 : error instanceof ProjectNotFoundError ? 404
         : error instanceof TaskInputError || error instanceof ProjectInputError || error instanceof PublicationError || error instanceof LinkedWorkError || error instanceof GitFailure || error instanceof CareInputError ? 400 : 500;
       sendJson(response, status, {
-        error: known ? error.message : 'Could not save local data. Check disk space and try again.',
+        error: known ? error.message : diskFull ? 'Could not save local data. Check disk space and try again.'
+          : 'Something went wrong. Try again, and restart FocusFlow if it keeps happening.',
         ...(error instanceof BookDraftConflict ? { current: error.current } : {}),
         ...(error instanceof WriteBusy ? { retry: true } : {}),
       });

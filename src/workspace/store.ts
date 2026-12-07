@@ -38,7 +38,14 @@ export async function openWorkspaceStore(path: string, clock: () => Date = () =>
       linkedWork: createLinkedWorkRepository(db),
       atCommand<T>(id: string, time: number, operation: () => T): T {
         command = { time: workspaceDate(new Date(time), calendarTimeZone(clock())), generate: commandIds(id) };
-        try { return operation(); } finally { command = undefined; }
+        // Database triggers stamp project changes with the current time. A replayed change keeps
+        // the time it was made on its device, like every other record it writes.
+        const lastTrail = Number(db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM project_trail').get()?.id ?? 0);
+        try {
+          const result = operation();
+          db.prepare('UPDATE project_trail SET at=? WHERE id>?').run(new Date(time).toISOString(), lastTrail);
+          return result;
+        } finally { command = undefined; }
       },
       snapshot(name?: string) {
         if (name !== 'before-moving') model.catchUp();

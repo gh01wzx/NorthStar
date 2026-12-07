@@ -64,12 +64,12 @@ test('data inspection reads each file and accepts an extra ordinary index withou
   assert.equal(await checksum(valid), before);
 });
 
-test('an unexpected project folder error returns the existing public error without technical details', async () => {
+test('an unexpected project folder error returns a general message and logs its cause', async () => {
   const root = await mkdtemp(join(tmpdir(), 'focusflow-review-fixes-'));
   const store = await openWorkspaceStore(join(root, 'tracker.db'));
   const project = store.projects.addProject({ title: 'Project with a folder' });
   store.close();
-  const server = await startWorkspaceServer({ dataDirectory: root, desktop: {
+  const server = await startWorkspaceServer({ dataDirectory: root, profileDirectory: join(root, 'profile'), desktop: {
     async chooseProjectFolder() { throw new Error('Synthetic private filesystem detail'); },
   } });
   try {
@@ -77,7 +77,14 @@ test('an unexpected project folder error returns the existing public error witho
       method: 'POST', headers: { Origin: server.origin, 'Content-Type': 'application/json' }, body: '{}',
     });
     assert.equal(result.status, 500);
-    assert.deepEqual(await result.json(), { error: 'Could not save local data. Check disk space and try again.' });
+    assert.deepEqual(await result.json(), { error: 'Something went wrong. Try again, and restart FocusFlow if it keeps happening.' });
+    // The cause stays on this computer, in the profile's log, and never in the answer.
+    let log = '';
+    for (let attempt = 0; attempt < 50 && !log.includes('Synthetic'); attempt++) {
+      log = await readFile(join(root, 'profile', 'logs', 'errors.log'), 'utf8').catch(() => '');
+      if (!log.includes('Synthetic')) await new Promise(done => setTimeout(done, 20));
+    }
+    assert.match(log, /POST \/api\/projects\/[a-f0-9-]+\/folder\nError: Synthetic private filesystem detail/);
     const view = await fetch(server.origin + '/api/projects?projectId=' + project.id);
     assert.equal(view.status, 200);
     await view.json();
