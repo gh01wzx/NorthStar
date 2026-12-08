@@ -3,7 +3,7 @@ import { windowsLinkStorage } from './windows-link-storage.ts';
 import { deviceSharingConfigured } from '../workspace/device-access.ts';
 import { app, BrowserWindow, clipboard, dialog, Menu, nativeImage, safeStorage, ShareMenu, shell } from 'electron';
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, win32 } from 'node:path';
 import { startWorkspaceServer } from '../workspace/server.ts';
 import type { LocalServer } from '../http/local-server.ts';
 import { MigrationError, NewerDatabaseError } from '../database/migrate.ts';
@@ -17,7 +17,9 @@ import { createGitHubService } from '../github/service.ts';
 import { isGitHubIssueUrl, isGitHubPullUrl } from '../shared/github.ts';
 import { awaitInterfaceReady, StartupFailure } from '../runtime/startup.ts';
 import { RUNTIME_MARKER } from '../runtime/diagnostic.ts';
-import { loginAgentOn, setLoginAgent } from '../runtime/login-agent.ts';
+import { loginAgentOn, repairLoginAgent, setLoginAgent } from '../runtime/login-agent.ts';
+import { commandParts, loginTargetGone, readWindowsLoginEntry } from '../runtime/login-item.ts';
+import { createErrorLog } from '../runtime/error-log.ts';
 import { keepInTray } from './tray.ts';
 import { translate } from '../shared/translate.ts';
 
@@ -45,6 +47,10 @@ const STORAGE_NAME = 'FocusFlow';
 app.setName(STORAGE_NAME);
 // The height of the title bar the page draws on Windows. On a Mac the system decides.
 const TITLE_BAR_HEIGHT = 36;
+// Quitting takes well under a second: the service finishes accepted work, backs up if asked to, and closes the
+// data. The window and the tray icon are gone by then, so a quit that hangs would leave a hidden NorthStar behind.
+// After this long the app records the steps it reached in logs/errors.log and ends anyway.
+const QUIT_LIMIT_MS = 20_000;
 // The installed app shares this ID with its shortcuts, which carry its icon. A source run keeps the ID Windows
 // gives electron.exe, so the taskbar shows the window icon instead of the icon of Electron.
 if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId(APP_ID);
@@ -69,22 +75,30 @@ async function startDesktop(): Promise<void> {
 
     let closing = false;
     let interfaceReady = false;
+    const errorLog = createErrorLog(join(profileDirectory, 'logs'));
+    const shutdownSteps: string[] = [];
     const traceShutdown = (stage: string) => {
+      shutdownSteps.push(stage);
       if (process.env.FOCUSFLOW_SHUTDOWN_TRACE === '1') console.log('FOCUSFLOW_SHUTDOWN:' + stage);
     };
+    // Records why a quit failed, then ends the app.
+    const endAfter = (error: unknown) => { void errorLog('Quit', error).finally(() => { app.exit(1); }); };
+    let unmarkBuild = () => {};
 
     if (!app.requestSingleInstanceLock()) {
       app.quit();
     } else {
       preparingProfile = false;
       // A source run marks its build as in use, so a rebuild from this checkout does not delete the
-      // files it still reads (scripts/build-in-use.ts). The mark goes when the app quits.
+      // files it still reads (scripts/build-in-use.ts). The mark names the program, because Windows later gives
+      // the same process number to other programs. The mark goes when the app quits.
       if (!app.isPackaged) {
         const mark = join(app.getAppPath(), 'dist', 'in-use', String(process.pid));
         try {
           mkdirSync(dirname(mark), { recursive: true });
-          writeFileSync(mark, '');
-          process.on('exit', () => { try { rmSync(mark, { force: true }); } catch { /* Checked again at the next build. */ } });
+          writeFileSync(mark, process.execPath);
+          unmarkBuild = () => { try { rmSync(mark, { force: true }); } catch { /* Checked again at the next build. */ } };
+          process.on('exit', unmarkBuild);
         } catch { /* A read-only checkout runs without the mark. */ }
       }
       app.on('second-instance', () => {
@@ -102,8 +116,11 @@ async function startDesktop(): Promise<void> {
         // Release renderer connections before awaiting the local HTTP service.
         tray?.destroy();
         window?.destroy();
-        void service.close().then(() => { traceShutdown('desktop:complete'); app.quit(); },
-          () => { traceShutdown('desktop:failed'); app.exit(1); });
+        const limit = setTimeout(() => {
+          endAfter(new Error(`Quit did not finish within ${QUIT_LIMIT_MS / 1000} seconds. Steps reached: ${shutdownSteps.join(', ')}.`));
+        }, QUIT_LIMIT_MS);
+        void service.close().then(() => { clearTimeout(limit); traceShutdown('desktop:complete'); app.quit(); },
+          (error: unknown) => { clearTimeout(limit); traceShutdown('desktop:failed'); endAfter(error); });
       });
       app.on('window-all-closed', () => { if (!closing) app.quit(); });
 
@@ -159,6 +176,26 @@ async function startDesktop(): Promise<void> {
       let confirmReady!: () => void;
       const ready = new Promise<void>(resolve => { confirmReady = resolve; });
       const loginArgs = app.isPackaged ? ['--background'] : [app.getAppPath(), '--personal', '--background'];
+      // Starting at login opens the everyday profile quietly in the tray or the menu bar. A Mac uses a
+      // launch agent, because its login items cannot pass these arguments to a source run.
+      // On Windows the entry always has the app ID as its name, as in earlier versions. A source run no longer
+      // sets that ID, and Electron would otherwise name the entry after the ID of electron.exe.
+      const canStartAtLogin = !profile.workspaceLabel && !process.env.FOCUSFLOW_TEST_PROFILE;
+      const windowsLogin = { get: () => app.getLoginItemSettings({ path: process.execPath, args: loginArgs }).launchItems.some(item => item.name === APP_ID
+          && item.enabled && item.path.toLowerCase() === process.execPath.toLowerCase() && item.args.join('\n') === loginArgs.join('\n')),
+        set: (on: boolean, enabled = true) => app.setLoginItemSettings({ openAtLogin: on, enabled, name: APP_ID, path: process.execPath, args: loginArgs }) };
+      const loginItem = !canStartAtLogin ? undefined : process.platform === 'win32' ? { get: windowsLogin.get, set: (on: boolean) => { windowsLogin.set(on); } }
+        : process.platform === 'darwin' ? { get: () => loginAgentOn([process.execPath, ...loginArgs]), set: (on: boolean) => { setLoginAgent(on, [process.execPath, ...loginArgs]); } }
+        : undefined;
+      // An entry left by a copy of NorthStar that was moved or renamed starts nothing at sign-in. This copy takes
+      // it over, keeping it on or off in Task Manager as it was. An entry that still starts another copy stays.
+      const repairLogin = async () => {
+        if (!canStartAtLogin) return;
+        if (process.platform === 'darwin') { repairLoginAgent([process.execPath, ...loginArgs]); return; }
+        if (process.platform !== 'win32' || windowsLogin.get()) return;
+        const saved = await readWindowsLoginEntry(APP_ID);
+        if (saved && loginTargetGone(commandParts(saved.command), existsSync, win32.isAbsolute)) windowsLogin.set(true, saved.enabled);
+      };
       const crypto: CredentialCrypto = {
         available: async () => (process.platform === 'win32' || process.platform === 'darwin') && await safeStorage.isAsyncEncryptionAvailable(),
         encrypt: value => safeStorage.encryptStringAsync(value),
@@ -214,18 +251,7 @@ async function startDesktop(): Promise<void> {
             remove: () => { for (const path of savedKeys()) rmSync(path, { recursive: true, force: true }); },
           },
           notify: (title, body) => tray?.notify(title, body) ?? false,
-          // Starting at login opens the everyday profile quietly in the tray or the menu bar. A Mac uses a
-          // launch agent, because its login items cannot pass these arguments to a source run.
-          // On Windows the entry always has the app ID as its name, as in earlier versions. A source run no longer
-          // sets that ID, and Electron would otherwise name the entry after the ID of electron.exe.
-          ...(!profile.workspaceLabel && !process.env.FOCUSFLOW_TEST_PROFILE ? process.platform === 'win32' ? { loginItem: {
-            get: () => app.getLoginItemSettings({ path: process.execPath, args: loginArgs }).launchItems.some(item => item.name === APP_ID
-              && item.enabled && item.path.toLowerCase() === process.execPath.toLowerCase() && item.args.join('\n') === loginArgs.join('\n')),
-            set: (on: boolean) => app.setLoginItemSettings({ openAtLogin: on, name: APP_ID, path: process.execPath, args: loginArgs }),
-          } } : process.platform === 'darwin' ? { loginItem: {
-            get: () => loginAgentOn([process.execPath, ...loginArgs]),
-            set: (on: boolean) => setLoginAgent(on, [process.execPath, ...loginArgs]),
-          } } : {} : {}),
+          ...(loginItem ? { loginItem } : {}),
         } });
       const origin = service.origin;
       window = new BrowserWindow({
@@ -282,8 +308,9 @@ async function startDesktop(): Promise<void> {
         }
         void window.loadURL(origin).catch(() => {});
       });
-      // Signing out or shutting down Windows quits instead of hiding to the tray.
-      window.on('session-end', () => app.quit());
+      // Signing out or shutting down Windows quits instead of hiding to the tray. Windows may end the app before
+      // the quit finishes, so the build mark goes first.
+      window.on('session-end', () => { unmarkBuild(); app.quit(); });
       // Automated previews close normally, so stopping a preview never leaves a hidden app.
       if (process.env.FOCUSFLOW_PREVIEW_READY !== '1') {
         tray = keepInTray(window, { origin, title: workspaceLabel ? `NorthStar - ${workspaceLabel}` : 'NorthStar',
@@ -295,6 +322,7 @@ async function startDesktop(): Promise<void> {
       interfaceReady = true;
       // A start at login stays in the tray until the icon is clicked.
       if (!process.argv.includes('--background')) window?.show();
+      void repairLogin().catch((error: unknown) => errorLog('Start at login', error));
       if (profile.workspaceLabel && process.env.FOCUSFLOW_PREVIEW_READY === '1') console.log('NorthStar review window ready');
     }
   } catch (error: unknown) {

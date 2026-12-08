@@ -26,7 +26,7 @@ function certificate(base64: string) {
 // Only the public certificate is read before trust is established. All later requests use the
 // selected authority as their sole trust anchor, plus Node's HTTPS address check.
 export function macRequest(address: string, path: string, input: unknown, root?: string, token?: string, extra: Record<string, string> = {},
-  port = DEVICE_PORT): Promise<Reply> {
+  port = DEVICE_PORT, signal?: AbortSignal): Promise<Reply> {
   if (!privateAddress(address) || (!root && (path !== '/api/windows-pair/certificate' || input !== undefined || token))) {
     throw new Error('INVALID_MAC_REQUEST');
   }
@@ -35,7 +35,7 @@ export function macRequest(address: string, path: string, input: unknown, root?:
     ...(token ? { Cookie: DEVICE_COOKIE + '=' + token } : {}) };
   const agent = new Agent({ proxyEnv: {} });
   return new Promise<Reply>((resolve, reject) => {
-    const outgoing = request(origin + path, { method: body === undefined ? 'GET' : 'POST', headers, agent,
+    const outgoing = request(origin + path, { method: body === undefined ? 'GET' : 'POST', headers, agent, ...(signal ? { signal } : {}),
       ...(root ? { ca: certificate(root).toString() } : { rejectUnauthorized: false }) }, response => {
       let size = 0;
       const chunks: Buffer[] = [];
@@ -67,6 +67,9 @@ export async function createWindowsClient(storage: WindowsLinkStorage, nearby = 
   find = findWindowsHosts, contact = macRequest) {
   let configured = storage.exists(), disconnected = false, savedCopy = false, link: Link | undefined, pending: Pending | undefined, searching = false;
   let nextDiscovery = 0;
+  // Quitting ends requests to the Mac at once, so NorthStar does not wait out a slow or missing Mac. A sync
+  // saves what it sends before sending it, so a request cut off here is sent again at the next start.
+  const stopping = new AbortController();
   async function readLink() {
     try {
       const value = object(await storage.load());
@@ -85,7 +88,8 @@ export async function createWindowsClient(storage: WindowsLinkStorage, nearby = 
   const status = (): WindowsLinkStatus => ({ configured, disconnected, address: link?.address ?? '', ...(savedCopy ? { savedCopy: true } : {}) });
   async function call(address: string, path: string, data: unknown, root?: string, token?: string, headers?: Record<string, string>) {
     if (!nearby(address)) throw new HttpError(503, 'Connect to the same local network as the Mac.');
-    try { return await contact(address, path, data, root, token, headers); }
+    if (stopping.signal.aborted) throw new HttpError(503, 'The Mac is unreachable. Check the connection and try again.');
+    try { return await contact(address, path, data, root, token, headers, DEVICE_PORT, stopping.signal); }
     catch (failure) {
       const code = object(failure).code;
       if (root && typeof code === 'string' && /CERT|ISSUER|SELF_SIGNED|VERIFY_LEAF/.test(code)) {
@@ -154,7 +158,7 @@ export async function createWindowsClient(storage: WindowsLinkStorage, nearby = 
     const saved = link;
     try { return await call(saved.address, path, data, saved.root, saved.token, headers); }
     catch (failure) {
-      if (Date.now() < nextDiscovery) throw failure;
+      if (stopping.signal.aborted || Date.now() < nextDiscovery) throw failure;
       nextDiscovery = Date.now() + 15_000;
       const candidates = (await find()).filter(address => address !== saved.address && nearby(address));
       // Probe without workspace credentials. Only TLS under the saved root can confirm a candidate.
@@ -174,7 +178,7 @@ export async function createWindowsClient(storage: WindowsLinkStorage, nearby = 
     }
   }
 
-  return { status, pair, forward };
+  return { status, pair, forward, stop: () => { stopping.abort(); } };
 }
 
 function valueOf(reply: Reply) {

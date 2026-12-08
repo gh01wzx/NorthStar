@@ -238,6 +238,7 @@ async function windowsFixture(context: { after(fn: () => Promise<void>): void })
       }
       return { status: reply.status, body: await reply.json() as unknown };
     },
+    stop() {},
   };
   let now = new Date(today + 'T12:00:00');
   const options = { dataDirectory, clock: () => now, profileDirectory: windows, listen, windowsClient: client };

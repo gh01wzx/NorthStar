@@ -66,7 +66,8 @@ const assets = new Map([
   ['/fonts/inter-latin.woff2', ['today/fonts/inter-latin-wght-normal.woff2', 'font/woff2']],
   ['/fonts/inter-latin-ext.woff2', ['today/fonts/inter-latin-ext-wght-normal.woff2', 'font/woff2']],
 ]);
-export type ShutdownStage = 'transport:begin' | 'transport:stopped' | 'github:begin' | 'github:end' | 'handlers:draining' | 'database:begin' | 'database:end' | 'workspace:closed';
+export type ShutdownStage = 'transport:begin' | 'transport:stopped' | 'backup:end' | 'ai-folder:end' | 'publications:end' | 'replica:end'
+  | 'github:begin' | 'github:end' | 'handlers:draining' | 'database:begin' | 'database:end' | 'workspace:closed';
 
 export async function startWorkspaceServer(options: {
   dataDirectory: string; clock?: () => Date; workspaceLabel?: string | null; github?: GitHubService;
@@ -641,11 +642,12 @@ export async function startWorkspaceServer(options: {
   const local = await listen(handle, () => { trace('database:begin'); mirror?.close(); independent?.close(); trace('database:end'); }, async () => {
     trace('transport:stopped');
     replicaHost?.cancel();
+    // Each part reports when it is done, so a quit that stalls names the part it waited for.
     const results = await Promise.allSettled([
-      care.close(standalone()),
-      aiFolder.close(),
-      publications.close(),
-      replica?.close(true),
+      care.close(standalone()).finally(() => { trace('backup:end'); }),
+      aiFolder.close().finally(() => { trace('ai-folder:end'); }),
+      publications.close().finally(() => { trace('publications:end'); }),
+      replica?.close(true).finally(() => { trace('replica:end'); }),
       (async () => { trace('github:begin'); await options.github?.close(); trace('github:end'); })(),
     ]);
     trace('handlers:draining');
@@ -661,6 +663,7 @@ export async function startWorkspaceServer(options: {
       stopReminders();
       clearTimeout(syncTimer);
       clearInterval(askTimer);
+      windowsClient?.stop();
       try { await access?.close(); } finally { await local.close(); }
       trace('workspace:closed');
     })();

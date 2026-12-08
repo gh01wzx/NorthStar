@@ -6,7 +6,7 @@ NorthStar runs three parts on the host computer: a React interface, a local HTTP
 
 | Area | Where |
 | --- | --- |
-| Desktop, tray, profiles, start at login | [desktop](../src/desktop/main.ts), [tray](../src/desktop/tray.ts), [profiles](../src/runtime/profile.ts), [startup checks](../src/runtime/startup.ts), [Mac login agent](../src/runtime/login-agent.ts) |
+| Desktop, tray, profiles, start at login | [desktop](../src/desktop/main.ts), [tray](../src/desktop/tray.ts), [profiles](../src/runtime/profile.ts), [startup checks](../src/runtime/startup.ts), [Mac login agent](../src/runtime/login-agent.ts), [moved login entries](../src/runtime/login-item.ts) |
 | Interface | [shell](../public/workspace/WorkspaceShell.tsx), [Personal](../public/today/TodayApp.tsx), [Projects](../public/projects/ProjectsApp.tsx) |
 | Requests and service | [clients](../src/client), [request checks](../src/http/request.ts), [service](../src/workspace/server.ts), [store](../src/workspace/store.ts) |
 | Tasks, repeats, habits, points | [tasks](../src/tasks), [calendar](../src/shared/calendar.ts), [habits](../src/shared/habits.ts) |
@@ -31,9 +31,11 @@ NorthStar runs three parts on the host computer: a React interface, a local HTTP
 ## Desktop
 
 - The window counts as ready only after the interface has loaded real task data. A blank window or a stuck start fails with a clear message.
-- Closing the window hides it to the tray or menu bar. **Quit** shuts down: it stops the service, finishes accepted requests, then closes SQLite.
+- Closing the window hides it to the tray or menu bar. **Quit** shuts down: it stops the service, ends requests to the Mac, finishes accepted requests, then closes SQLite. A quit that takes over 20 seconds records the steps it reached in `logs/errors.log` and ends the app anyway, so it never stays hidden in the background.
+- A source run writes `dist/in-use/<process id>` with its program path while it runs, so a rebuild waits. Windows reuses process numbers, so a mark whose number now runs another program, or no program, is removed. Signing out or shutting down Windows removes the mark first, because Windows may end the app before the quit finishes.
 - If the page process ends after startup, the window reloads it, at most three times a minute.
 - Start at login passes `--background`, which keeps the window hidden. Windows uses its login item. A Mac uses a launch agent, because a Mac login item cannot pass arguments to a source run.
+- Both name the program, and for a source run the checkout folder, by full path. When that program or folder is gone, because the checkout or the installed app was moved or renamed, the next start of the everyday profile points the saved entry at itself. On Windows it keeps the entry on or off in Task Manager as it was. An entry that still starts another copy is left alone.
 - On a Mac the launcher opens the app with `open`, so it belongs to no Terminal window or editor.
 - The service makes checked backups daily or at quit, and runs backups, exports and imports one at a time. An import is applied at the next start, before the database opens.
 - The desktop service checks reminders even when the window is hidden. It records a receipt only after submitting the reminder to the system.

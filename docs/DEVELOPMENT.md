@@ -64,7 +64,7 @@ The root folder is:
 | `npm start` or `npm run start:web` | `workspaces/development/CHECKOUT_ID/schema-N` |
 | `--review NAME` | `workspaces/reviews/NAME/schema-N` |
 
-Each folder holds `data/tracker.db` and its settings. The database is one file. If the everyday data was moved in Settings, `data-location.json` in the profile names the folder, and it is used only while `tracker.db` is there. An import waits beside the data as `tracker.db.import` and replaces it at the next start; the old file goes to `backups` as `replaced-<time>.db`. Unexpected service errors are written to `logs/errors.log` in the profile (beside the database for `npm run start:web`); past 1 MB the previous log is kept as `errors.old.log`.
+Each folder holds `data/tracker.db` and its settings. The database is one file. If the everyday data was moved in Settings, `data-location.json` in the profile names the folder, and it is used only while `tracker.db` is there. An import waits beside the data as `tracker.db.import` and replaces it at the next start; the old file goes to `backups` as `replaced-<time>.db`. Unexpected service errors are written to `logs/errors.log` in the profile (beside the database for `npm run start:web`); past 1 MB the previous log is kept as `errors.old.log`. The desktop app also writes there when a quit fails or takes over 20 seconds, naming the shutdown steps it reached.
 
 Each profile keeps the same local port (between 20000 and 39999, worked out from its path), so the browser keeps its saved view settings across restarts.
 

@@ -55,3 +55,24 @@ test('disconnect replaces the unreadable Windows link with a persistent disconne
   assert.deepEqual(saved, { disconnected: true });
   assert.deepEqual((await createWindowsClient(storage)).status(), disconnected);
 });
+
+// A public test root whose private key was discarded. The client checks only that it is a self-signed authority.
+const TEST_ROOT = 'MIIBpDCCAUmgAwIBAgIUdl6zBjbmC4QEbLl9km6QgHB7QoYwCgYIKoZIzj0EAwIwHjEcMBoGA1UEAwwTTm9ydGhTdGFyIHRlc3Qgcm9vdDAgFw0yNjEyMDgyMjA2MTlaGA8yMTI2MTExNDIyMDYxOVowHjEcMBoGA1UEAwwTTm9ydGhTdGFyIHRlc3Qgcm9vdDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABB9lcFnkoRyl5fJowf59JUeaIun9/1iLpfySluq7c4SzAKPK07IUvnUZpySH5CqjhtmPQ0F8Ylp+9kxJc3dEtS+jYzBhMB0GA1UdDgQWBBTQPKBBsDYYxjhPPUp/GmLgkMe6lzAfBgNVHSMEGDAWgBTQPKBBsDYYxjhPPUp/GmLgkMe6lzAPBgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwICBDAKBggqhkjOPQQDAgNJADBGAiEAuFuYwTidehBoXhjF3VxP1btEdEya6Fb5u5AiD7TFjUsCIQCNbUC2cwDjej1zxuOgxhnvty+ed86sH76BW369rIeWzQ==';
+
+test('stopping the Windows client ends a waiting request to the Mac at once and sends no more', async () => {
+  const storage = { exists: () => true, load: async () => ({ address: '192.168.20.30', root: TEST_ROOT, token: 'a'.repeat(43) }), save: async () => {} };
+  let requests = 0, searches = 0;
+  const client = await createWindowsClient(storage, () => true, async () => { searches++; return []; },
+    (_address, _path, _input, _root, _token, _extra, _port, signal) => new Promise<never>((_resolve, reject) => {
+      requests++;
+      // A Mac that never answers: only the stop ends this request.
+      signal?.addEventListener('abort', () => { reject(new Error('aborted')); }, { once: true });
+    }));
+  assert.equal(client.status().configured, true);
+  const waiting = client.forward('/api/windows-replica/request', undefined, {});
+  client.stop();
+  await assert.rejects(waiting, /The Mac is unreachable/);
+  await assert.rejects(client.forward('/api/windows-replica/-', undefined, {}), /The Mac is unreachable/);
+  assert.equal(requests, 1);
+  assert.equal(searches, 0);
+});
