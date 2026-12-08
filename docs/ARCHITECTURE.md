@@ -37,6 +37,20 @@ NorthStar runs three parts on the host computer: a React interface, a local HTTP
 - On a Mac the launcher opens the app with `open`, so it belongs to no Terminal window or editor.
 - The service makes checked backups daily or at quit, and runs backups, exports and imports one at a time. An import is applied at the next start, before the database opens.
 - The desktop service checks reminders even when the window is hidden. It records a receipt only after submitting the reminder to the system.
+- The page draws the title bar. The system window buttons sit over the top of the page: top right on Windows, top left on a Mac.
+- The installed Windows app sets the app ID `dev.focusflow.desktop`, which its shortcuts share. A source run sets none, so the taskbar shows the window icon instead of the icon of Electron. The Windows start-at-login entry has that ID as its name in both.
+
+## The first name
+
+The app was called FocusFlow. People see NorthStar, but whatever was saved or agreed under the first name keeps it, because a new name would lose data or break pairing:
+
+- the name inside the app (`app.setName`), under which a Mac keeps the key of the Windows link in its keychain;
+- the data folders `%LOCALAPPDATA%\FocusFlow` and `tools data/FocusFlow`, the `FocusFlow-AI` and `FocusFlow-notes` folders, and the `FocusFlow` folder made inside a chosen data folder;
+- the app ID `dev.focusflow.desktop` and the Mac launch agent `dev.focusflow.desktop.login`;
+- the `.focusflow` data file, the `focusflow-tasks` database mark and the export and recovery formats;
+- browser storage keys, the device cookie, the `X-FocusFlow-*` headers, the pairing and discovery strings, the certificate names and the seeds of stable record IDs;
+- the `<!-- focusflow-ticket: -->` mark in GitHub Issues that NorthStar sent;
+- the `FOCUSFLOW_*` environment variables and the launchers' dependency stamps.
 
 ## Shared workspace
 

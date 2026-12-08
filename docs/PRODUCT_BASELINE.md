@@ -19,7 +19,9 @@ These choices follow what people tend to like across cultures. The effects are s
 - **Easy to read.** Clear contrast (at least 4.5:1 for small text), steady alignment, familiar patterns. Card titles are short and in normal case.
 - **Simple first.** A page opens with one sentence and at most three numbers; the rest opens on request. Statistics decide what is worth saying and stay out of sight.
 - **Calm Today.** Today shows only what helps now. Management tools live where they are used, such as the task editor.
+- **Name and icon.** The app is NorthStar. Its icon is a faceted indigo four-point star on light glass, with no text.
 - **Colors.** Blue and violet are the brand. Avoid dark yellow, olive and brown. Warnings use a clean red-orange.
+- **Window.** The page reaches the top edge, under the system window buttons. Scrollbars are thin and rounded. Soft gradient washes mark the sidebar, panels and window headers, in moderation.
 - **Natural motion.** Animations ease like real objects and respect reduced motion.
 - **Buttons.** One colored button for the main action, white buttons for the rest, round icons at the end of a row. Red only confirms a deletion. Page buttons sit top right; card and window buttons bottom right, main one last; delete bottom left; add is the last line of a list; edit is at the end of a row.
 - **Good endings.** Finishing something gets a small, quiet moment. The day and the week end with a short review.

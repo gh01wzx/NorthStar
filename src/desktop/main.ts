@@ -8,7 +8,7 @@ import { startWorkspaceServer } from '../workspace/server.ts';
 import type { LocalServer } from '../http/local-server.ts';
 import { MigrationError, NewerDatabaseError } from '../database/migrate.ts';
 import { SCHEMA_VERSION } from '../database/schema.ts';
-import { localDataDirectory, notesDirectory, prepareRoot, productName, productRoot, profilePorts, selectProfile } from '../runtime/profile.ts';
+import { APP_ID, localDataDirectory, notesDirectory, prepareRoot, productName, productRoot, profilePorts, selectProfile } from '../runtime/profile.ts';
 import { DataLocationError, dataLocationReady, readDataLocation, saveDataLocation } from '../runtime/location.ts';
 import { applyPendingImport } from '../database/data-file.ts';
 import type { CredentialCrypto } from '../github/vault.ts';
@@ -47,7 +47,7 @@ app.setName(STORAGE_NAME);
 const TITLE_BAR_HEIGHT = 36;
 // The installed app shares this ID with its shortcuts, which carry its icon. A source run keeps the ID Windows
 // gives electron.exe, so the taskbar shows the window icon instead of the icon of Electron.
-if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId('dev.focusflow.desktop');
+if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId(APP_ID);
 if (process.argv.includes('--runtime-diagnostic')) {
   void app.whenReady().then(() => { console.log(RUNTIME_MARKER); app.exit(0); }, () => app.exit(1));
 } else {
@@ -216,9 +216,12 @@ async function startDesktop(): Promise<void> {
           notify: (title, body) => tray?.notify(title, body) ?? false,
           // Starting at login opens the everyday profile quietly in the tray or the menu bar. A Mac uses a
           // launch agent, because its login items cannot pass these arguments to a source run.
+          // On Windows the entry always has the app ID as its name, as in earlier versions. A source run no longer
+          // sets that ID, and Electron would otherwise name the entry after the ID of electron.exe.
           ...(!profile.workspaceLabel && !process.env.FOCUSFLOW_TEST_PROFILE ? process.platform === 'win32' ? { loginItem: {
-            get: () => app.getLoginItemSettings({ path: process.execPath, args: loginArgs }).openAtLogin,
-            set: (on: boolean) => app.setLoginItemSettings({ openAtLogin: on, path: process.execPath, args: loginArgs }),
+            get: () => app.getLoginItemSettings({ path: process.execPath, args: loginArgs }).launchItems.some(item => item.name === APP_ID
+              && item.enabled && item.path.toLowerCase() === process.execPath.toLowerCase() && item.args.join('\n') === loginArgs.join('\n')),
+            set: (on: boolean) => app.setLoginItemSettings({ openAtLogin: on, name: APP_ID, path: process.execPath, args: loginArgs }),
           } } : process.platform === 'darwin' ? { loginItem: {
             get: () => loginAgentOn([process.execPath, ...loginArgs]),
             set: (on: boolean) => setLoginAgent(on, [process.execPath, ...loginArgs]),
