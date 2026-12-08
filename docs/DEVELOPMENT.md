@@ -22,7 +22,6 @@ Use the [task template](../.github/ISSUE_TEMPLATE/task.md) and the [pull request
 | --- | --- |
 | `./Start-NorthStar.command` / `Start-NorthStar.cmd` | Opens your everyday app. Rebuilds only when the source or dependencies changed and NorthStar is not already running from that build. |
 | Add `--review NAME` to a launcher | Builds and opens a separate workspace. |
-| `./Start-FocusFlow.command` / `Start-FocusFlow.cmd` | The launchers of the app's first name. They start the NorthStar launchers, so old shortcuts keep working. |
 | `npm start` / `npm run start:web` | Opens a development workspace in Electron or a browser. |
 | `npm run typecheck` | Checks module boundaries and types. |
 | `npm run check:language` | Checks that source and docs are in English. |
@@ -42,6 +41,15 @@ GitHub workflows run only by hand. **Desktop checks** has a `mac-source` job tha
 3. Write the release notes and publish the draft.
 
 The packages are not signed. They use the same everyday data as the source launcher, so never open data with an older version than the one that last saved it.
+
+## Icons
+
+All icons show the same faceted star; change them together.
+
+- `build/icon.png` (1024 pixels, with room for its shadow) is the app icon. electron-builder makes the Windows and Mac icons from it, and a source run shows it in the Dock or the taskbar.
+- `build/touch-icon.png` (512 pixels, filling its square) is the Home Screen icon for paired browsers. Phones and tablets round its corners.
+- The tray and menu bar icons are 32-pixel PNGs inside `src/desktop/tray-icon.ts`. The Mac one is a black template image.
+- The sidebar draws the star from its points in `public/workspace/WorkspaceShell.tsx`.
 
 ## Data paths
 

@@ -7,7 +7,6 @@ import { DatabaseSync } from 'node:sqlite';
 import { openWorkspaceStore } from '../src/workspace/store.ts';
 import { MIGRATIONS } from '../src/database/schema.ts';
 import { placeOf } from '../src/shared/path.ts';
-import { ticketLabel } from '../src/shared/projects.ts';
 import { parseProjectView } from '../src/shared/project-codec.ts';
 import { ProjectInputError } from '../src/projects/validation.ts';
 import { restoreSnapshot } from '../src/database/backup.ts';
@@ -54,7 +53,7 @@ test('coding intent is private, is done by hand until it is on GitHub, and survi
       .run(JSON.stringify({ id: 1, fullName: 'fixture/code', private: false }), coding.id);
     db.close(); store = await openWorkspaceStore(path);
     const linked = store.projects.view(project.id).tickets[0]!;
-    assert.equal(ticketLabel(linked), '#123 Keep coding intent');
+    assert.equal(linked.coding?.issueNumber, 123);
     assert.throws(() => store.projects.editTicket(coding.id, { title: linked.title, executionMode: 'manual' }), ProjectInputError);
     assert.throws(() => store.projects.assertRepositoryChange(project.id, 2), /published coding work/);
     store.projects.assertRepositoryChange(project.id, 1);

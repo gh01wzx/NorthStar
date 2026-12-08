@@ -112,9 +112,6 @@ export interface TicketEdit {
   habit?: { habitId: string | null; target: number | null };
   status?: TicketStatus;
 }
-export function ticketLabel(ticket: ProjectTicket): string {
-  return ticket.coding?.issueNumber ? '#' + ticket.coding.issueNumber + ' ' + ticket.title : ticket.title;
-}
 export interface TicketDraft extends TicketDetailsDraft {
   milestoneId: string;
 }
