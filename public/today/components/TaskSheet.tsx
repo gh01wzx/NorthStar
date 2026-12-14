@@ -149,9 +149,9 @@ function SheetForm({ request, today, busy, reward, anchors, identities, habits, 
   const changedSchedule = series && (date !== initialDate || frequency !== series.frequency ||
     JSON.stringify(days) !== JSON.stringify(series.weekdays));
   const basicsMissing = ((!editing || !!series) && (!date || (repeating && date < today))) || !title.trim() || (!!days && !days.length) || (flexible && !(Number(times) >= 1 && Number(times) <= 7));
-  // A new habit, or a task becoming one, needs its two-minute version: the habit card shows it first
-  // each day. Habits saved before this rule keep working without one.
-  const needsStarter = category === 'habit' && !(series && isHabit(series));
+  // Every habit needs its way in: the habit card shows it alone each day. The service still accepts a
+  // habit without one, so older devices and saved plans keep working.
+  const needsStarter = category === 'habit';
   const starterMissing = needsStarter && !plan.starter.trim();
   const blocked = saving || busy || basicsMissing || starterMissing;
   const shownStep = (index: number) => !guided || step === index;
@@ -214,11 +214,10 @@ function SheetForm({ request, today, busy, reward, anchors, identities, habits, 
     'get home', 'finish dinner', 'get into bed'].map(item => t(item))].map(item => item.trim()).filter(Boolean))].slice(0, 8);
   const easy = <section className="sheet-group" aria-labelledby="law-easy">
     <h3 id="law-easy"><span className="law">3</span>{t("Make it easy")}</h3>
-    <label className="field">{t("Two-minute version")}
-      <input value={plan.starter} maxLength={180} placeholder={repeating ? t('Put on my running shoes') : t('Open the file and write one line')}
+    <label className="field">{t("Way in")}
+      <input value={plan.starter} maxLength={180} placeholder={repeating ? t('For example: sit up straight and take three deep breaths') : t('Open the file and write one line')}
         required={needsStarter} disabled={saving} onChange={field('starter')} data-step-focus /></label>
-    <p className="group-note">{t("Start smaller than feels useful. Doing only the two-minute version still counts as showing up.")}
-      {needsStarter && ' ' + t("Each day the habit card shows this first, so it is required.")}</p>
+    <p className="group-note">{t("The first small move that starts it, so small it needs no decision, like putting on running shoes. Once you are in, the rest tends to follow. Each day the habit card shows only this.")}</p>
   </section>;
 
   const noteField = <section className="sheet-group"><label className="field">{t('Note (optional)')}
@@ -391,7 +390,7 @@ function SheetForm({ request, today, busy, reward, anchors, identities, habits, 
         <p className="preview-title">{subject ? '“' + subject + '”' : t('Your plan')}</p>
         {cueText(category === 'habit' ? plan : { ...emptyPlan, time: plan.time, place: plan.place }) && <p>{cueText(category === 'habit' ? plan : { ...emptyPlan, time: plan.time, place: plan.place })}</p>}
         <p>{[schedule, scoreText, counted ? t(unit === 'count' ? '{0} counts per day' : '{0} minutes per day', target || '?') : ''].filter(Boolean).join(' · ')}</p>
-        {category === 'habit' && plan.starter && <p>{t("Start with:")} {plan.starter}</p>}
+        {category === 'habit' && plan.starter && <p>{t("Way in:")} {plan.starter}</p>}
         {category === 'habit' && plan.identity && <p>{t("Vote for:")} {plan.identity}</p>}
       </section>}
       </>}

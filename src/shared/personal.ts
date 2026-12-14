@@ -1,5 +1,5 @@
 // A plan follows the four habit laws: an obvious cue (habit stacking, time and place),
-// an attractive pairing, an easy two-minute start and the identity each completion supports.
+// an attractive pairing, an easy way in and the identity each completion supports.
 export interface HabitPlan {
   cue: string;
   identity: string;

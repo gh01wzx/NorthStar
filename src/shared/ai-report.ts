@@ -60,7 +60,7 @@ export function aiReportText(language: string) {
         ['notes.csv', t('A line about what shaped a week, written by the person. The week is its Monday.')],
         ['goals.csv', t('Quarterly goals.')],
         ['projects.csv', t('Every project, archived ones too: its goal, when it was locked and until when, the hours a week it was meant to get, whether it helps towards the ideal life, its state, the last day anything happened, and the minutes it got.')],
-        ['project-answers.csv', t('What was written before the start: guesses (do | happens | number) with what came, ways it may die, what a persona does against them, losses, what there was, what was missing and the step that got it, and the planned stages.')],
+        ['project-answers.csv', t('What was written before the start: guesses (do | happens | number) with what came, ways it may die, what a persona does against them, losses, what there was, what was missing and the step that got it, who else had to do something (who | what | why they would want to) with what came, and the planned stages.')],
         ['project-stages.csv', t('The stages as they are now, with when they were made and passed.')],
         ['project-steps.csv', t('The steps, numbered stage.step. Started is when it went into Today or was begun; a step done at once has no start, so use the step before it. Minutes noted were written by the person.')],
         ['project-log.csv', t('What happened, in order: lines after steps, drifts, crossings with their decision, the review, and questions after a quiet while. Data holds the entry as JSON.')],

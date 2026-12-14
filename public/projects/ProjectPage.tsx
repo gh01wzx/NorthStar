@@ -27,6 +27,7 @@ import { StepCard, StepStrip } from './components/StepCard.tsx';
 import { StepWindow } from './components/StepWindow.tsx';
 import { decisionText, hoursText, resultLines } from './book-text.ts';
 import { PersonaTags } from './components/PersonaTags.tsx';
+import { ProjectDialog } from './components/ProjectDialog.tsx';
 import { Quiet } from './components/Quiet.tsx';
 import { projectClient as client } from './useProject.ts';
 import type { ProjectController } from './useProject.ts';
@@ -44,6 +45,8 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onPerso
   const settings = useContext(InterfaceContext)?.settings ?? defaultInterface;
   const [wanted, setOpen] = useState<Open>(initialStep ? { window: 'step', id: initialStep } : null);
   const [asking, setAsking] = useState<Asking>(null);
+  // Just locked: a reminder that all of it is still a guess about how things are.
+  const [guessed, setGuessed] = useState(false);
   const [reading, setReading] = useState(false);
   const [repository, setRepository] = useState<GitHubRepository | null>(null);
   // The step finished last: one click takes it back, and one line says how it was.
@@ -126,7 +129,12 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onPerso
     </section>}
     <div className="feedback-row"><p className="feedback" role="status" aria-live="polite">{!open && t(state.message)}</p></div>
     {last && !open && !asking && <FeelingLine key={last.id} view={view} step={last} state={state} onClose={() => setLast(null)} onUndo={() => void state.run(() => client.setStatus(last.id, 'backlog')).then(saved => { if (saved) setLast(null); })} />}
-    {questions ? <BookQuestions key={project.id} view={view} state={state} today={today} onClose={view.milestones.length ? () => ask(null) : undefined} />
+    {guessed && <ProjectDialog title={t('All of this is a guess')} onClose={() => setGuessed(false)}><div className="guess-reminder">
+      <p>{t('What you wrote is your guess and your idea of how things are. How it will really go, you do not know yet.')}</p>
+      <p className="guess-truth">{t('Only doing it will tell.')}</p>
+      <div className="actions"><button type="button" className="primary" onClick={() => setGuessed(false)}>{t('Begin')}</button></div>
+    </div></ProjectDialog>}
+    {questions ? <BookQuestions key={project.id} view={view} state={state} today={today} onClose={view.milestones.length ? () => ask(null) : undefined} onLocked={() => setGuessed(true)} />
       : !view.milestones.length ? <RouteQuestions view={view} state={state} />
       : asking === 'gate' ? <GateQuestions view={view} stage={now || place.waiting.length || !steps.length ? null : stage} today={today} state={state} onClose={() => ask(null)} onDecided={decided} />
       : end !== 'open' && asking === 'review' ? <ReviewQuestions view={view} today={today} state={state} onClose={() => ask(null)} />

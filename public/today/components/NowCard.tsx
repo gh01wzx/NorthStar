@@ -5,7 +5,7 @@ import type { FormEvent, PointerEvent, ReactNode } from 'react';
 import { motion } from 'motion/react';
 import type { ScoringRule } from '../../../src/shared/personal.ts';
 import type { Task } from '../../../src/shared/tasks.ts';
-import { hasRounds, nextAim, nextTier, tiersOf } from '../../../src/shared/habits.ts';
+import { habitFace, hasRounds, nextAim, nextTier, tiersOf } from '../../../src/shared/habits.ts';
 import { startText, whenText } from '../view-options.ts';
 import { spring } from './Animated.tsx';
 import { PlayIcon } from './Icons.tsx';
@@ -31,7 +31,17 @@ interface NowProps {
   usual(task: Task): { minutes: number; longest: number };
 }
 
-// A row of today's timed habits to swipe through. Two minutes is the way in: start, keep going
+// What a timer card says after "Next": nothing before the first log, so the way in stands alone;
+// then the amount toward the goal; past the goal, the rounds done and how far the next one has come.
+function progressText(task: Task, rule: ScoringRule, logged: number): string {
+  const face = habitFace(logged, rule.target, hasRounds(task, rule));
+  if (face.face === 'way-in') return '';
+  if (face.face === 'steps') return ' · ' + t('{0} / {1} min', logged, rule.target);
+  return ' · ' + t(face.rounds === 1 ? '{0} round done' : '{0} rounds done', face.rounds)
+    + (face.part > 0 ? ' · ' + t('Round {0}: {1} / {2} min', face.rounds + 1, face.part, rule.target) : '');
+}
+
+// A row of today's timed habits to swipe through. Each opens on its way in: start, keep going
 // as long as you like without interruption, and Stop adds the time to that habit.
 export function NowCard(props: NowProps) {
   const { items, due, timer, onCancel, busy } = props;
@@ -92,16 +102,15 @@ function TimerCarousel({ items, rules, progress, busy, onStart }: NowProps) {
         return <article key={task.id} className="now-card glass" aria-roledescription="slide"
           aria-label={t('{0} of {1}: {2}', position + 1, items.length, task.title)} aria-hidden={position !== current || undefined}>
           <div className="now-main">
-            <p className="now-heading">{t("Two-minute habits")}</p>
-            <p className="eyebrow">{later ? t('Next at ') + rule!.time : t('Next')}
-              {rule ? ' · ' + t('{0} / {1} min', progress[task.id] ?? 0, nextAim(progress[task.id] ?? 0, rule.target, hasRounds(task, rule))) : ''}</p>
+            <p className="now-heading">{t("Ways in")}</p>
+            <p className="eyebrow">{later ? t('Next at ') + rule!.time : t('Next')}{rule ? progressText(task, rule, progress[task.id] ?? 0) : ''}</p>
             <h2 className="now-title"><span className="sr-only">{t("Next:")} </span>{task.title}</h2>
             {start && <p className="cue">{start}</p>}
             {where && <p className="starter">{where}</p>}
             <div className="actions">
               <button type="button" className="primary" disabled={busy} tabIndex={focusable}
-                aria-label={t("Start two minutes on {0}", task.title)} onClick={() => void onStart(task.id)}>
-                <PlayIcon />{t("Start 2 minutes")}</button>
+                aria-label={t("Start {0}", task.title)} onClick={() => void onStart(task.id)}>
+                <PlayIcon />{t("Start")}</button>
             </div>
           </div>
         </article>;
@@ -157,7 +166,7 @@ function RunningCard({ task, timer, rules, progress, busy, onCancel, onStop, usu
   }
   return <section className="now-card glass running" aria-label={t("Next")}>
     <div className="now-main">
-      <p className="now-heading">{t("Two-minute habits")}</p>
+      <p className="now-heading">{t("Ways in")}</p>
       <p className="eyebrow">{t('In progress')} · {t('started at {0}', startClock)}</p>
       <h2 className="now-title"><span className="sr-only">{t("Next:")} </span>{task.title}</h2>
       {start && <p className="cue">{start}</p>}

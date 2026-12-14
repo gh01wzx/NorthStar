@@ -124,7 +124,7 @@ export const HABIT_LIMIT = 3;
 const GRADUATE_DAYS = 66;
 const TARGET_STEPS = [2, 5, 10, 15, 20, 30, 45, 60, 90, 120];
 
-// A timed or counted habit climbs three tiers each day: check in (the two-minute version, easy
+// A timed or counted habit climbs three tiers each day: check in (a couple of minutes, easy
 // even on a busy day), maintain (enough to keep the habit alive) and goal. Showing up is the
 // check-in, so the day's habit ring closes there and the goal earns a small bonus.
 export interface Tiers { start: number; maintain: number; goal: number }
@@ -172,6 +172,17 @@ export function roundsOf(amount: number, target: number): { done: number; next: 
   return { done, next: (done + 1) * goal, remaining: (done + 1) * goal - amount };
 }
 export const extraRounds = (amount: number, target: number) => Math.max(0, roundsOf(amount, target).done - 1);
+// What a habit card leads with. Before anything is logged today: its way in alone, so starting takes no
+// decision. Under the goal: the steps toward it. Once a round is done: the way in again, with the rounds
+// done so far and how far the next one has come. A habit without rounds keeps its steps at the goal.
+export type HabitFace = { face: 'way-in' | 'steps'; rounds: 0; part: 0 } | { face: 'again'; rounds: number; part: number };
+export function habitFace(amount: number, target: number, rounds: boolean): HabitFace {
+  if (amount <= 0) return { face: 'way-in', rounds: 0, part: 0 };
+  const goal = Math.max(1, target);
+  if (!rounds || amount < goal) return { face: 'steps', rounds: 0, part: 0 };
+  const { done } = roundsOf(amount, goal);
+  return { face: 'again', rounds: done, part: amount - done * goal };
+}
 // Only habits go past their goal, and not one set to stop there.
 export const hasRounds = (task: Task, rule: Pick<ScoringRule, 'stopAtGoal'>) => isHabit(task) && !rule.stopAtGoal;
 // What a habit works toward now: the goal, and once it is met, the end of the next round.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chainBonus, chainMultiplier, doneToday, extraRounds, fullDaysBefore, goalBonus, habitInsight, nextAim, nextTier, nextUp, quickAmounts, outcomeOf, reviewHabits, roundsOf, runsOf, tierLevel, tiersOf } from '../src/shared/habits.ts';
+import { chainBonus, chainMultiplier, doneToday, extraRounds, fullDaysBefore, goalBonus, habitFace, habitInsight, nextAim, nextTier, nextUp, quickAmounts, outcomeOf, reviewHabits, roundsOf, runsOf, tierLevel, tiersOf } from '../src/shared/habits.ts';
 import { addDays } from '../src/shared/calendar.ts';
 import type { Outcome, ScoringRule, Track } from '../src/shared/personal.ts';
 import type { RecurrenceRule, Task, TaskStatus } from '../src/shared/tasks.ts';
@@ -165,4 +165,19 @@ test('quick amounts fit what is left and never pass the target', () => {
     assert.ok(amounts.includes(step) && amounts.includes(left) && amounts.length <= 4, target + '/' + total);
     assert.ok(amounts.every((value, index) => value >= 1 && value <= left && (index === 0 || value > amounts[index - 1]!)), target + '/' + total);
   }
+});
+
+test('a habit card shows its way in alone, then its steps, and its way in again after each round', () => {
+  // Nothing logged today: no amounts, steps or chain.
+  assert.deepEqual(habitFace(0, 13, true), { face: 'way-in', rounds: 0, part: 0 });
+  // Under the goal the steps show, with or without rounds.
+  assert.deepEqual(habitFace(8, 13, true), { face: 'steps', rounds: 0, part: 0 });
+  // A round done brings the way in back, with no target for how many rounds.
+  assert.deepEqual(habitFace(13, 13, true), { face: 'again', rounds: 1, part: 0 });
+  assert.deepEqual(habitFace(20, 13, true), { face: 'again', rounds: 1, part: 7 });
+  assert.deepEqual(habitFace(39, 13, true), { face: 'again', rounds: 3, part: 0 });
+  // A habit that stops at its goal has no rounds, so it stays on its steps.
+  assert.deepEqual(habitFace(20, 13, false), { face: 'steps', rounds: 0, part: 0 });
+  // An empty target counts as one.
+  assert.deepEqual(habitFace(2, 0, true), { face: 'again', rounds: 2, part: 0 });
 });

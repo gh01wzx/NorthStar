@@ -1,11 +1,11 @@
 import { t } from '../../workspace/locale.ts';
 import { useState } from 'react';
 import { DECISIONS, effortAgainstPlan, HELPED, TRIED, verdictsOf } from '../../../src/shared/book.ts';
-import type { Decision, Gate, Guess, Kept, Learned, Review } from '../../../src/shared/book.ts';
+import type { Decision, Gate, Guess, Kept, Learned, Other, Review } from '../../../src/shared/book.ts';
 import { sameText } from '../../../src/shared/personas.ts';
 import type { Milestone, ProjectView } from '../../../src/shared/projects.ts';
 import { CloseIcon, PlusIcon } from '../../today/components/Icons.tsx';
-import { answerLines, decisionText, doesText, effortLine, guessText, helpedText, keptText, lifeLine, metText, resultLines, rulesOf } from '../book-text.ts';
+import { answerLines, decisionText, doesText, effortLine, guessText, helpedText, keptText, lifeLine, metText, otherText, resultLines, rulesOf } from '../book-text.ts';
 import { projectClient as client } from '../useProject.ts';
 import type { ProjectController } from '../useProject.ts';
 import { PersonaInput } from './HoldList.tsx';
@@ -65,6 +65,13 @@ function GuessRow({ guess, judged, names, disabled, onChange }: { guess: Guess; 
     {learn && <LearnedLine item={learn} names={names} disabled={disabled} onChange={item => onChange({ learn: item })} />}
   </section>;
 }
+// Someone the project needed, beside what they really did.
+function OtherRow({ other, judged, disabled, onChange }: { other: Other; judged: Judged; disabled: boolean; onChange(part: Partial<Judged>): void }) {
+  return <section className="item" aria-label={otherText(other)}><p>{otherText(other)}</p>
+    <label className="sentence-line"><span>{t('What they did')}</span><input maxLength={500} value={judged.seen} disabled={disabled} onChange={event => onChange({ seen: event.target.value })} /></label>
+    <Pick label={t('Did it go as you guessed?')} value={judged.holds} disabled={disabled} onChange={value => onChange({ holds: value })} options={[['yes', t('It came true')], ['no', t('It did not come true')]]} />
+  </section>;
+}
 function LearnedLine({ item, names, disabled, onChange, onRemove }: { item: Learned; names: string[]; disabled: boolean; onChange(item: Learned): void; onRemove?: () => void }) {
   return <div className="learned-line"><PersonaInput value={item.persona} names={names} label={t('Persona')} disabled={disabled} onChange={persona => onChange({ ...item, persona })} />
     <input maxLength={250} value={item.text} disabled={disabled} aria-label={t('What they do')} placeholder={t('What they do: a verb first')} onChange={event => onChange({ ...item, text: event.target.value })} />
@@ -77,15 +84,15 @@ export function ReviewQuestions({ view, today, state, onClose }: { view: Project
   const [review, setReview] = useState<Pick<Review, 'happened' | 'met' | 'feeling'> & { helped: NonNullable<Review['helped']> | null; deaths: string[]; own: string[]; learned: Learned[]; guesses: Record<string, Judged> }>(
     { happened: '', met: null, feeling: '', helped: null, deaths: [], own: [''], learned: [], guesses: {} });
   const set = (part: Partial<typeof review>) => setReview(old => ({ ...old, ...part }));
-  const guesses = answers?.guesses ?? [], judgedOf = (id: string): Judged => review.guesses[id] ?? { seen: before[id]?.seen ?? '', holds: before[id] ? before[id].holds ? 'yes' : 'no' : null, learn: null };
+  const guesses = answers?.guesses ?? [], others = answers?.others ?? [], judgedOf = (id: string): Judged => review.guesses[id] ?? { seen: before[id]?.seen ?? '', holds: before[id] ? before[id].holds ? 'yes' : 'no' : null, learn: null };
   const area = (key: 'happened' | 'feeling', label: string, rows: number, placeholder = '') => <textarea rows={rows} maxLength={4000} value={review[key]} disabled={state.busy} aria-label={label} placeholder={placeholder} onChange={event => set({ [key]: event.target.value })} />;
   const blank: Learned = { persona: names[0] ?? '', text: '', proof: '' }, lines = review.learned.length ? review.learned : [blank];
   const deaths = [...new Set([...(answers?.deaths ?? []).map(death => death.text), ...view.log.flatMap(entry => entry.kind === 'addition' && entry.data.rule !== undefined ? [entry.data.text] : [])])];
-  const titles = { happened: t('Is it done? What is there now?'), guesses: t('What you expected, beside what came'), deaths: t('Where did it die, or nearly?'), learned: t('What did they teach you? New lines for a persona'), helped: t('Did it really help towards the life you want?'), feeling: t('How does it feel, and what does it leave you?') };
+  const titles = { happened: t('Is it done? What is there now?'), guesses: t('What you expected, beside what came'), others: t('Who it needed: did they do it, for the reason you guessed?'), deaths: t('Where did it die, or nearly?'), learned: t('What did they teach you? New lines for a persona'), helped: t('Did it really help towards the life you want?'), feeling: t('How does it feel, and what does it leave you?') };
   function finish() {
     const learned = [...guesses.map(guess => judgedOf(guess.id).learn), ...review.learned].filter(item => !!item?.persona.trim() && !!item.text.trim()) as Learned[];
     const data: Review = { happened: review.happened, met: review.met, feeling: review.feeling, helped: review.helped, deaths: [...review.deaths, ...review.own.map(text => text.trim()).filter(Boolean)].slice(0, 12),
-      verdicts: guesses.flatMap(guess => { const { seen, holds } = judgedOf(guess.id); return holds ? [{ guess: guess.id, seen: seen.trim(), holds: holds === 'yes' }] : []; }),
+      verdicts: [...guesses, ...others].flatMap(guess => { const { seen, holds } = judgedOf(guess.id); return holds ? [{ guess: guess.id, seen: seen.trim(), holds: holds === 'yes' }] : []; }),
       learned: learned.filter((item, index) => learned.findIndex(other => sameText(other.persona, item.persona) && sameText(other.text, item.text)) === index) };
     void state.run(() => client.addEntry(view.selectedProjectId!, { kind: 'review', data }), 'The book is closed.').then(saved => { if (saved) onClose(); });
   }
@@ -96,6 +103,8 @@ export function ReviewQuestions({ view, today, state, onClose }: { view: Project
     ...(guesses.length ? [{ key: 'guesses', title: titles.guesses, hint: t('One time proves nothing. Several projects together become your own experience.'), body: <>
       {tooLittle(view, today) && <p className="question-warning">{t('It got less than 60% of the planned time. Do not judge the direction yet.')}</p>}
       <div className="item-list">{guesses.map(guess => <GuessRow key={guess.id} guess={guess} judged={judgedOf(guess.id)} names={names} disabled={state.busy} onChange={part => set({ guesses: { ...review.guesses, [guess.id]: { ...judgedOf(guess.id), ...part } } })} />)}</div></> }] : []),
+    ...(others.length ? [{ key: 'others', title: titles.others, hint: t('What they really did and said. Before, it was only your guess.'), body:
+      <div className="item-list">{others.map(other => <OtherRow key={other.id} other={other} judged={judgedOf(other.id)} disabled={state.busy} onChange={part => set({ guesses: { ...review.guesses, [other.id]: { ...judgedOf(other.id), ...part } } })} />)}</div> }] : []),
     { key: 'deaths', title: titles.deaths, hint: t('Tick what came, or came close. Add what nobody foresaw.'), body: <>
       {deaths.length > 0 && <div className="chip-row" role="group" aria-label={titles.deaths}>{deaths.map(death => <button key={death} type="button" className={'chip ' + (review.deaths.includes(death) ? 'selected' : '')} aria-pressed={review.deaths.includes(death)} disabled={state.busy}
         onClick={() => set({ deaths: review.deaths.includes(death) ? review.deaths.filter(item => item !== death) : [...review.deaths, death] })}>{death}</button>)}</div>}

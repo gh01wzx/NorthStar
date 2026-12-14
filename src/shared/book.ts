@@ -15,6 +15,9 @@ export interface Death { id: string; text: string }
 export interface Hold { persona: string; traitId: string | null; text: string; death: string | null }
 // What is still missing, and the step that gets it.
 export interface Lack { id: string; text: string; stepId: string | null }
+// Someone the project needs: what they have to do, and why the owner guesses they would want to.
+// Like the guesses, it is judged at the end.
+export interface Other { id: string; who: string; act: string; why: string }
 export const LIVES = ['yes', 'no'] as const;
 export type Life = typeof LIVES[number];
 // What earlier forms of the questions asked and this one does not, to be read only.
@@ -34,6 +37,8 @@ export interface Answers {
   // By which day, how many hours a week, and the habits in Personal whose minutes are its effort.
   until: string | null; hours: number | null; habitIds: string[];
   have: string[]; lacks: Lack[];
+  // Who else has to do something for it to succeed. Books saved before this question have none.
+  others?: Other[];
   earlier: Earlier | null;
 }
 // More than this cannot be held on to.
@@ -42,7 +47,7 @@ export const LIST_LIMIT = 12;
 export interface Book { answers: Answers; startedAt: string; lockedAt: string | null }
 export const emptyAnswers: Answers = {
   want: '', path: [], guesses: [], deaths: [], personas: [], holds: [], life: null, gain: '', helps: '', losses: [],
-  until: null, hours: null, habitIds: [], have: [], lacks: [], earlier: null,
+  until: null, hours: null, habitIds: [], have: [], lacks: [], others: [], earlier: null,
 };
 
 export function mergeAnswers(base: Answers, edited: Answers, saved: Answers) {
@@ -67,6 +72,7 @@ const inRange = (value: unknown, from: number, to: number) => value === null || 
 const oneOf = (value: unknown, choices: readonly string[]) => choices.includes(value as string);
 export const isDay = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + 'T12:00:00Z')) && addDays(value, 0) === value;
 const isGuess = (item: Fields) => isId(item.id) && ['act', 'effect', 'sign'].every(key => isText(item[key], 500));
+const isOther = (item: Fields) => isId(item.id) && ['who', 'act', 'why'].every(key => isText(item[key], 500));
 const isWay = (item: Fields) => isText(item.text, 500) && isText(item.why, 500) && typeof item.chosen === 'boolean';
 const isEarlier = (item: Fields) => isText(item.reason) && isText(item.expect) && inRange(item.confidence, 0, 100) && isList(item.ways, isWay)
   && isList(item.tests, test => isText(test.cause, 500) && isText(test.test, 500));
@@ -79,7 +85,7 @@ export function isAnswers(value: unknown): value is Answers {
     && isList(item.holds, hold => isText(hold.persona, 60) && (hold.traitId === null || isId(hold.traitId)) && isText(hold.text, 250) && (hold.death === null || isId(hold.death)))
     && (item.life === null || oneOf(item.life, LIVES)) && isTexts(item.losses) && isTexts(item.have) && isList(item.lacks, lack => isId(lack.id) && isText(lack.text, 500) && (lack.stepId === null || isId(lack.stepId)))
     && inRange(item.hours, 0.1, 100) && Array.isArray(item.habitIds) && item.habitIds.length <= 10 && item.habitIds.every(isId) && (item.until === null || isDay(item.until))
-    && (item.earlier === null || isEarlier(fields(item.earlier)));
+    && (item.others === undefined || isList(item.others, isOther)) && (item.earlier === null || isEarlier(fields(item.earlier)));
 }
 // The path without what was left empty. A stage that has steps but no name is named after the first one.
 export const cleanPath = (path: PlanStage[]): PlanStage[] => path.map(stage => {
@@ -90,10 +96,11 @@ export function cleanAnswers(value: Answers): Answers {
   const texts = (list: string[]) => list.map(text => text.trim()).filter(Boolean);
   const path = cleanPath(value.path), deaths = value.deaths.map(death => ({ ...death, text: death.text.trim() })).filter(death => death.text);
   const guesses = value.guesses.map(guess => ({ ...guess, act: guess.act.trim(), effect: guess.effect.trim(), sign: guess.sign.trim() })).filter(guess => guess.act || guess.effect || guess.sign);
+  const others = (value.others ?? []).map(other => ({ ...other, who: other.who.trim(), act: other.act.trim(), why: other.why.trim() })).filter(other => other.who || other.act || other.why);
   const holds = value.holds.map(hold => ({ ...hold, persona: hold.persona.trim(), text: hold.text.trim(), death: deaths.some(death => death.id === hold.death) ? hold.death : null })).filter(hold => hold.text);
   const personas = [...new Set(texts([...value.personas, ...holds.map(hold => hold.persona)]))].slice(0, HOLD_LIMIT);
   return { ...value, want: value.want.trim(), path, deaths, guesses, personas, holds: holds.slice(0, HOLD_LIMIT), gain: value.gain.trim(), helps: value.helps.trim(),
-    losses: texts(value.losses), have: texts(value.have), lacks: value.lacks.map(lack => ({ ...lack, text: lack.text.trim() })).filter(lack => lack.text) };
+    losses: texts(value.losses), have: texts(value.have), lacks: value.lacks.map(lack => ({ ...lack, text: lack.text.trim() })).filter(lack => lack.text), others };
 }
 
 // Answers as they were saved. Earlier forms asked other questions: what still has a place moves there, and
@@ -138,6 +145,7 @@ export function guardsOf(answers: Answers, log: LogEntry[] = []): Guard[] {
   ].filter(guard => guard.rule || guard.cause);
 }
 // How a guess came out, as it was judged last. Guesses are judged in the review: before, there is nothing to see.
+// A guess about someone the project needed is judged the same way, under its own id.
 export interface Verdict { guess: string; seen: string; holds: boolean }
 export const verdictsOf = (log: LogEntry[]): Record<string, Verdict> =>
   Object.fromEntries(log.flatMap(entry => entry.kind === 'review' ? (entry.data.verdicts ?? []).map(verdict => [verdict.guess, verdict]) : []));
@@ -196,7 +204,7 @@ export function isEntry(value: unknown): value is Entry {
     case 'gate': return isText(item.happened) && may('surprise', isText) && isList(item.guards, guard => isText(guard.text, 500) && oneOf(guard.kept, ['kept', 'lost']) && (guard.traitId === undefined || guard.traitId === null || isId(guard.traitId)), 40)
       && oneOf(item.decision, DECISIONS) && isText(item.why) && may('idle', idle => typeof idle === 'boolean');
     case 'review': return (item.met === null || oneOf(item.met, MET)) && may('cause', cause => cause === null || oneOf(cause, CAUSES)) && may('helped', helped => helped === null || oneOf(helped, HELPED))
-      && may('deaths', isTexts) && may('verdicts', list => isList(list, isVerdict)) && may('learned', list => isList(list, isLearned, 20)) && isText(item.happened, 4000) && may('next', next => isText(next, 4000)) && isText(item.feeling, 4000);
+      && may('deaths', isTexts) && may('verdicts', list => isList(list, isVerdict, LIST_LIMIT * 2)) && may('learned', list => isList(list, isLearned, 20)) && isText(item.happened, 4000) && may('next', next => isText(next, 4000)) && isText(item.feeling, 4000);
     case 'analysis': return full('text', 60_000);
     default: return false;
   }

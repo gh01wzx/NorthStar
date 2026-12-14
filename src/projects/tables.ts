@@ -31,6 +31,7 @@ export function projectTables(views: ProjectView[], trails: Record<string, Trail
       for (const loss of a.losses) row('loss', loss);
       for (const item of a.have) row('have', item);
       for (const lack of a.lacks) row('missing', lack.text, { came: lack.stepId ? 'solved in ' + (stepNumber.get(lack.stepId) ?? 'a removed step') : '' });
+      for (const other of a.others ?? []) row('needed', [other.who, other.act, other.why].join(' | '), { came: verdicts[other.id] ? verdicts[other.id]!.holds ? 'yes' : 'no' : '', seen: words(verdicts[other.id]?.seen) });
       for (const stage of a.path) row('plannedStage', stage.title, { came: String(stage.steps.length) + ' steps' });
     }
     view.milestones.forEach((stage, index) => stages.push({ project: id, stage: index + 1, title: words(stage.title), created: stage.createdAt, finished: stage.finishedAt ?? '' }));

@@ -3,8 +3,12 @@
 NorthStar is a desktop app for Windows and macOS. It keeps your tasks, habits and projects on your own computer. Local use needs no account. [Share from a Mac](docs/USAGE.md#share-this-mac-workspace) to use the same workspace from the Windows desktop app or a browser over HTTPS on your local network.
 
 - **Personal** shows what to do today: tasks, habits, points and rewards. Reviews show what you did by week, month and year.
-- **Projects** starts with eight questions that set the direction. Then it shows one small step at a time and keeps a record of the project, called the book.
+- **Projects** starts with nine questions that set the direction. Then it shows one small step at a time and keeps a record of the project, called the book.
 - **AI** is optional. NorthStar calls no model and needs no API key. It opens the Claude or ChatGPT app you already have, with a note filled in. You press send.
+
+![Today in Personal: each habit shows only its way in until you start, and a finished round turns light blue](docs/images/today.png)
+
+![A project: one small step at a time, with where it may die kept in view](docs/images/project.png)
 
 ## Download
 

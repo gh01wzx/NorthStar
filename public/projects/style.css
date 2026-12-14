@@ -238,6 +238,17 @@ nav[aria-label="Project list"] .nav-item { overflow-wrap: anywhere; }
 .home-done { margin: 0; }
 .home-name, .home-stage { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .home-name { color: var(--accent-text); font-weight: 600; }
+/* All the answers on one page before the lock, each with the way back to its question. */
+.summary-list { display: grid; gap: 8px; }
+.summary-item { padding: 10px 10px 10px 14px; border-radius: var(--radius-sm); background: var(--surface-muted); }
+.summary-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.summary-head h3 { margin: 0; color: var(--text-secondary); font-size: 13px; font-weight: 600; line-height: 1.4; }
+.summary-item p { margin: 2px 0 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
+.summary-item .summary-empty { color: var(--muted); }
+/* After the lock: what was written is a guess, and only doing it will tell. */
+.guess-reminder { display: grid; gap: 14px; }
+.guess-reminder p { margin: 0; font-size: 16px; line-height: 1.6; }
+.guess-reminder .guess-truth { padding: 14px 16px; border-radius: var(--radius); background: var(--wash-cool); color: var(--accent-text); font-size: 19px; font-weight: 700; line-height: 1.45; }
 
 /* Windows: a step, the whole path, cutting, an idea */
 .project-dialog {

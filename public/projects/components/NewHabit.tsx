@@ -31,7 +31,7 @@ export function NewHabit({ state, today, hours, title, onMade }: { state: Projec
     <label className="question-field"><span>{t('Habit')}</span><input maxLength={300} value={draft.title} disabled={busy} placeholder={t('For example: read every evening')} onChange={event => set({ title: event.target.value })} /></label>
     <label className="question-field"><span>{t('Minutes a day')}</span><input type="number" min={1} max={1440} value={draft.minutes} disabled={busy} onChange={event => set({ minutes: event.target.value })} /></label>
     <label className="question-field"><span>{t('At what time (optional)')}</span><input type="time" value={draft.time} disabled={busy} onChange={event => set({ time: event.target.value })} /></label>
-    <label className="question-field"><span>{t('On a bad day, only two minutes of it')}</span><input maxLength={180} value={draft.starter} disabled={busy} placeholder={t('For example: open the book and read one page')} onChange={event => set({ starter: event.target.value })} /></label>
+    <label className="question-field"><span>{t('Way in: the first small move')}</span><input maxLength={180} value={draft.starter} disabled={busy} placeholder={t('For example: open the book')} onChange={event => set({ starter: event.target.value })} /></label>
     {error && <p role="alert" className="error">{t(error)}</p>}
     <div className="actions"><button type="button" className="secondary-button" disabled={busy} onClick={() => setDraft(null)}>{t('Cancel')}</button>
       <button type="button" className="secondary-button" disabled={busy || !ready} onClick={() => void make()}>{t('Make the habit')}</button></div>

@@ -3,7 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 
 interface Question {
-  key: string; title: string; hint?: string; body: React.ReactNode;
+  key: string; title: string; hint?: string;
+  // A body may lead back to another question by its key, as a summary at the end does.
+  body: React.ReactNode | ((go: (key: string) => void) => React.ReactNode);
   // Without it the owner cannot go on.
   ready?: boolean;
   // Nothing was written: the button says that it may stay so.
@@ -42,7 +44,8 @@ export function Questions({ label, items, finish, busy, error, closeLabel, onFin
     }}>
       {/* The next question is there at once: nobody waits for the last one to leave. */}
       <motion.div key={item.key} initial={moved.current ? { opacity: 0, x: 10 } : false} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.14 }}>
-        <Body><h2>{item.title}</h2>{item.hint && <p className="review-note">{item.hint}</p>}{item.body}</Body>
+        <Body><h2>{item.title}</h2>{item.hint && <p className="review-note">{item.hint}</p>}
+          {typeof item.body === 'function' ? item.body(key => { const place = items.findIndex(other => other.key === key); if (place >= 0) go(place); }) : item.body}</Body>
       </motion.div>
       {error && <p role="alert" className="error">{t(error)}</p>}
       <div className="actions">

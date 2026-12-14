@@ -113,6 +113,26 @@ test('the answers are a draft until they are locked, and never change afterwards
   assert.throws(() => store.books.remove(view().log[0]!.id), /record/);
 });
 
+test('who else it needs is a guess: kept at the lock and judged at the end like the others', async t => {
+  const { store, project, view, add } = await fixture(t);
+  // Answers saved before this question have none, and still read and save.
+  const before: Partial<Answers> = answers({ path });
+  delete before.others;
+  assert.equal(isAnswers(before), true);
+  store.books.save(project.id, { answers: before });
+  assert.deepEqual(view().book!.answers.others, []);
+  for (const bad of [{ ...answers(), others: [{ id: 'x', who: 'A' }] }, { ...answers(), others: 'A' }, answers({ others: [{ id: 'x', who: 'x'.repeat(501), act: '', why: '' }] })]) {
+    assert.equal(isAnswers(bad), false);
+    assert.throws(() => store.books.save(project.id, { answers: bad, previous: view().book!.answers }));
+  }
+  store.books.save(project.id, { answers: answers({ path, others: [{ id: 'p', who: ' My partner ', act: 'Take two evenings', why: ' Wants me less tired ' }, { id: 'q', who: ' ', act: '', why: '' }] }),
+    previous: view().book!.answers, lock: true });
+  assert.deepEqual(view().book!.answers.others, [{ id: 'p', who: 'My partner', act: 'Take two evenings', why: 'Wants me less tired' }]);
+  // At the end it is put beside what came, as a guess.
+  add({ kind: 'review', data: { ...review.data, verdicts: [{ guess: 'p', seen: 'Only one evening', holds: false }] } });
+  assert.deepEqual(verdictsOf(view().log)['p'], { guess: 'p', seen: 'Only one evening', holds: false });
+});
+
 test('draft editors can save different answers but a changed answer needs review', async t => {
   const { store, project, view } = await fixture(t);
   store.books.save(project.id, { answers: answers() });

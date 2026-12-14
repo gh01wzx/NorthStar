@@ -92,7 +92,8 @@ test('the AI folder gets every project as tables, without words when titles are 
   const { store, project } = await fixture(t);
   store.books.save(project.id, { answers: { ...emptyAnswers, want: 'Twenty people listen', path: [{ id: 's', title: 'Draft', steps: [{ id: 'a', title: 'Write a page' }] }],
     guesses: [{ id: 'g', act: 'A story first', effect: 'they stay', sign: '20 of 20' }], deaths: [{ id: 'd', text: 'Too long' }], personas: ['Speaker'],
-    holds: [{ persona: 'Speaker', traitId: null, text: 'Ten minutes at most', death: 'd' }], lacks: [{ id: 'l', text: 'A room', stepId: 'a' }] }, lock: true });
+    holds: [{ persona: 'Speaker', traitId: null, text: 'Ten minutes at most', death: 'd' }], lacks: [{ id: 'l', text: 'A room', stepId: 'a' }],
+    others: [{ id: 'o', who: 'The host', act: 'gives me a slot', why: 'needs a speaker' }] }, lock: true });
   const step = store.projects.view(project.id).tickets[0]!;
   store.books.add(project.id, { kind: 'feeling', data: { text: 'Fine', minutes: 25 }, ticketId: step.id });
   store.projects.setStatus(step.id, 'done');
@@ -100,13 +101,13 @@ test('the AI folder gets every project as tables, without words when titles are 
   const tables = store.projectTables(false), rows = (file: string) => tables[file]![0];
   assert.deepEqual(rows('projects.csv').map(row => [row.id, row.title, row.goal, row.state]), [['P01', 'A talk', 'Twenty people listen', 'open'], ['P02', 'Old', '', 'archived']]);
   assert.deepEqual(rows('project-steps.csv').map(row => [row.step, row.title, row.status, row.minutesNoted, typeof row.done]), [['1.1', 'Write a page', 'done', 25, 'string']]);
-  assert.deepEqual(rows('project-answers.csv').map(row => [row.question, row.text, row.came]).slice(0, 4),
-    [['guess', 'A story first | they stay | 20 of 20', ''], ['death', 'Too long', ''], ['hold', 'Ten minutes at most', 'against: Too long'], ['missing', 'A room', 'solved in 1.1']]);
+  assert.deepEqual(rows('project-answers.csv').map(row => [row.question, row.text, row.came]).slice(0, 5),
+    [['guess', 'A story first | they stay | 20 of 20', ''], ['death', 'Too long', ''], ['hold', 'Ten minutes at most', 'against: Too long'], ['missing', 'A room', 'solved in 1.1'], ['needed', 'The host | gives me a slot | needs a speaker', '']]);
   assert.ok(rows('project-changes.csv').some(row => row.subject === 'step' && row.change === 'edit' && String(row.after).includes('"done"')));
   assert.deepEqual(rows('personas.csv').map(row => [row.persona, row.line, row.from]), [['Speaker', 'Ten minutes at most', 'A talk']]);
   const hidden = projectTables(store.projects.actions(), {}, store.personas.view().personas, true);
   assert.deepEqual(hidden['projects.csv']![0].map(row => [row.title, row.goal]), [['P01', ''], ['P02', '']]);
-  assert.ok(Object.values(hidden).every(([items]) => !JSON.stringify(items).match(/talk|Twenty|Write a page|Speaker|story|room/i)), 'No words leave with hidden titles.');
+  assert.ok(Object.values(hidden).every(([items]) => !JSON.stringify(items).match(/talk|Twenty|Write a page|Speaker|story|room|host|slot/i)), 'No words leave with hidden titles.');
 });
 
 test('the migration adds the trail without touching what is there', async t => {

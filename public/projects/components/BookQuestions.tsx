@@ -14,6 +14,8 @@ import { GuessList } from './GuessList.tsx';
 import { HoldList } from './HoldList.tsx';
 import { ListEditor, RowList } from './ListEditor.tsx';
 import { Means } from './Means.tsx';
+import { OthersList } from './OthersList.tsx';
+import { PencilIcon } from '../../today/components/Icons.tsx';
 import { firstPath, PathEditor } from './PathEditor.tsx';
 import { Pick, Questions } from './Questions.tsx';
 
@@ -38,9 +40,10 @@ function readDraft(key: string): SavedDraft | null {
   return null;
 }
 
-// Eight questions before a project starts, one at a time. What is written saves itself as a draft; the last
-// button locks it and makes the stages and steps that were written.
-export function BookQuestions({ view, state, today, onClose }: { view: ProjectView; state: ProjectController; today: string; onClose?: (() => void) | undefined }) {
+// Nine questions before a project starts, one at a time, then all the answers on one page to look over.
+// What is written saves itself as a draft; the last button locks it and makes the stages and steps that
+// were written. `onLocked` follows a lock, so the page can say that all of it is still a guess.
+export function BookQuestions({ view, state, today, onClose, onLocked }: { view: ProjectView; state: ProjectController; today: string; onClose?: (() => void) | undefined; onLocked?: () => void }) {
   const projectId = view.selectedProjectId!, goal = view.projects.find(item => item.id === projectId)?.description ?? '', hasPath = view.milestones.length > 0;
   const [key] = useState(() => draftKey(projectId));
   const [blank] = useState(() => ({ ...emptyAnswers, want: goal }));
@@ -142,7 +145,7 @@ export function BookQuestions({ view, state, today, onClose }: { view: ProjectVi
     if (saving.current && !await saving.current) return;
     // The path may stand as it was suggested: the end alone is one stage.
     const final = hasPath || draft.current.path.length ? draft.current : { ...draft.current, path };
-    if (await save(final)) onClose?.();
+    if (await save(final)) { onLocked?.(); onClose?.(); }
   }
   function chooseComparison(keepMine: boolean) {
     const other = conflict.current;
@@ -173,11 +176,23 @@ export function BookQuestions({ view, state, today, onClose }: { view: ProjectVi
       {value.life === 'no' && <p className="review-note">{t('It does not, so I mind how much time and strength I give it.')}</p>}
     </>,
     losses: <ListEditor rows={value.losses.length ? value.losses : ['']} label={t('I lose')} add={t('One more')} placeholder={index => index ? '' : t('For example: two months of evenings')} onChange={losses => set({ losses })} />,
-    means: <><Means view={view} state={state} today={today} answers={{ ...value, path }} onChange={set} />
-      {missing.length > 0 && <p className="review-note">{t(missing[0] === 'want' ? 'The goal is still missing.' : missing[0] === 'path' ? 'The path still needs at least one stage.' : 'At least one way it may fail is still missing.')}</p>}</>,
+    means: <Means view={view} state={state} today={today} answers={{ ...value, path }} onChange={set} />,
+    others: <OthersList others={value.others ?? []} onChange={others => set({ others })} />,
   };
   // A project that has stages already keeps them.
   const asked = BOOK_QUESTIONS.filter(key => key !== 'path' || !hasPath), shown = { ...value, path };
+  // Every answer on one page before the lock, each with the way back to its question.
+  const summary = (go: (key: string) => void) => <>
+    <div className="summary-list">{asked.map(key => {
+      const lines = answerLines(key, key === 'path' ? shown : value, view), title = t(questionText[key].title);
+      return <section key={key} className="summary-item">
+        <div className="summary-head"><h3>{title}</h3>
+          <button type="button" className="icon-button" disabled={state.busy} aria-label={t('Edit {0}', title)} title={t('Edit')} onClick={() => go(key)}><PencilIcon /></button></div>
+        {lines.length ? <p>{lines.join('\n')}</p> : <p className="summary-empty">{t('Skipped')}</p>}
+      </section>;
+    })}</div>
+    {missing.length > 0 && <p className="review-note">{t(missing[0] === 'want' ? 'The goal is still missing.' : missing[0] === 'path' ? 'The path still needs at least one stage.' : 'At least one way it may fail is still missing.')}</p>}
+  </>;
   return <>
     {storageError && <p role="alert">{t('This device could not keep a local draft. Keep this editor open until the save completes.')}</p>}
     {recoverable.length > 0 && same(value, baseline.current ?? blank) && <details>
@@ -202,13 +217,14 @@ export function BookQuestions({ view, state, today, onClose }: { view: ProjectVi
         <button type="button" className="secondary-button" onClick={() => chooseComparison(true)}>{t('Keep my answers for conflicts')}</button>
       </div>
     </section>}
-    <Questions label={t('Before the start')} busy={state.busy || !!comparison} error={state.error} finish={t('Lock it and start')} onFinish={() => void lock()} onMove={move} {...(onClose ? { onClose } : {})}
-    items={asked.map(key => ({
+    <Questions label={t('Before the start')} busy={state.busy || !!comparison} error={state.error} finish={t('Confirm and start')} onFinish={() => void lock()} onMove={move} {...(onClose ? { onClose } : {})}
+    items={[...asked.map(key => ({
       key, title: t(questionText[key].title), hint: t(questionText[key].hint), blank: !answerLines(key, key === 'path' ? shown : value).length,
-      ready: key === 'want' ? !missing.includes('want') : key === 'path' ? !missing.includes('path') : key === 'means' ? !missing.length : true,
+      ready: key === 'want' ? !missing.includes('want') : key === 'path' ? !missing.includes('path') : true,
       tools: <AiHelpButton view={view} state={state} help={{ key, title: t(questionText[key].title), written: answerLines(key, value).join('\n'), answers: value }}
         onRows={key === 'deaths' ? more => set({ deaths: [...value.deaths.filter(death => death.text.trim()), ...more.map(text => ({ id: crypto.randomUUID(), text }))].slice(0, 12) }) : undefined} />,
       body: <>{bodies[key]}<Facts facts={view.log.filter(entry => entry.kind === 'fact' && !entry.milestoneId && questionOf(entry.data.question) === key)} state={state} /></>,
-    }))} />
+    })), { key: 'summary', title: t('Look it over before you start'), ready: !missing.length,
+      hint: t('Change what is not right. Once you confirm, the answers are locked: you can add to them, never change them.'), body: summary }]} />
   </>;
 }

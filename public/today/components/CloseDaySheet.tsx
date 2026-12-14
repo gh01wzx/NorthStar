@@ -177,7 +177,7 @@ function CloseDayBody({ view, rules, minutes, busy, insightFor, day, onCancel, o
         <p className="preview-title">{t("Set up tomorrow")}</p>
         {first ? <>
           <p>{t("First up: {0} at {1}", first.title, first.plan!.time)}{first.plan!.place ? ' · ' + first.plan!.place : ''}.</p>
-          <p>{first.plan!.starter ? t('Get ready now for the two-minute start: ') + first.plan!.starter.replace(/[.!?]+$/, '') + '.'
+          <p>{first.plan!.starter ? t('Get ready now for its way in: ') + first.plan!.starter.replace(/[.!?]+$/, '') + '.'
             : t('Put what you need for it where you will see it.')}</p>
         </> : <p>{t("Put what you need for tomorrow's first step where you will see it in the morning.")}</p>}
       </section>

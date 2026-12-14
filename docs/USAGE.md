@@ -15,7 +15,7 @@ Click a card's heading to fold it, and again to open it. NorthStar remembers fol
 - **New habit** has four short steps, following the four laws of *Atomic Habits*:
   - **Obvious:** a cue ("After I pour my morning coffee"), a time and a place.
   - **Attractive:** its points, something you enjoy to pair it with, and the reward you save for.
-  - **Easy:** a two-minute version that counts as showing up, and a small daily goal.
+  - **Easy:** its **way in**, the first small move that starts it, so small it needs no decision: "sit up straight and take three deep breaths" before meditating, or "put on my running shoes" before a run. It is required. Then a small daily goal.
   - **Satisfying:** the identity it votes for, such as "I am a reader".
 
 A habit repeats daily, on chosen weekdays, or a number of days a week. It counts minutes or counts toward its daily goal. You can log more than the goal: a goal of 3 can show 10/3, with points for all 10. With three habits already, the New habit window shows a gentle note.
@@ -30,21 +30,23 @@ Set one to three **Goals** per quarter. Link a task or habit to a goal with **Go
 
 ### Timer cards
 
-The cards at the top hold today's timed habits that have not reached their goal. Swipe, drag or use the arrows to move between them.
+The cards at the top, **Ways in**, hold today's timed habits; those past their goal come last, for another round. Each shows the habit's way in. Swipe, drag or use the arrows to move between them.
 
-- **Start 2 minutes** starts the timer. It keeps counting as long as you go, even when you switch views.
+- **Start** starts the timer. It keeps counting as long as you go, even when you switch views.
 - **Stop** asks for the minutes. Change the number if you forgot the timer, then **Confirm**.
 - **Cancel timer** discards it. To log without the timer, use **Record** on the habit.
 
 ### Record and track
 
-Tick the square to complete a task. Use the circle to check in a habit. A timed or counted habit moves through three steps:
+Tick the square to complete a task. Use the circle to check in a habit.
 
-1. **Check in:** the two-minute version, such as "read one page".
+Each day a timed or counted habit shows only its way in: no amounts, steps, chain or goal, so starting takes no decision. Once you log something, it moves through three steps:
+
+1. **Check in:** a couple of minutes, easy even on a busy day.
 2. **Maintain:** halfway to the goal, unless you set another amount.
-3. **Goal:** the card turns green and earns a bonus of a fifth of the goal's points.
+3. **Goal:** one **round** done. The card turns light blue and earns a bonus of a fifth of the goal's points.
 
-After the goal you can keep going. Each further goal amount is one more **round**, with no limit, and each round earns the goal bonus again. For a 10-minute goal, 20 minutes is two rounds and 30 minutes is three. The card stays green and shows how much the next round needs. For a habit where more is not better, turn on **Stop at the goal** in its plan: it then ends at the goal as before.
+Then the card shows the way in again, with the rounds done so far, such as **1 round done**. You can keep going: each further goal amount is one more round, with no limit, and each round earns the goal bonus again. For a 13-minute goal, 26 minutes is two rounds; at 20 minutes the card also shows **Round 2: 7 / 13 min**. There is never a target for how many rounds. For a habit where more is not better, turn on **Stop at the goal** in its plan: it then ends at the goal with **Done today**.
 
 Choose **Record** to log an amount. Click a habit for its details, **Edit plan** and **Rest today**.
 
@@ -131,7 +133,7 @@ The app writes its analysis to `ai/YYYY-MM.md`. NorthStar shows it in Analysis a
 
 ## Projects
 
-Personal is for **effort**. A project is for **direction**. Eight questions set the direction. Then you see one small step at a time. Everything you write becomes the project's **book**.
+Personal is for **effort**. A project is for **direction**. Nine questions set the direction. Then you see one small step at a time. Everything you write becomes the project's **book**.
 
 ### Before the start
 
@@ -145,8 +147,11 @@ Personal is for **effort**. A project is for **direction**. Eight questions set 
 6. **Does it help towards the life you want?** Your **Ideal life** page is shown beside it.
 7. **If it fails, what do you lose?**
 8. **What do you have, and what is missing?** Your time, the habits that count it, and what is missing. Each missing thing gets a step.
+9. **If this is to succeed, who needs to do something? Why would they want to?** Put yourself in their place: who, what they need to do, and your guess at their reason, one person a line. If it rests on you alone, skip it.
 
-Answers save themselves. **Lock it and start** creates the stages and steps and locks the answers. You can add to them later, never change them, so memory cannot rewrite what you expected. The path itself can change any time.
+Answers save themselves. Then **Look it over before you start** shows every answer on one page; the pencil takes you back to a question. **Confirm and start** creates the stages and steps and locks the answers. You can add to them later, never change them, so memory cannot rewrite what you expected. The path itself can change any time.
+
+After the lock, NorthStar reminds you that all of it is your guess about how things are: how it will really go, you do not know yet. Only doing it will tell.
 
 ### One step at a time
 
@@ -173,7 +178,7 @@ A stage ends when you have what it is named after. Then the **crossing** asks th
 
 If less than 60% of the planned time was spent, the crossing says the direction has hardly been tried.
 
-After the last stage, **Look back** asks whether it is done, whether each expectation came true, where it nearly died, what your personas learned, whether it helped your life, and how it feels.
+After the last stage, **Look back** asks whether it is done, whether each expectation came true, whether the people it needed did their part for the reason you guessed, where it nearly died, what your personas learned, whether it helped your life, and how it feels.
 
 **The book** shows everything on one page, with dates: answers, drifts, results, crossings, how the path changed, the hours of each week and the review. NorthStar keeps every change to a project, stage and step. After 14 quiet days a project asks once: **Still going**, or **Stop it** with one line why. **Copy it all** copies the book as text.
 

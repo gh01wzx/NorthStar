@@ -33,7 +33,7 @@ function operationId(value: unknown) {
 const planLabels: Record<keyof HabitPlan, string> = {
   cue: 'Keep the cue within 180 characters.', identity: 'Keep the identity within 120 characters.',
   time: 'Choose a valid time.', place: 'Keep the place within 80 characters.',
-  starter: 'Keep the two-minute version within 180 characters.', bundle: 'Keep the pairing within 180 characters.',
+  starter: 'Keep the way in within 180 characters.', bundle: 'Keep the pairing within 180 characters.',
 };
 // Every plan field is optional text. A time uses the 24-hour HH:MM form.
 function planInput(value: Record<string, unknown>): HabitPlan {

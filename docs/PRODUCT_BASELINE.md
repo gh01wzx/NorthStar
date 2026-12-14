@@ -30,7 +30,8 @@ These choices follow what people tend to like across cultures. The effects are s
 
 - Quick dated one-off tasks that stay open, with their date, until done or cancelled.
 - Repeating tasks: daily, weekly, monthly, quarterly or yearly. A missed period is recorded once; missed occurrences do not pile up.
-- Habits with a plan: cue, time, place, two-minute version, pairing, identity and a daily goal.
+- Habits with a plan: cue, time, place, way in, pairing, identity and a daily goal. The way in is the first small move that starts the habit, so small it needs no decision, and it is required.
+- **Low cost first.** Each day a habit shows only its way in: no amounts, steps, chain or goal. Once something is logged, the steps toward the goal show. A finished round brings the way in back with the rounds done so far, in light blue. There is never a target for how many rounds.
 - Reviews by day, week, month and year lead with what was achieved and never shame a bad day. Showing up, keeping up and reaching the goal are separate; below the goal is not "not done". A change is named only when it is more than chance. No review claims a cause.
 - AI analysis happens outside NorthStar. NorthStar only writes files to a folder the owner picks, off by default. One **Ask AI** button in Reviews opens the owner's AI app there. There is no other AI in Personal.
 - Simple reminders: at a habit's planned time until it is checked in, and one evening note for habits still open.
@@ -39,7 +40,8 @@ These choices follow what people tend to like across cultures. The effects are s
 
 Projects is project management for people. AI helps, and code is one kind of project. Success is the right direction times enough effort: Personal is for effort, a project is for direction. A project starts with questions that make it hard to fail, then answers one question: which small step now?
 
-- **Eight questions, in order:** the goal; the path, written backwards, with its steps; what is expected, as cause, effect and a number; where it may die; who would do it with ease, and what they do; whether it helps the ideal life; what is lost; what there is and what is missing, where each missing thing names the step that solves it. One question on screen at a time. Only the goal, the path and one way to fail are required.
+- **Nine questions, in order:** the goal; the path, written backwards, with its steps; what is expected, as cause, effect and a number; where it may die; who would do it with ease, and what they do; whether it helps the ideal life; what is lost; what there is and what is missing, where each missing thing names the step that solves it; who else needs to do something for it to succeed, and why they would want to. One question on screen at a time. Only the goal, the path and one way to fail are required.
+- **A look over, then a reminder.** Before the lock, every answer shows on one page and each can be changed. After the lock, the project says plainly that all of it is a guess about how things are, and only doing it will tell. The reasons of others are a guess too, judged at the end beside what they did.
 - **Expectations are locked at the start.** Answers can be added to, never changed. Only the linked habits can change.
 - **Guesses are judged only at the end,** beside the number that was seen.
 - **A persona is a name and what they do.** Lines come from the questions, from the way, and from guesses that came true (marked as seen to work). They outlive projects. A project keeps at most five in sight. Lines are set aside, never deleted.
