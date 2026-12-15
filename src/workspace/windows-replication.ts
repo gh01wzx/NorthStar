@@ -134,8 +134,9 @@ export function createReplicaHost(store: Store, authority: string, timeZone: str
   };
 }
 
-// `replace` marks a copy the owner chose as the latest. It replaces the Mac records.
-type Pending = { id: string; expected: string; local: ReplicaImage; image: ReplicaImage; replace?: true };
+// `replace` marks a copy the owner chose as the latest. It replaces the Mac records. `authority` is the
+// Mac workspace that chosen copy goes to; it differs from the saved one when the Mac workspace changed.
+type Pending = { id: string; expected: string; local: ReplicaImage; image: ReplicaImage; replace?: true; authority?: string };
 // merge: the usual sync. mac: load the Mac copy. windows: send this copy to replace the Mac's.
 export type ReplicaSyncMode = 'merge' | 'mac' | 'windows';
 type Saved = { version: number; authority: string; timeZone: string; base: ReplicaImage; syncedAt: number; pending?: Pending; held?: string[] };
@@ -240,18 +241,19 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
     return answer.status !== 200 ? 'merge' : request === 'use-mac' ? 'mac' : request === 'send-windows' ? 'windows' : 'merge';
   }
 
-  // Sends this copy to replace the Mac's. Publication records stay as the Mac has them.
+  // Sends this copy to replace the Mac's. Publication records stay as the Mac has them. The owner chose
+  // this copy, so it also goes to a Mac whose workspace changed since the last sync: the Mac backs up
+  // what it replaces. Until the Mac confirms, the saved state keeps the old workspace and its base.
   async function sendWindows() {
     if (!saved) return;
     for (let attempt = 0; attempt < 3; attempt++) {
       const answer = await link.forward('/api/windows-replica/-', undefined, {});
       if (answer.status !== 413 && phaseFor(answer.status)) return;
-      const reply = readHost(answer.status === 413 ? await download(false) : own(answer.body));
+      const reply = readHost(answer.status === 413 ? await download(true) : own(answer.body));
       if (!reply) return;
-      if (reply.authority !== saved.authority) { phase = 'different'; return; }
       const local = localImage();
       const staged: Saved = { version, authority: saved.authority, timeZone: reply.timeZone, base: saved.base, syncedAt: saved.syncedAt, held: [],
-        pending: { id: randomUUID(), expected: reply.digest, local, image: repository.adopt(local, reply.image), replace: true } };
+        pending: { id: randomUUID(), expected: reply.digest, local, image: repository.adopt(local, reply.image), replace: true, authority: reply.authority } };
       set(staged);
       await sendPending(staged);
       // The Mac changed while the copy was on its way: read it again and resend.
@@ -348,7 +350,8 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
   async function sendPending(prior: Saved) {
     const pending = prior.pending!;
     const { id, expected, image } = pending;
-    const value = { version, authority: prior.authority, id, expected, image, ...pending.replace ? { replace: true } : {} };
+    const authority = pending.authority ?? prior.authority;
+    const value = { version, authority, id, expected, image, ...pending.replace ? { replace: true } : {} };
     const bytes = Buffer.from(JSON.stringify(value));
     const answer = bytes.length > REPLICA_LIMIT ? await upload(id, bytes) : await link.forward('/api/windows-replica', value, {});
     if (answer.status === 409) {
@@ -359,7 +362,7 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
     }
     if (phaseFor(answer.status)) throw new ReplicaReply();
     const response = own(answer.body);
-    if (response.version !== version || response.authority !== prior.authority || response.digest !== replicaHash(image)) {
+    if (response.version !== version || response.authority !== authority || response.digest !== replicaHash(image)) {
       throw new Error('INVALID_REPLICA_RECEIPT');
     }
     const current = localImage();
@@ -367,7 +370,7 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
     const held = prior.held ?? [];
     const rebased = repository.merge(pending.local, repository.takeNotes(current, pending.local, held), image);
     install(current, repository.takeNotes(rebased, current, held), {
-      version, authority: prior.authority, timeZone: prior.timeZone, base: image, syncedAt: Date.now(), held,
+      version, authority, timeZone: prior.timeZone, base: image, syncedAt: Date.now(), held,
     });
   }
 
@@ -387,10 +390,11 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
     return send('commit', {});
   }
 
-  // Full syncs wait longer after a conflict or an error. Asking whether the owner chose a
-  // copy on the Mac is small, so it keeps going and the Mac still sees this PC as connected.
+  // Full syncs wait longer after a conflict, an error or a changed Mac workspace. Asking whether the
+  // owner chose a copy on the Mac is small, so it keeps going and the Mac still sees this PC as
+  // connected; the Mac waits only 45 seconds for an answer.
   async function answer() {
-    if (!link.status().configured || running || phase !== 'conflict' && phase !== 'error') return;
+    if (!link.status().configured || running || phase !== 'conflict' && phase !== 'error' && phase !== 'different') return;
     let mode: ReplicaSyncMode;
     try { mode = await requested(); } catch { return; }
     if (mode !== 'merge') await sync(mode);

@@ -393,6 +393,70 @@ test('Windows keeps its unsynced copy when a replacement Mac database is paired'
   assert.deepEqual((await json<TaskView>(w.f.local('/api/tasks'))).due.map(task => task.title), ['Replacement Mac database']);
 });
 
+// After the Mac workspace changed, an ordinary sync never mixes the two. The owner's choice of a copy still works.
+async function changedMac(context: { after(fn: () => Promise<void>): void }) {
+  const w = await windowsFixture(context);
+  await w.add(w.f.local, 'First Mac database');
+  assert.equal((await w.pair()).phase, 'connected');
+  await w.add(w.local, 'Unsent Windows task');
+  w.goOffline();
+  assert.equal((await w.sync()).pending, true);
+  await w.f.restart(async () => {
+    await rename(join(w.f.dataDirectory, 'tracker.db'), join(w.f.root, 'first.db'));
+  });
+  await w.add(w.f.local, 'Replacement Mac database');
+  w.goOnline();
+  assert.equal((await w.pair()).phase, 'different');
+  const titles = async (target: typeof w.local) => (await json<TaskView>(target('/api/tasks'))).due.map(task => task.title).sort();
+  return { w, titles };
+}
+
+test('after the Mac workspace changed, choosing this Windows PC sends its copy to the Mac', async context => {
+  const { w, titles } = await changedMac(context);
+  const synced = await json<WindowsReplicationStatus>(w.local('/api/windows-link/use-windows', { confirm: true }));
+  assert.equal(synced.phase, 'connected');
+  assert.equal(synced.pending, false);
+  assert.deepEqual(await titles(w.f.local), ['First Mac database', 'Unsent Windows task']);
+  assert.deepEqual(await titles(w.local), await titles(w.f.local));
+  assert.ok((await snapshotsNamed(join(w.f.dataDirectory, 'backups'), 'before-windows-sync-')).length);
+  // Both now sync as usual.
+  await w.add(w.local, 'After the choice');
+  assert.equal((await w.sync()).phase, 'connected');
+  assert.ok((await titles(w.f.local)).includes('After the choice'));
+});
+
+test('after the Mac workspace changed, a chosen Windows copy whose reply was lost is finished once', async context => {
+  const { w, titles } = await changedMac(context);
+  w.dropNextReply();
+  assert.equal((await w.local('/api/windows-link/use-windows', { confirm: true })).status, 200);
+  assert.deepEqual(await titles(w.f.local), ['First Mac database', 'Unsent Windows task']);
+  const finished = await w.sync();
+  assert.equal(finished.phase, 'connected');
+  assert.equal(finished.pending, false);
+  assert.deepEqual(await titles(w.local), ['First Mac database', 'Unsent Windows task']);
+  assert.deepEqual(await titles(w.f.local), ['First Mac database', 'Unsent Windows task']);
+});
+
+test('after the Mac workspace changed, the Mac can still take the Windows copy', async context => {
+  const { w, titles } = await changedMac(context);
+  const device = (await json<DeviceSettings>(w.f.local('/api/device-settings'))).devices.find(item => item.kind === 'windows')!;
+  assert.equal(device.online, true);
+  const taking = w.f.local('/api/device-settings/latest', { source: device.id });
+  assert.equal((await w.sync()).phase, 'connected');
+  assert.deepEqual(await json<{ synced: string[] }>(taking), { synced: [device.name] });
+  assert.deepEqual(await titles(w.f.local), ['First Mac database', 'Unsent Windows task']);
+  assert.equal((await w.sync()).pending, false);
+});
+
+test('after the Mac workspace changed, the Mac can send its copy to Windows', async context => {
+  const { w, titles } = await changedMac(context);
+  const sending = w.f.local('/api/device-settings/latest', { source: 'mac' });
+  assert.equal((await w.sync()).phase, 'connected');
+  assert.equal((await sending).status, 200);
+  assert.deepEqual(await titles(w.local), ['Replacement Mac database']);
+  assert.ok((await snapshotsNamed(join(w.windows, 'mac-replica', 'backups'), 'before-using-mac-copy')).length);
+});
+
 test('Windows disconnect keeps old local data on disk without falling back to it', async context => {
   const root = await mkdtemp(join(tmpdir(), 'focusflow-device-windows-'));
   const dataDirectory = join(root, 'data');

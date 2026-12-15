@@ -233,6 +233,8 @@ The Mac is the main copy. After reconnecting, independent changes can merge. For
 
 **Sync now** asks which device has the latest data. Its data replaces the other copy, so both show the same tasks, habits and points. The replaced copy is backed up first: on the Mac in its daily backup folder, on Windows in the backups of its Mac copy. On Windows, choose **This Windows PC** or **The Mac**. On the Mac, **Sync now** appears under **Windows** while sharing is on. Choose **This Mac**, or a Windows PC that has NorthStar open. Paired iPhones and iPads keep sending their own changes as before.
 
+If the Mac workspace changed since the last sync, for example after its database was replaced and Windows was paired again, Windows says so and stops syncing on its own: the two copies are never mixed. Its unsynced changes stay on Windows. **Sync now**, on either computer, still works: choose which copy to keep.
+
 The Mac desktop window refreshes within a few seconds when another device saves a change.
 
 **Disconnect** removes the Windows link. Choose **Open saved copy** to continue using the last verified Windows workspace locally. **Remove access** on the Mac ends a paired session and prevents it from sending more changes.
