@@ -9,7 +9,7 @@ type Cell = string | number | null;
 export type ReplicaImage = Record<string, Cell[][]>;
 
 // Older images a device can still read, upgraded the way the schema migrations upgrade a database.
-export const UPGRADABLE_IMAGES: readonly number[] = [42, 43];
+export const UPGRADABLE_IMAGES: readonly number[] = [42, 43, 44];
 export function upgradeReplicaImage(image: ReplicaImage, version: number): ReplicaImage {
   let result = image;
   // Schema 42 images predate the shared split data and the saved point rates.
@@ -37,6 +37,15 @@ export function upgradeReplicaImage(image: ReplicaImage, version: number): Repli
   return result;
 }
 export interface ChangeGuard { table: string; key: string; before: Cell[] | null }
+// Whether replaying a change touched a record that changed since the device saved it: the first
+// record whose state before differs from what the device saw. A timed observation uses the plan the
+// Mac has for when it was recorded, so its task and its new points records are not compared.
+export function changeConflict(change: { path: string; guards: ChangeGuard[] }, actual: ChangeGuard[]): ChangeGuard | undefined {
+  const expected = new Map(change.guards.map(guard => [guard.table + ':' + guard.key, JSON.stringify(guard.before)]));
+  const observation = change.path === '/api/personal/log';
+  return actual.find(guard => !(observation && (guard.table === 'tasks' || guard.table === 'personal_entries' && guard.before === null))
+    && expected.get(guard.table + ':' + guard.key) !== JSON.stringify(guard.before));
+}
 export interface BrowserChange {
   id: string;
   at: number;

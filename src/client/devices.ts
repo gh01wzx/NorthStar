@@ -43,5 +43,6 @@ export const windowsReplication = async (action?: 'sync' | 'use-mac' | 'use-wind
 // On the Mac: `mac`, or the ID of a connected Windows PC whose copy is the latest.
 export const chooseLatestCopy = async (source: string) => await request('device-settings/latest', { source }) as { synced: string[] };
 export const showWindowsBackups = () => request('windows-link/show-backups', {});
-export const resolveWindowsNote = (input: { key: string; windows: string; mac: string; take: 'windows' | 'mac' }) =>
-  request('windows-link/review-note', input) as Promise<WindowsReplicationStatus>;
+// The owner's answer to a Windows change the Mac turned down.
+export const settleWindowsChange = (input: { id: string; take: 'retry' | 'mac' | 'local'; previous?: string }) =>
+  request('windows-link/review-change', input) as Promise<WindowsReplicationStatus>;

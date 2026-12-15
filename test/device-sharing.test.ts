@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
 import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -22,7 +21,8 @@ import { createWindowsClient } from '../src/workspace/windows-client.ts';
 import { pairingCommitment, pairingSecret } from '../src/workspace/windows-pair.ts';
 import { DEVICE_COOKIE, type WindowsReplicationStatus } from '../src/shared/devices.ts';
 import { HttpError } from '../src/http/request.ts';
-import { restoreSnapshot, snapshotsNamed } from '../src/database/backup.ts';
+import { snapshotsNamed } from '../src/database/backup.ts';
+import { createReplicaRepository } from '../src/database/windows-replica.ts';
 
 const address = '192.168.232.10', port = 42871;
 const origin = 'https://' + address + ':' + port, today = '2026-12-05';
@@ -232,7 +232,7 @@ async function windowsFixture(context: { after(fn: () => Promise<void>): void })
     async forward(path, value) {
       if (!online) throw new HttpError(503, 'Offline test Mac');
       const reply = await f.remote(path, cookie, value);
-      if (loseReply && path === '/api/windows-replica' && reply.ok) {
+      if (loseReply && (path === '/api/windows-replica' || path === '/api/windows-replica/change') && reply.ok) {
         loseReply = false;
         throw new HttpError(503, 'Dropped successful reply');
       }
@@ -311,13 +311,12 @@ test('Windows seeds a separate copy, survives an offline restart and retries a c
   assert.equal((await w.sync()).pending, false);
   assert.equal((await json<PersonalView>(w.f.local('/api/personal'))).entries.filter(entry => entry.id === request.id).length, 1);
   assert.ok((await json<TaskView>(w.f.local('/api/tasks'))).due.some(task => task.title === 'Saved after the lost reply'));
-  assert.ok((await snapshotsNamed(join(w.f.dataDirectory, 'backups'), 'before-windows-sync-')).length);
   const original = new DatabaseSync(join(w.windows, 'data', 'tracker.db'), { readOnly: true });
   try { assert.deepEqual(original.prepare('SELECT title FROM tasks').all().map(row => row.title), ['Previous Windows workspace']); }
   finally { original.close(); }
 });
 
-test('Windows merges independent tasks and preserves both sides of a conflicting note', async context => {
+test('Windows sends independent tasks and keeps a note the Mac also changed for review', async context => {
   const w = await windowsFixture(context);
   const original = await w.add(w.f.local, 'Original');
   assert.equal((await w.pair()).phase, 'connected');
@@ -331,27 +330,29 @@ test('Windows merges independent tasks and preserves both sides of a conflicting
   assert.deepEqual(await names(w.f.local), await names(w.local));
 
   const note = '/api/tasks/' + original.id + '/note';
+  const noteOf = async (target: typeof w.local) => (await json<TaskView>(target('/api/tasks'))).notes[original.id];
   w.goOffline();
   assert.equal((await w.local(note, { text: 'Windows note', previous: '' })).status, 200);
   assert.equal((await w.f.local(note, { text: 'Mac note', previous: '' })).status, 200);
   await w.add(w.local, 'Independent while the note is disputed');
   w.goOnline();
-  assert.equal((await w.sync()).phase, 'conflict');
-  assert.equal((await json<TaskView>(w.local('/api/tasks'))).notes[original.id], 'Windows note');
-  assert.equal((await json<TaskView>(w.f.local('/api/tasks'))).notes[original.id], 'Mac note');
-  assert.ok((await json<TaskView>(w.f.local('/api/tasks'))).due.some(task => task.title === 'Independent while the note is disputed'));
-  assert.equal((await w.local('/api/windows-link/use-mac', {})).status, 409);
-  assert.equal((await json<WindowsReplicationStatus>(w.local('/api/windows-link/use-mac', { confirm: true }))).phase, 'connected');
-  assert.equal((await json<TaskView>(w.local('/api/tasks'))).notes[original.id], 'Mac note');
+  const disputed = await w.sync();
+  assert.equal(disputed.phase, 'conflict');
+  assert.equal(disputed.pending, false);
+  const held = disputed.held?.[0];
+  assert.equal(disputed.held?.length, 1);
+  assert.equal((held!.input as { text: string }).text, 'Windows note');
+  assert.equal(held!.current, 'Mac note');
+  // Windows shows the Mac copy; its own note waits in the review.
+  assert.equal(await noteOf(w.local), 'Mac note');
+  assert.ok((await names(w.f.local)).includes('Independent while the note is disputed'));
 
-  const directory = join(w.windows, 'mac-replica', 'backups');
-  const [name] = await snapshotsNamed(directory, 'before-using-mac-copy-');
-  assert.ok(name);
-  const restored = join(w.windows, 'recovered.db');
-  await restoreSnapshot(join(directory, name), restored);
-  const db = new DatabaseSync(restored, { readOnly: true });
-  try { assert.equal(db.prepare('SELECT text FROM task_notes WHERE task_id=?').get(original.id)?.text, 'Windows note'); }
-  finally { db.close(); }
+  assert.equal((await w.local('/api/windows-link/review-change', { id: held!.id, take: 'local', previous: 'Old text' })).status, 409);
+  const settled = await json<WindowsReplicationStatus>(w.local('/api/windows-link/review-change', { id: held!.id, take: 'local', previous: 'Mac note' }));
+  assert.equal(settled.phase, 'connected');
+  assert.equal(settled.held, undefined);
+  assert.equal(await noteOf(w.f.local), 'Windows note');
+  assert.equal(await noteOf(w.local), 'Windows note');
 });
 
 test('offline project changes keep one trail and leave the Mac repository path private', async context => {
@@ -616,33 +617,43 @@ test('replacement of the host database shuts sharing down and old sessions canno
 });
 
 
-test('Windows preserves and sends its local work after upgrading a schema 42 baseline', async context => {
+// An older NorthStar kept the last Mac image and merged whole copies; it saved no commands.
+function writeOlderState(windows: string, without?: string) {
+  const db = new DatabaseSync(join(windows, 'mac-replica', 'tracker.db'));
+  try {
+    const state = JSON.parse(String(db.prepare('SELECT state FROM windows_replica WHERE singleton=1').get()!.state)) as Record<string, unknown>;
+    const base = createReplicaRepository(db as unknown as Parameters<typeof createReplicaRepository>[0]).image();
+    base.tasks = base.tasks!.filter(row => row[0] !== without);
+    db.prepare('UPDATE windows_replica SET state=? WHERE singleton=1').run(JSON.stringify({
+      version: 44, authority: state.authority, timeZone: state.timeZone, base, syncedAt: state.syncedAt }));
+    db.prepare('DELETE FROM windows_journal').run();
+  } finally { db.close(); }
+}
+
+test('Windows keeps changes an older NorthStar saved until the owner chooses a copy', async context => {
   const w = await windowsFixture(context);
-  assert.equal((await w.pair()).ready, true);
+  assert.equal((await w.pair()).phase, 'connected');
+  const has = async (target: typeof w.local, id: string) => (await json<TaskView>(target('/api/tasks'))).due.some(item => item.id === id);
   w.goOffline();
   const task = await w.add(w.local, 'Only in the local copy');
-  await w.restart(() => {
-    writeFileSync(join(w.windows, 'data', 'tracker.db'), 'invalid independent test database');
-    const db = new DatabaseSync(join(w.windows, 'mac-replica', 'tracker.db'));
-    try {
-      const row = db.prepare('SELECT state FROM windows_replica WHERE singleton=1').get()!;
-      const metadata = JSON.parse(String(row.state));
-      metadata.version = 42;
-      delete metadata.base.ticket_ai;
-      metadata.base.personal_plan_versions = metadata.base.personal_plan_versions.map((row: unknown[]) => row.slice(0, 12));
-      metadata.base.personal_entries = metadata.base.personal_entries.map((row: unknown[]) => row.slice(0, 15));
-      metadata.base.personal_scoring = metadata.base.personal_scoring.map((row: unknown[]) => row.slice(0, 15));
-      db.prepare('UPDATE windows_replica SET state=? WHERE singleton=1').run(JSON.stringify(metadata));
-    } finally { db.close(); }
-  });
-  const state = await w.sync();
-  assert.equal(state.ready, true);
-  assert.equal(state.phase, 'offline');
-  assert.equal(state.pending, true);
-  assert.ok((await json<TaskView>(w.local('/api/tasks'))).due.some(item => item.id === task.id));
+  await w.restart(() => { writeOlderState(w.windows, task.id); });
   w.goOnline();
+  const state = await w.sync();
+  assert.equal(state.phase, 'choose');
+  assert.equal(state.pending, true);
+  assert.ok(await has(w.local, task.id));
+  assert.ok(!await has(w.f.local, task.id));
+  assert.equal((await json<WindowsReplicationStatus>(w.local('/api/windows-link/use-windows', { confirm: true }))).phase, 'connected');
+  assert.ok(await has(w.f.local, task.id));
+
+  // An older copy with nothing unsent goes on syncing without a choice.
+  await w.restart(() => { writeOlderState(w.windows); });
+  const clean = await w.sync();
+  assert.equal(clean.phase, 'connected');
+  assert.equal(clean.pending, false);
+  await w.add(w.local, 'After the upgrade');
   assert.equal((await w.sync()).phase, 'connected');
-  assert.ok((await json<TaskView>(w.f.local('/api/tasks'))).due.some(item => item.id === task.id));
+  assert.ok((await json<TaskView>(w.f.local('/api/tasks'))).due.some(item => item.title === 'After the upgrade'));
 });
 
 test('independent offline observations and a shared recurring day converge', async context => {
@@ -677,8 +688,7 @@ test('independent offline observations and a shared recurring day converge', asy
   assert.equal((await w.sync()).phase, 'connected');
 });
 
-// The Mac sleeps while Windows logs a habit and finishes a daily task, and the Mac logs
-// the same habit. Each day like this used to stop the sync until the owner reviewed it.
+// The Mac sleeps while Windows logs a habit and finishes a daily task, and the Mac logs the same habit.
 async function divergedDay(context: { after(fn: () => Promise<void>): void }) {
   const w = await windowsFixture(context);
   const habitResponse = await w.f.local('/api/recurrences', { title: 'Reading', plannedDate: today, frequency: 'daily',
@@ -694,16 +704,27 @@ async function divergedDay(context: { after(fn: () => Promise<void>): void }) {
   assert.equal((await w.f.local('/api/personal/log', { id: mac, day: today, subject: reading.id, minutes: 10, unit: 'minutes' })).status, 200);
   assert.equal((await w.local('/api/personal/log', { id: windows, day: today, subject: reading.id, minutes: 20, unit: 'minutes' })).status, 200);
   assert.equal((await w.local('/api/tasks/' + stretch.id + '/resolve', { status: 'completed' })).status, 200);
+  // Each save on Windows queues a sync in the background. Let it find the Mac offline, so the
+  // next sync is the one each test starts.
+  await new Promise(resolve => setTimeout(resolve, 600));
   w.goOnline();
-  const stuck = await w.sync();
-  assert.equal(stuck.phase, 'conflict');
-  assert.equal(stuck.pending, true);
   const entries = async (target: typeof w.local) => (await json<PersonalView>(target('/api/personal'))).entries
     .filter(entry => entry.id === mac || entry.id === windows).map(entry => entry.id);
   const stretchDue = async (target: typeof w.local) => (await json<TaskView>(target('/api/tasks'))).due.some(task => task.id === stretch.id);
   const windowsId = async () => (await json<DeviceSettings>(w.f.local('/api/device-settings'))).devices.find(device => device.kind === 'windows')!;
   return { w, mac, windows, entries, stretchDue, windowsId };
 }
+
+test('a day saved on both computers while apart reaches both', async context => {
+  const { w, mac, windows, entries, stretchDue } = await divergedDay(context);
+  const synced = await w.sync();
+  assert.equal(synced.phase, 'connected');
+  assert.equal(synced.pending, false);
+  assert.deepEqual((await entries(w.f.local)).sort(), [mac, windows].sort());
+  assert.deepEqual((await entries(w.local)).sort(), [mac, windows].sort());
+  assert.equal(await stretchDue(w.f.local), false);
+  assert.equal(await stretchDue(w.local), false);
+});
 
 test('choosing Windows as the latest replaces the Mac data and backs it up first', async context => {
   const { w, windows, entries, stretchDue } = await divergedDay(context);

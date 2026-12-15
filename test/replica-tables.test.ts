@@ -9,7 +9,7 @@ import { createReplicaRepository } from '../src/database/windows-replica.ts';
 // Tables that stay on one computer: device sessions and receipts, the Windows copy's own bookkeeping,
 // schema details and the old in-app AI tables kept for their data.
 const localOnly = ['ai_notes', 'coding_deliveries', 'coding_reviews', 'coding_runs', 'coding_workspaces', 'device_receipts',
-  'plan_approvals', 'plan_drafts', 'ticket_previews', 'tracker_meta', 'windows_replica', 'windows_sync_receipts'];
+  'plan_approvals', 'plan_drafts', 'ticket_previews', 'tracker_meta', 'windows_journal', 'windows_replica', 'windows_sync_receipts'];
 
 test('every table is either shared by device sync or listed here as local-only', async () => {
   const root = await mkdtemp(join(tmpdir(), 'focusflow-replica-tables-'));

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import { findMacs, finishWindowsLink, resolveWindowsNote, showWindowsBackups, startWindowsLink, windowsLink } from '../../src/client/devices.ts';
+import { findMacs, finishWindowsLink, settleWindowsChange, showWindowsBackups, startWindowsLink, windowsLink } from '../../src/client/devices.ts';
+import { browserNotePath } from '../../src/shared/browser-workspace.ts';
 import type { WindowsReplicationStatus } from '../../src/shared/devices.ts';
 import { ProjectDialog } from '../projects/components/ProjectDialog.tsx';
 import { t } from './locale.ts';
@@ -19,6 +20,7 @@ export function windowsStatusMessage(status?: WindowsReplicationStatus): string 
     case 'pair': return 'The Mac connection needs pairing again.';
     case 'conflict': return 'Both versions are safe. Some changes need review.';
     case 'different': return 'The Mac workspace changed. Your Windows copy is still here.';
+    case 'choose': return 'Windows has changes from an older NorthStar. Use Sync now to choose which copy to keep.';
     case 'update': return 'Update NorthStar on both computers.';
     case 'credentials': return 'Windows could not read the saved Mac connection.';
     case 'identity': return 'The Mac could not prove its saved identity. Verify the Mac before pairing again.';
@@ -50,6 +52,7 @@ export function WindowsConnection() {
   const [code, setCode] = useState('');
   const [pairing, setPairing] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  const [discarding, setDiscarding] = useState('');
 
   useEffect(() => { if (linked) void windowsLink().then(value => setHost(value.address), () => {}); }, [linked]);
 
@@ -87,17 +90,25 @@ export function WindowsConnection() {
         </details>}
         {linked && !!status?.lastSync && <p>{t('Last confirmed sync {0}', new Date(status.lastSync).toLocaleString(document.documentElement.lang))}</p>}
         {linked && status?.pending && <p>{t('Windows has changes waiting to sync.')}</p>}
-        {linked && status?.notes?.map(note => <details key={note.key}>
-          <summary>{note.label}</summary>
-          <p>{t('Windows version')}</p><pre className="analysis">{note.windows}</pre>
-          <p>{t('Saved on the Mac')}</p><pre className="analysis">{note.mac}</pre>
-          <div className="actions">
-            <button type="button" disabled={busy} className="secondary-button"
-              onClick={() => void work(async () => { await resolveWindowsNote({ ...note, take: 'windows' }); await sync('sync'); })}>{t('Use the Windows note')}</button>
-            <button type="button" disabled={busy} className="secondary-button"
-              onClick={() => void work(async () => { await resolveWindowsNote({ ...note, take: 'mac' }); await sync('sync'); })}>{t('Use the Mac note')}</button>
-          </div>
-        </details>)}
+        {linked && status?.held?.map(item => {
+          const note = browserNotePath(item.path) && typeof item.current === 'string';
+          const settle = (take: 'retry' | 'mac' | 'local') => void work(async () => {
+            await settleWindowsChange({ id: item.id, take, ...(take === 'local' ? { previous: String(item.current) } : {}) });
+            setDiscarding('');
+            await sync('sync');
+          });
+          return <details key={item.id}>
+            <summary>{t(item.reason)}</summary>
+            <p>{t('Your change')}</p><pre className="analysis">{note ? String((item.input as { text?: unknown })?.text ?? '') : JSON.stringify(item.input, null, 2)}</pre>
+            {item.current !== undefined && <><p>{t('Saved on the Mac')}</p><pre className="analysis">{typeof item.current === 'string' ? item.current : JSON.stringify(item.current, null, 2)}</pre></>}
+            <div className="actions">
+              {note ? <button type="button" disabled={busy} className="secondary-button" onClick={() => settle('local')}>{t('Use the Windows note')}</button>
+                : <button type="button" disabled={busy} className="secondary-button" onClick={() => settle('retry')}>{t('Retry')}</button>}
+              <button type="button" disabled={busy} className="secondary-button" onClick={() => setDiscarding(item.id)}>{t('Use the Mac change')}</button>
+              {discarding === item.id && <button type="button" disabled={busy} className="danger-button" onClick={() => settle('mac')}>{t('Confirm discarding this pending change')}</button>}
+            </div>
+          </details>;
+        })}
         <div className="actions">{linked ? <>
           {needsPairing && <button type="button" className="secondary-button" disabled={busy} onClick={startPairing}>{t('Connect to Mac')}</button>}
           {!needsPairing && <button type="button" className="primary" disabled={busy || choosing} onClick={() => {

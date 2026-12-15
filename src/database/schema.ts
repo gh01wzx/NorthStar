@@ -1,5 +1,5 @@
 export const APPLICATION_ID = 0x46464c57;
-export const SCHEMA_VERSION = 44;
+export const SCHEMA_VERSION = 45;
 // Schema 1 is an explicit synthetic prior product schema, not a historic release.
 export const MIGRATIONS = [
   { version: 1, sql: `PRAGMA application_id=${APPLICATION_ID};
@@ -421,4 +421,10 @@ export const MIGRATIONS = [
     UPDATE personal_entries SET bonus='goal' WHERE kind='reverse' AND reference IN (SELECT id FROM personal_entries WHERE bonus='goal');
     ALTER TABLE personal_scoring ADD COLUMN stop_at_goal INTEGER NOT NULL DEFAULT 0 CHECK(stop_at_goal IN (0,1));
     ALTER TABLE personal_plan_versions ADD COLUMN stop_at_goal INTEGER NOT NULL DEFAULT 0 CHECK(stop_at_goal IN (0,1));` },
+  // The Windows copy keeps each change it saved as a command, in order, until the Mac confirms it.
+  // A command the Mac turned down keeps the reason, for the owner to review.
+  { version: 45, sql: `CREATE TABLE windows_journal (
+    seq INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, change_json TEXT NOT NULL CHECK(json_valid(change_json)),
+    failure_json TEXT CHECK(failure_json IS NULL OR json_valid(failure_json))
+  );` },
 ] as const;

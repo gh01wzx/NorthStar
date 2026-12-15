@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { HttpError } from '../http/request.ts';
-import { BROWSER_CHUNK_BYTES, BROWSER_MAX_CHUNKS, BROWSER_WORKSPACE_PROTOCOL, parseBrowserChange } from '../shared/browser-workspace.ts';
+import { BROWSER_CHUNK_BYTES, BROWSER_MAX_CHUNKS, BROWSER_WORKSPACE_PROTOCOL, changeConflict, parseBrowserChange } from '../shared/browser-workspace.ts';
 import type { BrowserHead, ReplicaImage } from '../shared/browser-workspace.ts';
 import { sharedRoute } from '../shared/device-routes.ts';
 import { dispatchWorkspace } from './dispatch.ts';
@@ -10,6 +10,7 @@ import { BookDraftConflict } from '../projects/book-service.ts';
 import { ProjectInputError, ProjectNotFoundError } from '../projects/validation.ts';
 import { TaskInputError } from '../tasks/validation.ts';
 
+// Changes from paired browsers and from Windows arrive here one by one, as commands.
 export function createBrowserSync(store: Awaited<ReturnType<typeof openWorkspaceStore>>, host: ReturnType<typeof createReplicaHost>, now: () => Date) {
   const replica = store.replica();
   const saved = new Map<string, { summary: BrowserHead; bytes: Buffer; image: ReplicaImage; expires: number }>();
@@ -69,14 +70,7 @@ export function createBrowserSync(store: Awaited<ReturnType<typeof openWorkspace
           const before = replica.image();
           const result = dispatchWorkspace(store, 'POST', change.path, change.input, true, true);
           if (!result || result.status < 200 || result.status >= 300) return result ?? { status: 404, body: { error: 'This change is unavailable.' } };
-          const expected = new Map(change.guards.map(guard => [guard.table + ':' + guard.key, JSON.stringify(guard.before)]));
-          const actual = replica.changes(before, replica.image());
-          const observation = change.path === '/api/personal/log';
-          const conflict = actual.find(guard => {
-            // A timed observation uses the Mac's saved plan for when it was recorded.
-            if (observation && (guard.table === 'tasks' || guard.table === 'personal_entries' && guard.before === null)) return false;
-            return expected.get(guard.table + ':' + guard.key) !== JSON.stringify(guard.before);
-          });
+          const conflict = changeConflict(change, replica.changes(before, replica.image()));
           if (conflict) return { status: 412, body: { error: 'The Mac changed the same record. Both versions were kept.', current: conflict.before } };
           replica.saveReceipt(key, fingerprint);
           return { status: 200, body: { received: true } };

@@ -105,13 +105,13 @@ export async function startWorkspaceServer(options: {
   try {
     if (windowsClient?.status().configured || windowsClient?.status().disconnected) {
       mirror = await openWorkspaceStore(join(profileDirectory, 'mac-replica', 'tracker.db'), () => workspaceDate(clock(), replica?.timeZone() ?? ''), true);
-      replica = createReplicaClient(mirror, windowsClient);
+      replica = createReplicaClient(mirror, windowsClient, () => clock().getTime());
     }
     // A configured client does not need the independent store to use its copy.
     if (!mirror) independent = await openWorkspaceStore(join(options.dataDirectory, 'tracker.db'), options.clock);
     if (windowsClient && !mirror) {
       mirror = await openWorkspaceStore(join(profileDirectory, 'mac-replica', 'tracker.db'), () => workspaceDate(clock(), replica?.timeZone() ?? ''), true);
-      replica = createReplicaClient(mirror, windowsClient);
+      replica = createReplicaClient(mirror, windowsClient, () => clock().getTime());
     }
   } catch (failure) { mirror?.close(); independent?.close(); throw failure; }
   const mainStore = independent ?? mirror!;
@@ -167,21 +167,21 @@ export async function startWorkspaceServer(options: {
       const resource = request.url ?? '';
       const method = request.method;
       if (method === 'POST' && resource !== '/api/runtime/ready') { writing = true; activeWrites++; }
-      if (!remote && windowsClient && replica && (resource === '/api/windows-link' || /^\/api\/windows-link\/(?:find|start|confirm|cancel|disconnect|open-copy|standalone|review-note|sync|use-mac|use-windows|show-backups)$/.test(resource))) {
+      if (!remote && windowsClient && replica && (resource === '/api/windows-link' || /^\/api\/windows-link\/(?:find|start|confirm|cancel|disconnect|open-copy|standalone|review-change|sync|use-mac|use-windows|show-backups)$/.test(resource))) {
         if (method === 'GET' && resource === '/api/windows-link') sendJson(response, 200, windowsClient.status());
         else if (method === 'GET' && resource === '/api/windows-link/sync') sendJson(response, 200, replica.status());
         else if (method === 'POST' && resource !== '/api/windows-link') {
           const action = resource.split('/').at(-1)!;
-          const input = await readJson(request, origin, action === 'review-note' ? 131072 : 1024);
+          const input = await readJson(request, origin, action === 'review-change' ? 131072 : 1024);
           if (action === 'sync' || action === 'use-mac' || action === 'use-windows') {
             if (linkChanging || !windowsClient.status().configured) throw new HttpError(409, 'Connect to Mac');
             // The owner said which device has the latest data. Its copy replaces the other one.
             if (action !== 'sync' && requestFields(input).confirm !== true) throw new HttpError(409, 'Choose the device with the latest data.');
             await replica.sync(action === 'use-mac' ? 'mac' : action === 'use-windows' ? 'windows' : 'merge');
             sendJson(response, 200, replica.status());
-          } else if (action === 'review-note') {
+          } else if (action === 'review-change') {
             if (linkChanging) throw new HttpError(409, 'Wait for the current Windows connection step.');
-            await replica.resolveNote(input);
+            await replica.settle(input);
             sendJson(response, 200, replica.status());
           } else if (action === 'show-backups') {
             if (!replica.ready() && !replica.status().pending) throw new HttpError(409, 'Waiting for the first copy from the Mac.');
@@ -234,6 +234,7 @@ export async function startWorkspaceServer(options: {
         const known = /^\/api\/windows-replica\/(-|[a-f0-9]{64})$/.exec(resource)?.[1];
         const part = /^\/api\/windows-replica\/part\/([a-f0-9]{64})\/(\d{1,3})$/.exec(resource);
         const upload = /^\/api\/windows-replica\/(upload|chunk|commit)$/.exec(resource)?.[1];
+        const receipt = /^\/api\/windows-replica\/receipt\/([a-f0-9-]{36})$/.exec(resource)?.[1];
         if (method === 'GET' && resource === '/api/windows-replica/head') sendJson(response, 200, browserSync!.head());
         else if (method === 'GET' && resource === '/api/windows-replica/request') sendJson(response, 200, { request: replicaHost.request(device) });
         else if (method === 'POST' && resource === '/api/windows-replica/loaded') {
@@ -243,6 +244,14 @@ export async function startWorkspaceServer(options: {
           sendJson(response, 200, { received: true });
         }
         else if (method === 'GET' && part) sendJson(response, 200, { data: browserSync!.chunk(part[1]!, Number(part[2])).toString('base64') });
+        else if (method === 'GET' && receipt) sendJson(response, 200, { received: replicaHost.received(receipt) });
+        else if (method === 'POST' && resource === '/api/windows-replica/change') {
+          // One change saved on Windows, replayed here like a browser's.
+          const input = await readJson(request, origin, BROWSER_WRITE_BYTES);
+          authorize();
+          const reply = browserSync!.apply(input, device);
+          sendJson(response, reply.status, reply.body);
+        }
         else if (method === 'POST' && upload) {
           const input = await readJson(request, origin, 600_000);
           authorize();
@@ -391,6 +400,8 @@ export async function startWorkspaceServer(options: {
         const id = request.headers['x-focusflow-operation'];
         let reply: ReturnType<typeof make>;
         if (method !== 'POST' || !sharedRoute(method, resource)) reply = make();
+        // On Windows each saved change is also kept as a command for the Mac.
+        else if (onMirror) reply = replica!.record(resource, input, make);
         else if (!remote && typeof id !== 'string') reply = store.devices.commit(make);
         else {
           if (remote && access!.device(request)?.id !== actor) throw new HttpError(401, 'Pair this device on the Mac.');
@@ -623,7 +634,9 @@ export async function startWorkspaceServer(options: {
       if (replicaRunning || linkChanging) { queueReplicaSync(1000); return; }
       replicaRunning = true;
       void replica!.sync().then(() => {
-        recheck = replica!.status().phase === 'connected' ? 5000 : Math.min(60_000, recheck * 2);
+        // Changes waiting for review do not slow the usual sync of the others.
+        const phase = replica!.status().phase;
+        recheck = phase === 'connected' || phase === 'conflict' ? 5000 : Math.min(60_000, recheck * 2);
       }).catch(() => {
         recheck = Math.min(60_000, recheck * 2);
       }).finally(() => {

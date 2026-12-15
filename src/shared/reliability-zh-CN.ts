@@ -67,9 +67,9 @@ export const reliabilityChinese: Record<string, string> = {
   'No verified Windows copy is available.': '没有可用的已校验 Windows 副本。',
   'Using the saved Windows copy.': '正在使用已保存的 Windows 副本。',
   'Open saved copy': '打开已保存的副本',
-  'Windows version': 'Windows 上的版本',
   'Use the Windows note': '使用 Windows 上的笔记',
-  'Use the Mac note': '使用 Mac 上的笔记',
+  'The Mac could not use this change.': 'Mac 无法使用这项更改。',
+  'Windows has changes from an older NorthStar. Use Sync now to choose which copy to keep.': 'Windows 上有旧版 NorthStar 留下的更改。请用“立即同步”选择保留哪一份。',
   'Choose a version of this note.': '请选择这条笔记的版本。',
   'The note changed. Compare its latest versions.': '笔记又有变化，请比较最新版本。',
 };

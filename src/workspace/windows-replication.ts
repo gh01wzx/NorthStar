@@ -1,12 +1,14 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { REPLICA_HASH, REPLICA_LIMIT, REPLICA_VERSION, ReplicaConflict, type ReplicaImage } from '../database/windows-replica.ts';
 import { replicaHash } from '../database/replica-hash.ts';
-import { BROWSER_CHUNK_BYTES, BROWSER_MAX_CHUNKS, UPGRADABLE_IMAGES, parseBrowserHead, upgradeReplicaImage } from '../shared/browser-workspace.ts';
-import type { BrowserHead } from '../shared/browser-workspace.ts';
+import { BROWSER_CHUNK_BYTES, BROWSER_MAX_CHUNKS, BROWSER_WRITE_BYTES, UPGRADABLE_IMAGES, browserNotePath, changeConflict, parseBrowserHead,
+  upgradeReplicaImage } from '../shared/browser-workspace.ts';
+import type { BrowserChange, BrowserHead } from '../shared/browser-workspace.ts';
 import { pruneSnapshots } from '../database/backup.ts';
 import { SQLITE_CONSTRAINT, sqliteCode } from '../database/sqlite-codes.ts';
 import { HttpError } from '../http/request.ts';
 import type { WindowsReplicationStatus } from '../shared/devices.ts';
+import { dispatchWorkspace } from './dispatch.ts';
 import type { openWorkspaceStore } from './store.ts';
 import type { createWindowsClient } from './windows-client.ts';
 
@@ -32,12 +34,10 @@ export function createReplicaHost(store: Store, authority: string, timeZone: str
     asks.delete(device);
     ask.done();
   }
-  let snapshotAt = -Infinity;
   let snapshot: Promise<void> | undefined;
   function backUp() {
     return snapshot ??= store.replicaBackup('before-windows-sync').then(async () => {
       await pruneSnapshots(store.backupDirectory, 'before-windows-sync-', 30);
-      snapshotAt = Date.now();
     }).finally(() => { snapshot = undefined; });
   }
   let cached: ReturnType<typeof buildHead> | undefined;
@@ -72,6 +72,8 @@ export function createReplicaHost(store: Store, authority: string, timeZone: str
       });
     },
     // Windows loaded the Mac copy. It counts only if Windows now has the current Mac data.
+    // Whether a whole Windows copy with this id was used, for a Windows PC that lost the reply.
+    received: (id: string) => repository.receipt(id) !== undefined,
     loaded(device: string, digest: unknown) {
       if (digest === head().digest) finish(device, 'use-mac');
     },
@@ -85,15 +87,15 @@ export function createReplicaHost(store: Store, authority: string, timeZone: str
       if (Buffer.byteLength(JSON.stringify(image)) > REPLICA_LIMIT - 1024) throw new HttpError(413, 'The shared workspace is too large to sync.');
       return { ...info, image };
     },
+    // A whole Windows copy, sent only when the owner chose it as the latest, on Windows or on the Mac.
+    // It replaces the Mac records. Everyday changes come one by one, as commands.
     async push(value: unknown, authorize: () => void, device?: string) {
       store.checkAvailable();
       const input = own(value);
       const { id, expected } = input;
-      // The owner chose this Windows copy as the latest, on Windows or on the Mac.
-      const replace = input.replace === true;
       if (input.version !== version) throw new HttpError(426, 'Update NorthStar on both computers.');
       if (input.authority !== authority) throw new HttpError(412, 'The Mac workspace changed.');
-      if (typeof id !== 'string' || !idPattern.test(id) || typeof expected !== 'string' || !REPLICA_HASH.test(expected)) {
+      if (input.replace !== true || typeof id !== 'string' || !idPattern.test(id) || typeof expected !== 'string' || !REPLICA_HASH.test(expected)) {
         throw new HttpError(400, 'Invalid Windows sync request.');
       }
       let image: ReplicaImage;
@@ -108,24 +110,22 @@ export function createReplicaHost(store: Store, authority: string, timeZone: str
         return true;
       }
       const accepted = () => {
-        if (replace && device) finish(device, 'send-windows');
+        if (device) finish(device, 'send-windows');
         return result;
       };
       if (received()) return accepted();
       if (head().digest !== expected) throw new HttpError(409, 'The Mac changed during sync. Try again.');
       // Replacing Mac records always starts from a fresh backup of them.
-      if (replace || Date.now() - snapshotAt >= 600_000) await backUp();
+      await backUp();
       authorize();
       store.checkAvailable();
       if (received()) return accepted();
       const before = head();
       if (before.digest !== expected) throw new HttpError(409, 'The Mac changed during sync. Try again.');
-      try { repository.update(before.image, image, () => repository.saveReceipt(id, fingerprint), true, replace); }
+      try { repository.update(before.image, image, () => repository.saveReceipt(id, fingerprint), true); }
       catch (error) {
-        if (error instanceof ReplicaConflict
-          || sqliteCode(error) === SQLITE_CONSTRAINT) {
-          throw new HttpError(422, replace ? 'The Mac could not use the Windows copy. Its data was kept.'
-            : 'The Windows changes need review. Both copies were kept.');
+        if (error instanceof ReplicaConflict || sqliteCode(error) === SQLITE_CONSTRAINT) {
+          throw new HttpError(422, 'The Mac could not use the Windows copy. Its data was kept.');
         }
         throw error;
       }
@@ -134,57 +134,103 @@ export function createReplicaHost(store: Store, authority: string, timeZone: str
   };
 }
 
-// `replace` marks a copy the owner chose as the latest. It replaces the Mac records. `authority` is the
-// Mac workspace that chosen copy goes to; it differs from the saved one when the Mac workspace changed.
-type Pending = { id: string; expected: string; local: ReplicaImage; image: ReplicaImage; replace?: true; authority?: string };
+// What Windows keeps about the Mac copy it installed last. Its own changes are commands in the
+// journal, sent in order and dropped once the Mac confirms them. `replay` marks an install whose
+// waiting commands were not applied on top yet, in case NorthStar stopped in between. `older`
+// marks changes an older NorthStar saved without commands: only the owner's choice of a copy can
+// settle them. `push` is a whole copy sent to the Mac whose reply was not read.
+type Saved = { version: number; authority: string; timeZone: string; digest: string; syncedAt: number;
+  replay?: true; older?: true; push?: { id: string; authority: string; sent: string[] } };
 // merge: the usual sync. mac: load the Mac copy. windows: send this copy to replace the Mac's.
 export type ReplicaSyncMode = 'merge' | 'mac' | 'windows';
-type Saved = { version: number; authority: string; timeZone: string; base: ReplicaImage; syncedAt: number; pending?: Pending; held?: string[] };
+type Reply = { status: number; body: unknown };
+type HostReply = { authority: string; timeZone: string; digest: string; image?: ReplicaImage };
+const turnedDown = [400, 404, 409, 412, 413];
 
-export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeof createWindowsClient>>) {
+export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeof createWindowsClient>>, now: () => number = Date.now) {
   const repository = store.replica();
-  const raw = repository.state();
+  const localImage = () => repository.image();
   let saved: Saved | undefined;
-  let recovery = false, upgrading = false;
+  let recovery = false;
+  const set = (next: Saved) => { repository.save(next); saved = next; };
+  const raw = repository.state();
   if (typeof raw === 'string') {
-    try {
-      const value = JSON.parse(raw) as Saved;
-      if (typeof value.authority !== 'string' || !REPLICA_HASH.test(value.authority) || typeof value.timeZone !== 'string') throw new Error('INVALID_REPLICA_STATE');
-      new Intl.DateTimeFormat('en', { timeZone: value.timeZone });
-      const older = value.version !== version && UPGRADABLE_IMAGES.includes(value.version);
-      if (older) {
-        saved = { ...value, version, base: repository.parse(upgradeReplicaImage(value.base, value.version)) };
-        upgrading = true;
-        // The previous request is still in the migration backup. Reconcile the
-        // live copy with the new Mac image before issuing a fresh receipt.
-        delete saved.pending;
-      } else {
-        repository.parse(value.base);
-        if (value.version !== version) throw new Error('INVALID_REPLICA_VERSION');
-        saved = value;
-      }
-      if (value.pending && !older) {
-        repository.parse(value.pending.local);
-        repository.parse(value.pending.image);
-      }
-    } catch { recovery = true; }
+    try { saved = readSaved(own(JSON.parse(raw))); } catch { recovery = true; }
+  }
+  function readSaved(value: Record<string, unknown>): Saved {
+    if (typeof value.authority !== 'string' || !REPLICA_HASH.test(value.authority) || typeof value.timeZone !== 'string'
+      || !Number.isSafeInteger(value.version)) throw new Error('INVALID_REPLICA_STATE');
+    new Intl.DateTimeFormat('en', { timeZone: value.timeZone });
+    if (typeof value.digest === 'string') return value as unknown as Saved;
+    // Saved by an older NorthStar, which merged whole copies. Changes it made since its last sync
+    // have no commands, so they wait for the owner's choice.
+    const older = Number(value.version);
+    if (older !== version && !UPGRADABLE_IMAGES.includes(older)) throw new Error('INVALID_REPLICA_VERSION');
+    const base = repository.parse(older === version ? value.base : upgradeReplicaImage(value.base as ReplicaImage, older));
+    const next: Saved = { version, authority: value.authority, timeZone: value.timeZone, digest: replicaHash(base),
+      syncedAt: Number(value.syncedAt) || 0, ...(value.pending || replicaHash(localImage()) !== replicaHash(base) ? { older: true } : {}) };
+    set(next);
+    return next;
   }
   let phase: WindowsReplicationStatus['phase'] = recovery ? 'error' : 'connecting';
-  let revision = -1, dirty = false;
   let running: Promise<void> | undefined;
   let backingUp: Promise<unknown> | undefined;
   let backupAt = -Infinity;
   let localVersion = 0, lastContact = 0;
-  const detected = () => store.devices.revision();
-  const set = (next: Saved) => { repository.save(next); saved = next; };
-  const ready = () => !!saved;
-  const localImage = () => repository.image();
+  const held = () => repository.journal.entries().some(entry => entry.failure);
+
+  // A change saved on Windows. It is applied to this copy and kept as a command for the Mac in the
+  // same transaction, with the record IDs and the time it got here, so the Mac makes the same records.
+  function record(path: string, input: unknown, make: () => Reply): Reply {
+    const id = randomUUID(), at = now();
+    return store.devices.commit(() => store.atCommand(id, at, () => {
+      store.catchUp();
+      const log = path === '/api/personal/log' && input && typeof input === 'object' ? input as Record<string, unknown> : undefined;
+      // The Mac uses the points rate this copy used, so both give the same points.
+      const rate = log && log.recordedRate === undefined ? store.personal.logRate(log.subject) : undefined;
+      const before = localImage(), reply = make();
+      if (reply.status < 200 || reply.status >= 300) return reply;
+      const change: BrowserChange = { id, at, path, input: rate === undefined ? input : { ...log, recordedRate: rate },
+        guards: repository.changes(before, localImage()) };
+      if (Buffer.byteLength(JSON.stringify(change)) > BROWSER_WRITE_BYTES - 1024) {
+        return { status: 413, body: { error: 'This change is too large to sync. Save it in smaller parts.' } };
+      }
+      repository.journal.add(change);
+      return reply;
+    }));
+  }
+
+  // Applies a waiting command again on top of a newly installed Mac copy. One that no longer fits
+  // stays waiting without effect here: the Mac decides when it arrives.
+  function replayOne(change: BrowserChange) {
+    try {
+      return store.devices.commit(() => store.atCommand(change.id, change.at, () => {
+        store.catchUp();
+        const before = localImage();
+        const reply = dispatchWorkspace(store, 'POST', change.path, change.input, true, true) ?? { status: 404, body: {} };
+        if (reply.status < 200 || reply.status >= 300) return reply;
+        return changeConflict(change, repository.changes(before, localImage())) ? { status: 412, body: {} } : reply;
+      })).status < 300;
+    } catch { return false; }
+  }
+  function replay() {
+    for (const { change, failure } of repository.journal.entries()) if (!failure) replayOne(change);
+    const { replay: _replayed, ...next } = saved!;
+    set(next);
+    localVersion++;
+  }
+  if (saved?.replay) replay();
+
+  // Puts a Mac copy in place, then applies the commands still waiting on top of it.
+  function install(image: ReplicaImage, next: Saved, settle: () => void = () => {}) {
+    repository.update(localImage(), image, () => { settle(); set({ ...next, replay: true }); });
+    replay();
+    phase = held() ? 'conflict' : 'connected';
+  }
+
   let transfer: { head: BrowserHead; parts: Buffer[] } | undefined;
-  async function download(replace: boolean) {
-    const answer = await link.forward('/api/windows-replica/head', undefined, {});
-    if (phaseFor(answer.status)) throw new ReplicaReply();
-    const head = parseBrowserHead(answer.body);
-    if (!replace && saved && head.authority !== saved.authority) { phase = 'different'; throw new ReplicaReply(); }
+  async function download() {
+    const head = await macHead();
     if (transfer?.head.digest !== head.digest) transfer = { head, parts: [] };
     while (transfer.parts.length < head.chunks) {
       const index = transfer.parts.length;
@@ -201,6 +247,29 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
     if (createHash('sha256').update(bytes).digest('hex') !== head.digest) throw new Error('INVALID_REPLICA_DIGEST');
     return { ...head, image: JSON.parse(bytes.toString('utf8')) as unknown };
   }
+  async function macHead() {
+    const answer = await link.forward('/api/windows-replica/head', undefined, {});
+    if (phaseFor(answer.status)) throw new ReplicaReply();
+    return parseBrowserHead(answer.body);
+  }
+  // Reads the Mac copy. The Mac leaves the records out when they match `known`.
+  async function readMac(known = '-'): Promise<HostReply | undefined> {
+    const answer = await link.forward('/api/windows-replica/' + known, undefined, {});
+    if (answer.status !== 413 && phaseFor(answer.status)) return undefined;
+    const response = answer.status === 413 ? await download() : own(answer.body);
+    if (response.version !== version) { phase = 'update'; return undefined; }
+    const { authority, timeZone, digest } = response;
+    if (typeof authority !== 'string' || !REPLICA_HASH.test(authority)
+      || typeof timeZone !== 'string' || !timeZone || typeof digest !== 'string' || !REPLICA_HASH.test(digest)) {
+      throw new Error('INVALID_REPLICA_REPLY');
+    }
+    new Intl.DateTimeFormat('en', { timeZone });
+    if (response.image === undefined && digest === known) return { authority, timeZone, digest };
+    const image = repository.parse(response.image);
+    if (replicaHash(image) !== digest) throw new Error('INVALID_REPLICA_DIGEST');
+    return { authority, timeZone, digest, image };
+  }
+
   function backupPending(force = false) {
     if (backingUp) return backingUp;
     if (!status().pending || !force && Date.now() - backupAt < 3_600_000) return Promise.resolve();
@@ -211,27 +280,12 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
   }
 
   function status(): WindowsReplicationStatus {
-    if (saved && revision !== detected()) {
-      dirty = replicaHash(localImage()) !== replicaHash(saved.base) || !!saved.pending;
-      revision = detected();
-    }
-    const notes = saved?.held?.length ? repository.noteReview(saved.base, localImage(), saved.base, saved.held).slice(0, 30) : [];
-    return { phase, ready: ready(), pending: dirty || recovery, lastSync: Math.max(saved?.syncedAt ?? 0, lastContact), revision: localVersion + detected(),
-      timeZone: saved?.timeZone ?? '', ...(notes.length ? { notes } : {}) };
-  }
-
-  // Reads a Mac reply. `known` is the image the Mac may leave out because Windows has it.
-  function readHost(response: Record<string, unknown>, known?: ReplicaImage) {
-    if (response.version !== version) { phase = 'update'; return undefined; }
-    const { authority, timeZone, digest } = response;
-    if (typeof authority !== 'string' || !REPLICA_HASH.test(authority)
-      || typeof timeZone !== 'string' || !timeZone || typeof digest !== 'string' || !REPLICA_HASH.test(digest)) {
-      throw new Error('INVALID_REPLICA_REPLY');
-    }
-    new Intl.DateTimeFormat('en', { timeZone });
-    const image = response.image === undefined && known ? known : repository.parse(response.image);
-    if (replicaHash(image) !== digest) throw new Error('INVALID_REPLICA_DIGEST');
-    return { authority, timeZone, digest, image };
+    const entries = repository.journal.entries();
+    const turned = entries.flatMap(({ change, failure }) => failure
+      ? [{ id: change.id, path: change.path, input: change.input, reason: failure.reason, ...(failure.current === undefined ? {} : { current: failure.current }) }] : []);
+    return { phase, ready: !!saved, pending: recovery || !!saved?.older || entries.some(entry => !entry.failure),
+      lastSync: Math.max(saved?.syncedAt ?? 0, lastContact), revision: localVersion + store.devices.revision(),
+      timeZone: saved?.timeZone ?? '', ...(turned.length ? { held: turned.slice(0, 30) } : {}) };
   }
 
   // What the owner asked for on the Mac, if anything.
@@ -241,82 +295,120 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
     return answer.status !== 200 ? 'merge' : request === 'use-mac' ? 'mac' : request === 'send-windows' ? 'windows' : 'merge';
   }
 
-  // Sends this copy to replace the Mac's. Publication records stay as the Mac has them. The owner chose
-  // this copy, so it also goes to a Mac whose workspace changed since the last sync: the Mac backs up
-  // what it replaces. Until the Mac confirms, the saved state keeps the old workspace and its base.
+  // Loads the Mac copy in place of this one. This copy and its waiting changes are backed up first.
+  async function useMac() {
+    const reply = await readMac();
+    if (!reply?.image) return;
+    const before = replicaHash(localImage());
+    if (saved || recovery) await store.replicaBackup('before-using-mac-copy');
+    if (replicaHash(localImage()) !== before) throw new ReplicaConflict();
+    install(reply.image, { version, authority: reply.authority, timeZone: reply.timeZone, digest: reply.digest, syncedAt: Date.now() },
+      () => repository.journal.clear());
+    recovery = false;
+    // Tell the Mac, in case the owner chose the Mac copy there.
+    await link.forward('/api/windows-replica/loaded', { digest: reply.digest }, {}).catch(() => undefined);
+    // Keep the newest 30 of these backups, like the daily ones.
+    await pruneSnapshots(store.backupDirectory, 'before-using-mac-copy-', 30).catch(() => undefined);
+  }
+
+  // Sends this copy to replace the Mac's. Publication records stay as the Mac has them. The owner
+  // chose it, so it also goes to a Mac whose workspace changed since the last sync; the Mac backs
+  // up what it replaces. Changes turned down earlier are not in this copy and stay for review.
   async function sendWindows() {
     if (!saved) return;
     for (let attempt = 0; attempt < 3; attempt++) {
-      const answer = await link.forward('/api/windows-replica/-', undefined, {});
-      if (answer.status !== 413 && phaseFor(answer.status)) return;
-      const reply = readHost(answer.status === 413 ? await download(true) : own(answer.body));
-      if (!reply) return;
-      const local = localImage();
-      const staged: Saved = { version, authority: saved.authority, timeZone: reply.timeZone, base: saved.base, syncedAt: saved.syncedAt, held: [],
-        pending: { id: randomUUID(), expected: reply.digest, local, image: repository.adopt(local, reply.image), replace: true, authority: reply.authority } };
-      set(staged);
-      await sendPending(staged);
-      // The Mac changed while the copy was on its way: read it again and resend.
-      if (phase !== 'connecting') return;
+      const reply = await readMac();
+      if (!reply?.image) return;
+      const id = randomUUID(), image = repository.adopt(localImage(), reply.image);
+      const sent = repository.journal.entries().flatMap(({ change, failure }) => failure ? [] : [change.id]);
+      // Saved before sending, so a lost reply can be checked against the Mac's receipt.
+      set({ ...saved, push: { id, authority: reply.authority, sent } });
+      const value = { version, authority: reply.authority, id, expected: reply.digest, image, replace: true };
+      const bytes = Buffer.from(JSON.stringify(value));
+      const answer = bytes.length > REPLICA_LIMIT ? await upload(id, bytes) : await link.forward('/api/windows-replica', value, {});
+      if (answer.status === 409) {
+        // The Mac changed while the copy was on its way: read it again and resend.
+        const { push: _push, ...next } = saved;
+        set(next);
+        continue;
+      }
+      if (phaseFor(answer.status)) throw new ReplicaReply();
+      const response = own(answer.body);
+      if (response.version !== version || response.authority !== reply.authority || response.digest !== replicaHash(image)) {
+        throw new Error('INVALID_REPLICA_RECEIPT');
+      }
+      install(image, { version, authority: reply.authority, timeZone: reply.timeZone, digest: replicaHash(image), syncedAt: Date.now() },
+        () => { for (const sentId of sent) repository.journal.remove(sentId); });
+      return;
     }
     throw new HttpError(409, 'The Mac changed during sync. Try again.');
   }
+
+  // The reply to a whole copy was lost. If the Mac has its receipt, the commands in it are done.
+  async function settlePush(push: NonNullable<Saved['push']>) {
+    const answer = await link.forward('/api/windows-replica/receipt/' + push.id, undefined, {});
+    if (phaseFor(answer.status)) throw new ReplicaReply();
+    const { push: _push, ...next } = saved!;
+    if (own(answer.body).received !== true) { set(next); return; }
+    inTransaction(() => {
+      for (const id of push.sent) repository.journal.remove(id);
+      set({ ...next, authority: push.authority, digest: '' });
+    });
+  }
+
+  // The usual sync. The waiting commands go to the Mac in order; one it turns down is kept for
+  // review and the rest go on. Then the Mac copy, which now has them, is installed, with what is
+  // still waiting applied on top.
+  async function merge() {
+    if (saved?.older) { phase = 'choose'; return; }
+    const waiting = saved ? repository.journal.entries().filter(entry => !entry.failure) : [];
+    const sent: string[] = [];
+    let turnedDownNow = false;
+    if (saved && waiting.length) {
+      const head = await macHead();
+      if (head.version !== version) { phase = 'update'; return; }
+      if (head.authority !== saved.authority) { phase = 'different'; return; }
+      for (const { change } of waiting) {
+        const answer = await link.forward('/api/windows-replica/change', { version, authority: saved.authority, change }, {});
+        if (answer.status === 200) { sent.push(change.id); continue; }
+        if (!turnedDown.includes(answer.status)) { phaseFor(answer.status); throw new ReplicaReply(); }
+        if (answer.status === 412) {
+          // The Mac also answers 412 when its workspace changed on the way: then nothing is turned down.
+          const now = await macHead();
+          if (now.version !== version) { phase = 'update'; return; }
+          if (now.authority !== saved.authority) { phase = 'different'; return; }
+        }
+        const body = own(answer.body);
+        repository.journal.hold(change.id, { reason: typeof body.error === 'string' ? body.error : 'The Mac could not use this change.',
+          ...(body.current === undefined ? {} : { current: body.current }) });
+        turnedDownNow = true;
+      }
+    }
+    // Without news, only an unchanged Mac copy is left out of the reply.
+    const known = saved?.digest && !sent.length && !turnedDownNow ? saved.digest : '-';
+    const reply = await readMac(known);
+    if (!reply) return;
+    if (saved && reply.authority !== saved.authority) { phase = 'different'; return; }
+    lastContact = Date.now();
+    const next = { version, authority: reply.authority, timeZone: reply.timeZone, digest: reply.digest, syncedAt: Date.now() };
+    if (reply.image) install(reply.image, next, () => { for (const id of sent) repository.journal.remove(id); });
+    else {
+      if (saved!.timeZone !== reply.timeZone) set({ ...saved!, timeZone: reply.timeZone });
+      phase = held() ? 'conflict' : 'connected';
+    }
+  }
+
+  function inTransaction(work: () => void) { store.devices.commit(() => { work(); return { status: 200, body: null }; }); }
 
   async function exchange(requestedMode: ReplicaSyncMode) {
     let mode = requestedMode;
     if (!link.status().configured || recovery && mode !== 'mac') return;
     try {
+      if (saved?.push) await settlePush(saved.push);
       if (mode === 'merge') mode = await requested();
-      if (mode === 'windows') { await sendWindows(); return; }
-      const replace = mode === 'mac';
-      const replacementBase = replace && replicaHash(localImage());
-      if (saved?.pending && !replace) {
-        await sendPending(saved);
-        if (saved?.pending) return;
-      }
-      const baseDigest = saved && replicaHash(saved.base);
-      // Request the full image when resolving a conflict, even if the Mac is on the same baseline.
-      const known = !replace && baseDigest || '-';
-      const answer = await link.forward('/api/windows-replica/' + known, undefined, {});
-      if (answer.status !== 413 && phaseFor(answer.status)) return;
-      const response = answer.status === 413 ? await download(replace) : own(answer.body);
-      const reply = readHost(response, response.digest === baseDigest ? saved?.base : undefined);
-      if (!reply) return;
-      const { authority, timeZone, digest, image: host } = reply;
-      if (saved && authority !== saved.authority && !replace) { phase = 'different'; return; }
-
-      if (replace) {
-        const beforeBackup = replicaHash(localImage());
-        if (replacementBase !== beforeBackup) throw new ReplicaConflict();
-        if (saved || recovery) await store.replicaBackup('before-using-mac-copy');
-        const current = localImage();
-        if (replicaHash(current) !== beforeBackup) throw new ReplicaConflict();
-        install(current, host, { version, authority, timeZone, base: host, syncedAt: Date.now() });
-        recovery = false;
-        // Tell the Mac, in case the owner chose the Mac copy there.
-        await link.forward('/api/windows-replica/loaded', { digest }, {}).catch(() => undefined);
-        // Keep the newest 30 of these backups, like the daily ones.
-        await pruneSnapshots(store.backupDirectory, 'before-using-mac-copy-', 30).catch(() => undefined);
-        return;
-      }
-      const current = localImage();
-      const held = saved ? repository.noteReview(saved.base, current, host, saved.held ?? []).map(note => note.key) : [];
-      const cleared = repository.takeNotes(current, host, held);
-      const merged = saved ? repository.merge(saved.base, cleared, host) : host;
-      if (replicaHash(merged) === digest) {
-        lastContact = Date.now();
-        if (!upgrading && saved && baseDigest === digest && saved.timeZone === timeZone && !saved.pending
-          && JSON.stringify(saved.held ?? []) === JSON.stringify(held) && replicaHash(current) === replicaHash(repository.takeNotes(host, current, held))) {
-          phase = held.length ? 'conflict' : 'connected';
-          return;
-        }
-        install(current, repository.takeNotes(host, current, held), { version, authority, timeZone, base: host, syncedAt: Date.now(), held });
-        return;
-      }
-      const staged: Saved = { version, authority, timeZone, base: saved!.base, syncedAt: saved!.syncedAt, held,
-        pending: { id: randomUUID(), expected: digest, local: cleared, image: merged } };
-      set(staged);
-      await sendPending(staged);
+      if (mode === 'mac') await useMac();
+      else if (mode === 'windows') await sendWindows();
+      else await merge();
     } catch (failure) {
       if (failure instanceof ReplicaReply) return;
       if (failure instanceof ReplicaConflict) phase = 'conflict';
@@ -331,47 +423,11 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
     }
   }
 
-  function install(before: ReplicaImage, image: ReplicaImage, next: Saved) {
-    repository.update(before, image, () => repository.save(next));
-    saved = next;
-    upgrading = false;
-    revision = -1;
-    localVersion++;
-    phase = next.held?.length ? 'conflict' : 'connected';
-  }
-
   function phaseFor(code: number) {
     if (code === 200) return false;
     phase = code === 401 ? 'pair' : code === 404 || code === 426 ? 'update'
       : code === 412 ? 'different' : code === 422 ? 'conflict' : code === 503 ? 'offline' : 'error';
     return true;
-  }
-
-  async function sendPending(prior: Saved) {
-    const pending = prior.pending!;
-    const { id, expected, image } = pending;
-    const authority = pending.authority ?? prior.authority;
-    const value = { version, authority, id, expected, image, ...pending.replace ? { replace: true } : {} };
-    const bytes = Buffer.from(JSON.stringify(value));
-    const answer = bytes.length > REPLICA_LIMIT ? await upload(id, bytes) : await link.forward('/api/windows-replica', value, {});
-    if (answer.status === 409) {
-      const { pending: _pending, ...baseline } = prior;
-      set(baseline);
-      phase = 'connecting';
-      return;
-    }
-    if (phaseFor(answer.status)) throw new ReplicaReply();
-    const response = own(answer.body);
-    if (response.version !== version || response.authority !== authority || response.digest !== replicaHash(image)) {
-      throw new Error('INVALID_REPLICA_RECEIPT');
-    }
-    const current = localImage();
-    // Edits saved while the network request was in flight are still based on pending.local.
-    const held = prior.held ?? [];
-    const rebased = repository.merge(pending.local, repository.takeNotes(current, pending.local, held), image);
-    install(current, repository.takeNotes(rebased, current, held), {
-      version, authority, timeZone: prior.timeZone, base: image, syncedAt: Date.now(), held,
-    });
   }
 
   async function upload(id: string, bytes: Buffer) {
@@ -394,7 +450,7 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
   // owner chose a copy on the Mac is small, so it keeps going and the Mac still sees this PC as
   // connected; the Mac waits only 45 seconds for an answer.
   async function answer() {
-    if (!link.status().configured || running || phase !== 'conflict' && phase !== 'error' && phase !== 'different') return;
+    if (!link.status().configured || running || !['conflict', 'error', 'different', 'choose'].includes(phase)) return;
     let mode: ReplicaSyncMode;
     try { mode = await requested(); } catch { return; }
     if (mode !== 'merge') await sync(mode);
@@ -405,32 +461,38 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
       if (mode !== 'merge') return running.then(() => sync(mode));
       return running;
     }
-    // Keep one exchange at a time. A push is saved before sending so a lost response
-    // cannot make a retry duplicate an activity or forget its original baseline.
+    // One exchange at a time. Commands are saved before they are sent, and the Mac keeps a receipt
+    // for each, so a lost reply never applies a change twice.
     const done = exchange(mode).finally(() => { running = undefined; });
     running = done;
     return done;
   }
 
-  async function resolveNote(input: unknown) {
-    const { key, take, windows, mac } = own(input);
-    if (typeof key !== 'string' || take !== 'windows' && take !== 'mac' || !link.status().configured) throw new HttpError(400, 'Choose a version of this note.');
+  // The owner's answer to a change the Mac turned down: send it again, drop it for the Mac's
+  // version, or, for a note, save this device's text over the Mac's.
+  async function settle(input: unknown) {
+    const { id, take, previous } = own(input);
     await running;
-    const prior = saved, image = localImage();
-    const entry = prior && repository.noteReview(prior.base, image, prior.base, prior.held ?? []).find(item => item.key === key);
-    if (!prior || !entry || prior.pending || entry.windows !== windows || entry.mac !== mac) {
-      throw new HttpError(409, 'The note changed. Compare its latest versions.');
+    const entry = repository.journal.entries().find(item => item.change.id === id);
+    if (!entry?.failure || take !== 'retry' && take !== 'mac' && take !== 'local') throw new HttpError(409, 'This saved change has already been reviewed.');
+    if (take === 'mac') repository.journal.remove(entry.change.id);
+    else if (take === 'retry') {
+      repository.journal.hold(entry.change.id, null);
+      replayOne(entry.change);
+    } else {
+      if (!browserNotePath(entry.change.path) || typeof previous !== 'string' || previous !== entry.failure.current) {
+        throw new HttpError(409, 'Compare both versions of the note again.');
+      }
+      const note = { ...own(entry.change.input), previous };
+      const reply = record(entry.change.path, note, () => dispatchWorkspace(store, 'POST', entry.change.path, note, true) ?? { status: 404, body: {} });
+      if (reply.status >= 300) throw new HttpError(409, 'The note changed again. Refresh it before choosing a version.');
+      repository.journal.remove(entry.change.id);
     }
-    const fingerprint = replicaHash(image);
-    await store.replicaBackup('windows-note-review');
-    if (prior !== saved || running || replicaHash(localImage()) !== fingerprint) throw new HttpError(409, 'The note changed. Compare its latest versions.');
-    const next = { ...prior, held: (prior.held ?? []).filter(item => item !== key) };
-    install(image, take === 'mac' ? repository.takeNotes(image, prior.base, [key]) : image, next);
-    await pruneSnapshots(store.backupDirectory, 'windows-note-review-', 30).catch(() => undefined);
+    localVersion++;
     await sync();
   }
 
-  return { status, ready, sync, answer, resolveNote, timeZone: () => saved?.timeZone ?? '', close: async (backup = false) => {
+  return { status, ready: () => !!saved, record, sync, answer, settle, timeZone: () => saved?.timeZone ?? '', close: async (backup = false) => {
     await running;
     if (backup) await backupPending(true);
   } };

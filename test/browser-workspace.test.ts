@@ -43,7 +43,7 @@ test('split relationships survive Mac to browser to Windows and a completed part
     const copy = windows.replica();
     copy.update(copy.image(), copy.parse(head.image), () => {});
     for (const part of parts) windows.projects.setStatus(part, 'done');
-    await host.push({ version: head.version, authority, id: randomUUID(), expected: head.digest, image: copy.image() }, () => {});
+    await host.push({ version: head.version, authority, id: randomUUID(), expected: head.digest, image: copy.image(), replace: true }, () => {});
     assert.equal(store.projectRepository.findTicket(parent.id)?.status, 'done');
   } finally { browser.close(); }
 });
@@ -73,23 +73,6 @@ test('historic rates and checked browser deltas survive a newer Mac habit plan',
     assert.ok(patch && Object.keys(patch).length < Object.keys(beforeImage).length);
     assert.equal(createHash('sha256').update(JSON.stringify({ ...beforeImage, ...patch })).digest('hex'), after.digest);
   } finally { browser.close(); }
-});
-
-test('independent Windows and Mac projects merge with both audit trails', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'focusflow-shared-projects-'));
-  const store = await openWorkspaceStore(join(root, 'mac', 'tracker.db'));
-  const windows = await openWorkspaceStore(join(root, 'windows', 'tracker.db'), undefined, true);
-  t.after(async () => { windows.close(); store.close(); await rm(root, { recursive: true, force: true }); });
-  const replica = store.replica(), base = replica.image();
-  const mac = store.projects.addProject({ title: 'On the Mac' });
-  const pc = windows.projects.addProject({ title: 'On Windows' });
-  store.projects.addMilestone({ projectId: mac.id, title: 'Mac stage' });
-  windows.projects.addMilestone({ projectId: pc.id, title: 'PC stage' });
-  const host = replica.image(), merge = replica.merge(base, windows.replica().image(), host);
-  replica.update(host, replica.parse(merge), () => {}, true);
-  assert.deepEqual(store.projects.view().projects.map(row => row.title).sort(), ['On Windows', 'On the Mac']);
-  assert.equal(new Set(merge.project_trail!.map(row => row[0])).size, merge.project_trail!.length);
-  assert.equal(merge.project_trail!.length, 2);
 });
 
 test('portable recurrence IDs match IDs used by existing native workspaces', () => {

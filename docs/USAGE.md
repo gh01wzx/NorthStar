@@ -229,7 +229,9 @@ Connect your devices to the same Wi-Fi or local network. The Mac keeps the tasks
 
 The first connection downloads a separate Windows copy. After that, Windows can reopen it and save new changes while the Mac is offline. **Settings > Device sharing** shows the connection, last confirmed sync and whether Windows has pending changes. NorthStar looks for the same approved Mac if its local address changes. An old Windows link without a recorded device role may need one more approval on the Mac.
 
-The Mac is the main copy. After reconnecting, independent changes can merge. For a conflicting task or week note, both versions appear in Settings. Choose the note to keep while other tasks can sync. **Save a copy and show backups** keeps a checked Windows snapshot.
+The Mac is the main copy. Windows keeps each change it saves, in order, and sends them one by one when it reaches the Mac, the way an iPhone or iPad does. The Mac applies each change on top of its own, so work saved on both computers while apart reaches both. If the Mac changed the same record, it keeps its version and the Windows change waits in Settings: **Retry** it, **Use the Mac change**, or, for a note, **Use the Windows note**. The other changes keep syncing. **Save a copy and show backups** keeps a checked Windows snapshot.
+
+Update NorthStar on both computers together. Changes Windows saved with an older NorthStar and never sent have no such record, so Windows asks you to choose a copy with **Sync now** first.
 
 **Sync now** asks which device has the latest data. Its data replaces the other copy, so both show the same tasks, habits and points. The replaced copy is backed up first: on the Mac in its daily backup folder, on Windows in the backups of its Mac copy. On Windows, choose **This Windows PC** or **The Mac**. On the Mac, **Sync now** appears under **Windows** while sharing is on. Choose **This Mac**, or a Windows PC that has NorthStar open. Paired iPhones and iPads keep sending their own changes as before.
 

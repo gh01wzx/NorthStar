@@ -51,12 +51,12 @@ export interface WindowsLinkStatus {
 }
 
 export interface WindowsReplicationStatus {
-  phase: 'connecting' | 'connected' | 'offline' | 'pair' | 'conflict' | 'different' | 'update' | 'credentials' | 'identity' | 'error';
+  phase: 'connecting' | 'connected' | 'offline' | 'pair' | 'conflict' | 'different' | 'choose' | 'update' | 'credentials' | 'identity' | 'error';
   ready: boolean;
   pending: boolean;
   lastSync: number;
   revision: number;
   timeZone: string;
-  notes?: WindowsNoteConflict[];
+  // Changes the Mac turned down, kept for the owner to review.
+  held?: { id: string; path: string; reason: string; input: unknown; current?: unknown }[];
 }
-export interface WindowsNoteConflict { key: string; label: string; windows: string; mac: string }
