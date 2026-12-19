@@ -4,12 +4,11 @@ import { startWorkspaceServer } from './workspace/server.ts';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { SCHEMA_VERSION } from './database/schema.ts';
-import { localDataDirectory, prepareRoot, productRoot, selectProfile } from './runtime/profile.ts';
+import { documentsDirectory, localDataDirectory, prepareRoot, productRoot, selectProfile } from './runtime/profile.ts';
 
-const dataRoot = localDataDirectory(join(homedir(), '.local', 'share')), root = productRoot(join(homedir(), '.local', 'share'));
-prepareRoot(root);
-const profile = selectProfile({ packaged: false, args: process.argv,
-  localDataDirectory: dataRoot, root,
+const root = productRoot(documentsDirectory());
+prepareRoot(root, localDataDirectory(join(homedir(), '.local', 'share')));
+const profile = selectProfile({ packaged: false, args: process.argv, root,
   checkoutDirectory: fileURLToPath(new URL('../..', import.meta.url)), schemaVersion: SCHEMA_VERSION });
 const customData = !process.argv.includes('--review') && process.env.FOCUSFLOW_DATA_DIR;
 const dataDirectory = customData

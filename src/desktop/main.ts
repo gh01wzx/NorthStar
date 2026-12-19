@@ -8,7 +8,8 @@ import { startWorkspaceServer } from '../workspace/server.ts';
 import type { LocalServer } from '../http/local-server.ts';
 import { MigrationError, NewerDatabaseError } from '../database/migrate.ts';
 import { SCHEMA_VERSION } from '../database/schema.ts';
-import { APP_ID, localDataDirectory, notesDirectory, prepareRoot, productName, productRoot, profilePorts, selectProfile } from '../runtime/profile.ts';
+import { APP_ID, browserDirectory, DataMoveError, documentsDirectory, localDataDirectory, notesDirectory, prepareRoot, productName, productRoot, profilePorts, selectProfile,
+  separateBrowserData } from '../runtime/profile.ts';
 import { DataLocationError, dataLocationReady, readDataLocation, saveDataLocation } from '../runtime/location.ts';
 import { applyPendingImport } from '../database/data-file.ts';
 import type { CredentialCrypto } from '../github/vault.ts';
@@ -63,15 +64,17 @@ if (process.argv.includes('--runtime-diagnostic')) {
 async function startDesktop(): Promise<void> {
   let preparingProfile = true;
   try {
-    const dataRoot = localDataDirectory(app.getPath('appData')), root = productRoot(app.getPath('appData'));
-    prepareRoot(root);
-    const profile = selectProfile({ packaged: app.isPackaged, args: process.argv,
-      localDataDirectory: dataRoot, root,
-      checkoutDirectory: app.getAppPath(), schemaVersion: SCHEMA_VERSION,
-      testProfile: process.env.FOCUSFLOW_TEST_PROFILE });
+    const local = localDataDirectory(app.getPath('appData')), root = productRoot(documentsDirectory(app.getPath('documents')));
+    const testProfile = process.env.FOCUSFLOW_TEST_PROFILE;
+    // A test profile never touches the folder of the app.
+    if (!testProfile) prepareRoot(root, local);
+    const profile = selectProfile({ packaged: app.isPackaged, args: process.argv, root,
+      checkoutDirectory: app.getAppPath(), schemaVersion: SCHEMA_VERSION, testProfile });
     const profileDirectory = profile.directory;
     mkdirSync(profileDirectory, { recursive: true });
-    app.setPath('userData', profileDirectory);
+    const browser = browserDirectory(local, root, profileDirectory, !!testProfile);
+    separateBrowserData(profileDirectory, browser);
+    app.setPath('userData', browser);
 
     let closing = false;
     let interfaceReady = false;
@@ -214,7 +217,7 @@ async function startDesktop(): Promise<void> {
       service = await startWorkspaceServer({ restartDesktop, dataDirectory, profileDirectory, ports: profilePorts(profileDirectory), workspaceLabel,
         github, ...(activeWindows ? { windowsClient: activeWindows } : {}), ...(sharing ? { deviceSharing: {},
           shareApple: item => { if (window) new ShareMenu(item).popup({ window }); } } : {}),
-        notesDirectory: notesDirectory(root, profileDirectory, !!process.env.FOCUSFLOW_TEST_PROFILE), onShutdown: traceShutdown, onInterfaceReady: confirmReady, appVersion: app.getVersion(),
+        notesDirectory: notesDirectory(root, profileDirectory, !!testProfile), onShutdown: traceShutdown, onInterfaceReady: confirmReady, appVersion: app.getVersion(),
         desktop: {
           chooseFolder: () => pickFolder('NorthStar backups'),
           async saveFile(name: string) {
@@ -326,7 +329,11 @@ async function startDesktop(): Promise<void> {
       if (profile.workspaceLabel && process.env.FOCUSFLOW_PREVIEW_READY === '1') console.log('NorthStar review window ready');
     }
   } catch (error: unknown) {
-    const [source, ...values]: [string, ...string[]] = preparingProfile
+    const [source, ...values]: [string, ...string[]] = error instanceof DataMoveError && error.twice
+      ? ['NorthStar found its data in more than one folder: {0}. It changed nothing. Quit any older NorthStar, move the folder you do not use out of the way, and start again.', error.folders.join(', ')]
+      : error instanceof DataMoveError
+      ? ['NorthStar could not move its data from {0} to {1}. Nothing was removed. Quit every other NorthStar, then start it again.', error.folders[0] ?? '', error.folders[1] ?? '']
+      : preparingProfile
       ? ['NorthStar could not prepare its data profile. Check the review name, conflicting launch settings and write access. Keep existing data; do not reset or delete the profile.']
       : error instanceof NewerDatabaseError
       ? ['This data belongs to a newer app version. Open that version, or restore a verified backup to a separate location before using an older version.']

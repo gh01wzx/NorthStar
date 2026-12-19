@@ -1913,6 +1913,8 @@ export const chinese: Record<string, string> = {
   "Import NorthStar data": "导入 NorthStar 数据",
   "The NorthStar window keeps closing. Quit NorthStar from its menu and open it again. Your saved data stays in its folder.": "NorthStar 窗口一直被关闭。请从菜单退出 NorthStar，再重新打开。已保存的数据仍在原来的文件夹里。",
   "NorthStar could not start": "NorthStar 无法启动",
+  "NorthStar found its data in more than one folder: {0}. It changed nothing. Quit any older NorthStar, move the folder you do not use out of the way, and start again.": "NorthStar 在多个文件夹里找到了数据：{0}。它什么都没有改动。请退出旧版 NorthStar，把不用的那个文件夹挪走，然后重新启动。",
+  "NorthStar could not move its data from {0} to {1}. Nothing was removed. Quit every other NorthStar, then start it again.": "NorthStar 无法把数据从 {0} 移到 {1}。没有删除任何东西。请退出其他所有 NorthStar，然后重新启动。",
   "NorthStar could not prepare its data profile. Check the review name, conflicting launch settings and write access. Keep existing data; do not reset or delete the profile.": "NorthStar 无法准备数据配置。请检查预览名称、相互冲突的启动设置和写入权限。请保留现有数据，不要重置或删除这个配置。",
   "This data belongs to a newer app version. Open that version, or restore a verified backup to a separate location before using an older version.": "这份数据属于更新版本的 NorthStar。请打开那个版本；或者先把一份已校验的备份恢复到另一个位置，再使用旧版本。",
   "The database upgrade failed and was rolled back. Keep the data directory and its backups. Use a compatible previous version or follow the recovery guide.": "数据库升级失败，已经回滚。请保留数据目录和其中的备份。请使用兼容的旧版本，或按恢复指南操作。",

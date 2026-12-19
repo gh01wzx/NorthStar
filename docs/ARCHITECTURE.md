@@ -47,12 +47,14 @@ NorthStar runs three parts on the host computer: a React interface, a local HTTP
 The app was called FocusFlow. People see NorthStar, but whatever was saved or agreed under the first name keeps it, because a new name would lose data or break pairing:
 
 - the name inside the app (`app.setName`), under which a Mac keeps the key of the Windows link in its keychain;
-- the data folders `%LOCALAPPDATA%\FocusFlow` and `tools data/FocusFlow`, the `FocusFlow-AI` and `FocusFlow-notes` folders, and the `FocusFlow` folder made inside a chosen data folder;
+- the `FocusFlow-AI` folder and the `FocusFlow` folder made inside a chosen data folder;
 - the app ID `dev.focusflow.desktop` and the Mac launch agent `dev.focusflow.desktop.login`;
 - the `.focusflow` data file, the `focusflow-tasks` database mark and the export and recovery formats;
 - browser storage keys, the device cookie, the `X-FocusFlow-*` headers, the pairing and discovery strings, the certificate names and the seeds of stable record IDs;
 - the `<!-- focusflow-ticket: -->` mark in GitHub Issues that NorthStar sent;
 - the `FOCUSFLOW_*` environment variables and the launchers' dependency stamps.
+
+The data folder follows the name of the app. See [Data paths](DEVELOPMENT.md#data-paths).
 
 ## Shared workspace
 

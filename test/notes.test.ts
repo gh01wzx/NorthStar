@@ -45,11 +45,10 @@ test('a conversation has a link only where the app documents one', () => {
 test('links carry only a prompt and a folder', () => {
   assert.equal(appLink('claude', 'Read & do', 'C:\\My notes'), 'claude://code/new?q=Read%20%26%20do&folder=C%3A%5CMy%20notes');
   assert.equal(appLink('chatgpt', '\u8bfb', '/a b'), 'codex://threads/new?prompt=%E8%AF%BB&path=%2Fa%20b');
-  // Notes stay outside every profile, so the data is not one folder up.
-  const root = join('root', 'local'), notes = notesDirectory(join(root, 'FocusFlow'), join(root, 'FocusFlow', 'desktop'), false, 'win32');
-  assert.ok(notes.startsWith(join(root, 'FocusFlow-notes')) && notes !== notesDirectory(join(root, 'FocusFlow'), join(root, 'FocusFlow', 'other'), false, 'win32'));
-  // On a Mac they stay inside the folder of the app.
-  assert.ok(notesDirectory(join(root, 'Mine'), join(root, 'Mine', 'desktop'), false, 'darwin').startsWith(join(root, 'Mine', 'ai-notes')));
+  // Notes stay in a folder of their own, so the data is not one folder up.
+  const root = join('root', 'NorthStar'), notes = notesDirectory(root, root, false, 'win32');
+  assert.ok(notes.startsWith(join(root, 'ai-notes')) && notes !== notesDirectory(root, join(root, 'workspaces', 'other'), false, 'win32'));
+  assert.ok(notesDirectory(root, root, false, 'darwin').startsWith(join(root, 'ai-notes')));
 });
 
 async function fixture(t: TestContext) {

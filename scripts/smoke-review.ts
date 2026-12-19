@@ -10,7 +10,7 @@ import { connect } from 'node:net';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import { selectProfile } from '../src/runtime/profile.ts';
+import { productRoot, selectProfile } from '../src/runtime/profile.ts';
 import { SCHEMA_VERSION } from '../src/database/schema.ts';
 import { openWorkspaceStore } from '../src/workspace/store.ts';
 import { localDay } from '../src/shared/calendar.ts';
@@ -28,10 +28,11 @@ for (const key of ['PATH', 'Path', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'USERP
 }
 environment.LOCALAPPDATA = join(root, 'local');
 environment.APPDATA = join(root, 'roaming');
+environment.FOCUSFLOW_DOCUMENTS = join(root, 'documents');
 environment.FOCUSFLOW_SHUTDOWN_TRACE = '1';
 await mkdir(environment.APPDATA, { recursive: true });
 const profile = (args: string[]) => selectProfile({ packaged: true, args,
-  localDataDirectory: environment.LOCALAPPDATA!, checkoutDirectory: root, schemaVersion: SCHEMA_VERSION });
+  root: productRoot(environment.FOCUSFLOW_DOCUMENTS!), checkoutDirectory: root, schemaVersion: SCHEMA_VERSION });
 const personalDatabase = join(profile([]).directory, 'data', 'tracker.db');
 const owned = new Set<ElectronApplication>();
 let stage = 'prepare';

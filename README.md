@@ -34,12 +34,12 @@ Closing the window keeps NorthStar running in the Windows tray or the Mac menu b
 
 ## Your data
 
-The installed app and the source launcher use the same data:
+The installed app and the source launcher keep the data in one folder, the same on both computers:
 
-- Mac: `~/Documents/tools data/FocusFlow` (a new Mac gets `tools data/NorthStar`)
-- Windows: `%LOCALAPPDATA%\FocusFlow`
+- Mac: `~/Documents/tools data/NorthStar`
+- Windows: `Documents\tools data\NorthStar`, in the Documents folder Windows reports
 
-Existing folders keep the app's first name, FocusFlow, so the rename to NorthStar moved nothing.
+The everyday data sits in that folder directly. Earlier versions kept it in `tools data/FocusFlow/desktop` on a Mac and in `%LOCALAPPDATA%\FocusFlow\desktop` on Windows. The first start of a newer version moves it there, with the review workspaces and the notes for AI apps, and removes the old folders. Electron's own browser data, such as caches, stays out of Documents, in `NorthStar\browser` in the local app data.
 
 NorthStar makes a checked backup once a day. **Settings > Data** opens, moves, exports and imports it. Keep the live data file in a local folder. If macOS syncs Documents through iCloud, choose a local data folder in Settings and put the backup copy where you want it. Paired devices get a working copy after their first download and can use it while the Mac is offline.
 

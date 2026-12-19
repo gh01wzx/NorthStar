@@ -53,24 +53,30 @@ All icons show the same faceted star; change them together.
 
 ## Data paths
 
-The root folder is:
+The root folder is `Documents/tools data/<app name>` on both computers, where the name is `productName` in `package.json`. On Windows it is in the Documents folder Windows reports, also after the owner moved it. The folder has an `.app-id` file, so after a rename the folder of the earlier name is found and renamed.
 
-- Mac: `~/Documents/tools data/<app name>`, where the name is `productName` in `package.json`. The folder has an `.app-id` file, so it is still found after a rename. On first start, an older `~/Library/Application Support/FocusFlow` is copied there once and left in place.
-- Windows: `%LOCALAPPDATA%\FocusFlow`. The folder keeps the first name of the app.
+At the first start, earlier folders move into the root and the old ones are removed:
+
+- Mac: a marked folder of an earlier name, such as `tools data/FocusFlow`. An older `~/Library/Application Support/FocusFlow` is still copied once and left in place.
+- Windows: `%LOCALAPPDATA%\FocusFlow` and `%LOCALAPPDATA%\FocusFlow-notes`.
+
+Then the everyday data moves up out of `desktop`. The profile keeps its earlier path in `.moved-from`, so its port and its notes stay the same. If data is in two places, or another NorthStar still uses the old folder, NorthStar says so, changes nothing and stops. To another drive, the old folder is first renamed to `FocusFlow.moving`, then copied whole, and only then removed; the next start finishes a move that stopped.
 
 | Launch | Folder in the root |
 | --- | --- |
-| Launcher, installed app, or `--personal` | `desktop` |
+| Launcher, installed app, or `--personal` | the root itself |
 | `npm start` or `npm run start:web` | `workspaces/development/CHECKOUT_ID/schema-N` |
 | `--review NAME` | `workspaces/reviews/NAME/schema-N` |
 
 Each folder holds `data/tracker.db` and its settings. The database is one file. If the everyday data was moved in Settings, `data-location.json` in the profile names the folder, and it is used only while `tracker.db` is there. An import waits beside the data as `tracker.db.import` and replaces it at the next start; the old file goes to `backups` as `replaced-<time>.db`. Unexpected service errors are written to `logs/errors.log` in the profile (beside the database for `npm run start:web`); past 1 MB the previous log is kept as `errors.old.log`. The desktop app also writes there when a quit fails or takes over 20 seconds, naming the shutdown steps it reached.
 
-Each profile keeps the same local port (between 20000 and 39999, worked out from its path), so the browser keeps its saved view settings across restarts.
+Electron keeps its browser data apart from the data: caches, page storage, and on Windows the key that protects the saved Mac and GitHub connections. It is in `NorthStar/browser/` in the local app data (`%LOCALAPPDATA%` on Windows, `~/Library/Application Support` on a Mac): `personal` for the everyday profile, and a name from its path for a workspace. A profile that still has it inside moves it there once, before Electron starts.
 
-Notes for AI apps live outside the profiles: in `ai-notes/` inside the root on a Mac, and in `FocusFlow-notes/` beside the root on Windows.
+Each profile keeps the same local port (between 20000 and 39999, worked out from its path, or from `.moved-from`), so the browser keeps its saved view settings and drafts across restarts.
 
-For tests, `FOCUSFLOW_TEST_PROFILE` sets the desktop profile folder and `FOCUSFLOW_DATA_DIR` sets the browser server's data folder. Use throwaway folders.
+Notes for AI apps live in `ai-notes/` inside the root, apart from the data.
+
+For tests, `FOCUSFLOW_TEST_PROFILE` sets the desktop profile folder, which then keeps its browser data inside and leaves the root alone. `FOCUSFLOW_DOCUMENTS` stands in for the Documents folder, and `FOCUSFLOW_DATA_DIR` sets the browser server's data folder. Use throwaway folders.
 
 Versions up to 1.1 kept API keys, a Codex sign-in and `coding-workspaces` in the profile. Nothing uses them now. **Settings > Data** deletes the keys and the sign-in.
 
