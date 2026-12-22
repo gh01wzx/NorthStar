@@ -10,13 +10,14 @@ import type { BookQuestion } from '../book-text.ts';
 import { projectClient as client } from '../useProject.ts';
 import type { ProjectController } from '../useProject.ts';
 import { AiHelpButton, Facts } from './AiHelp.tsx';
+import { AnswerView } from './AnswerView.tsx';
 import { GuessList } from './GuessList.tsx';
 import { HoldList } from './HoldList.tsx';
 import { ListEditor, RowList } from './ListEditor.tsx';
 import { Means } from './Means.tsx';
 import { OthersList } from './OthersList.tsx';
 import { PencilIcon } from '../../today/components/Icons.tsx';
-import { firstPath, PathEditor } from './PathEditor.tsx';
+import { firstPath, PathEditor, wholePath } from './PathEditor.tsx';
 import { Pick, Questions } from './Questions.tsx';
 
 const SAVE_AFTER = 900;
@@ -58,9 +59,11 @@ export function BookQuestions({ view, state, today, onClose, onLocked }: { view:
     } catch { return []; }
   });
   const [firstDeath] = useState(blankDeath);
-  // Until something is written there, the path is the end and one empty stage before it. The end follows the goal.
-  const [emptyPath] = useState(() => firstPath(''));
-  const path = value.path.length ? value.path : [emptyPath[0]!, { ...emptyPath[1]!, title: value.want.replace(/\s+/g, ' ').trim().slice(0, 300) }];
+  const [emptyPath] = useState(firstPath);
+  // A goal that is not taken apart is one stage, which follows its words.
+  const [endId] = useState(() => crypto.randomUUID());
+  const pathOf = (answers: Answers) => cleanPath(answers.path).length ? answers.path : wholePath(answers.want).map(stage => ({ ...stage, id: endId }));
+  const path = pathOf(value);
   const draft = useRef(value), timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const baseline = useRef<Answers | null>(initial ? initial.previous : view.book?.answers ?? null);
   const conflict = useRef<Answers | null>(null);
@@ -81,7 +84,7 @@ export function BookQuestions({ view, state, today, onClose, onLocked }: { view:
     if (saving.current) return saving.current;
     if (conflict.current || !final && same(draft.current, baseline.current ?? blank)) return Promise.resolve(false);
     const answers = final ?? draft.current, previous = baseline.current;
-    const pending = state.run(async () => {
+    const write = async () => {
       try {
         const next = await client.saveBook(projectId, answers, !!final, previous);
         const stored = next.book?.answers ?? answers;
@@ -108,7 +111,9 @@ export function BookQuestions({ view, state, today, onClose, onLocked }: { view:
         }
         throw error;
       }
-    }, final ? 'Locked. You can always add to it, but never change it.' : '').then(saved => {
+    };
+    // A draft saves behind the writing. Only the lock stops everything else.
+    const pending = (final ? state.run(write, 'Locked. You can always add to it, but never change it.') : state.background(write)).then(saved => {
       if (saved && mounted.current && !conflict.current && !same(draft.current, baseline.current ?? blank)) {
         clearSave(); timer.current = setTimeout(() => { void save(); }, SAVE_AFTER);
       }
@@ -143,8 +148,7 @@ export function BookQuestions({ view, state, today, onClose, onLocked }: { view:
   };
   async function lock() {
     if (saving.current && !await saving.current) return;
-    // The path may stand as it was suggested: the end alone is one stage.
-    const final = hasPath || draft.current.path.length ? draft.current : { ...draft.current, path };
+    const final = hasPath ? draft.current : { ...draft.current, path: pathOf(draft.current) };
     if (await save(final)) { onLocked?.(); onClose?.(); }
   }
   function chooseComparison(keepMine: boolean) {
@@ -164,7 +168,7 @@ export function BookQuestions({ view, state, today, onClose, onLocked }: { view:
   const missing = missingAnswers({ ...value, path }, hasPath), deaths = value.deaths.length ? value.deaths : [firstDeath];
   const bodies: Record<BookQuestion, React.ReactNode> = {
     want: <textarea rows={2} maxLength={2000} value={value.want} aria-label={t(questionText.want.title)} placeholder={t('For example: a video of ten minutes, online')} onChange={event => set({ want: event.target.value })} />,
-    path: <PathEditor stages={path} disabled={state.busy} onChange={next => set({ path: next })} />,
+    path: <PathEditor goal={value.want} stages={value.path.length ? value.path : emptyPath} onChange={next => set({ path: next })} />,
     guesses: <GuessList guesses={value.guesses} onChange={guesses => set({ guesses })} />,
     deaths: <RowList items={deaths} make={blankDeath} label={t('It may die here')} add={t('Another way it may fail')} placeholder={index => index ? '' : t('For example: it is all facts and no story; I keep reading and never write')} onChange={next => set({ deaths: next })} />,
     holds: <HoldList answers={value} personas={view.personas ?? []} onChange={set} />,
@@ -183,12 +187,12 @@ export function BookQuestions({ view, state, today, onClose, onLocked }: { view:
   const asked = BOOK_QUESTIONS.filter(key => key !== 'path' || !hasPath), shown = { ...value, path };
   // Every answer on one page before the lock, each with the way back to its question.
   const summary = (go: (key: string) => void) => <>
-    <div className="summary-list">{asked.map(key => {
-      const lines = answerLines(key, key === 'path' ? shown : value, view), title = t(questionText[key].title);
-      return <section key={key} className="summary-item">
-        <div className="summary-head"><h3>{title}</h3>
-          <button type="button" className="icon-button" disabled={state.busy} aria-label={t('Edit {0}', title)} title={t('Edit')} onClick={() => go(key)}><PencilIcon /></button></div>
-        {lines.length ? <p>{lines.join('\n')}</p> : <p className="summary-empty">{t('Skipped')}</p>}
+    <div className="answers">{asked.map(key => {
+      const title = t(questionText[key].title);
+      return <section key={key} className="answer" data-question={key}>
+        <h3>{title}</h3>
+        <button type="button" className="icon-button" disabled={state.busy} aria-label={t('Edit {0}', title)} title={t('Edit')} onClick={() => go(key)}><PencilIcon /></button>
+        {answerLines(key, shown, view).length ? <AnswerView question={key} answers={shown} view={view} /> : <p className="answer-empty">{t('Skipped')}</p>}
       </section>;
     })}</div>
     {missing.length > 0 && <p className="review-note">{t(missing[0] === 'want' ? 'The goal is still missing.' : missing[0] === 'path' ? 'The path still needs at least one stage.' : 'At least one way it may fail is still missing.')}</p>}
@@ -219,7 +223,7 @@ export function BookQuestions({ view, state, today, onClose, onLocked }: { view:
     </section>}
     <Questions label={t('Before the start')} busy={state.busy || !!comparison} error={state.error} finish={t('Confirm and start')} onFinish={() => void lock()} onMove={move} {...(onClose ? { onClose } : {})}
     items={[...asked.map(key => ({
-      key, title: t(questionText[key].title), hint: t(questionText[key].hint), blank: !answerLines(key, key === 'path' ? shown : value).length,
+      key, title: t(questionText[key].title), hint: t(questionText[key].hint), blank: !answerLines(key, value).length,
       ready: key === 'want' ? !missing.includes('want') : key === 'path' ? !missing.includes('path') : true,
       tools: <AiHelpButton view={view} state={state} help={{ key, title: t(questionText[key].title), written: answerLines(key, value).join('\n'), answers: value }}
         onRows={key === 'deaths' ? more => set({ deaths: [...value.deaths.filter(death => death.text.trim()), ...more.map(text => ({ id: crypto.randomUUID(), text }))].slice(0, 12) }) : undefined} />,

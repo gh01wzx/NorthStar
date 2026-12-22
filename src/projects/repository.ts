@@ -4,7 +4,7 @@ import type { Project, Milestone, ProjectIdea, ProjectTicket, TicketStatus, Enti
 
 export function createProjectRepository(db: WorkspaceDatabase) {
   const projectColumns = 'SELECT id,title,description,coding,created_at AS createdAt,archived_at AS archivedAt FROM projects';
-  const milestoneColumns = 'SELECT id,project_id AS projectId,title,description,finished_at AS finishedAt,created_at AS createdAt FROM milestones';
+  const milestoneColumns = 'SELECT id,project_id AS projectId,parent_id AS parent,title,description,finished_at AS finishedAt,created_at AS createdAt FROM milestones';
   const ticketColumns = `SELECT t.id,m.project_id AS projectId,t.milestone_id AS milestoneId,t.title,t.description,
     t.acceptance_criteria AS acceptanceCriteria,t.first_step AS firstStep,t.minutes,t.result,t.started_at AS startedAt,t.done_at AS doneAt,t.status,t.block_reason AS blockReason,t.execution_mode AS executionMode,
     t.created_at AS createdAt,t.updated_at AS updatedAt FROM project_tickets t
@@ -16,8 +16,8 @@ export function createProjectRepository(db: WorkspaceDatabase) {
   const tickets = db.prepare(ticketColumns + ' WHERE m.project_id=? ORDER BY m.position,m.created_at,m.rowid,t.position,t.created_at,t.rowid');
   const ticketById = db.prepare(ticketColumns + ' WHERE t.id=?');
   const insertProject = db.prepare('INSERT INTO projects(id,title,description,coding,created_at) VALUES(?,?,?,?,?)');
-  const insertMilestone = db.prepare(`INSERT INTO milestones(id,project_id,title,description,created_at,position)
-    VALUES(?,?,?,?,?,(SELECT COALESCE(MAX(position),0)+1 FROM milestones WHERE project_id=?2))`);
+  const insertMilestone = db.prepare(`INSERT INTO milestones(id,project_id,title,description,created_at,parent_id,position)
+    VALUES(?,?,?,?,?,?,(SELECT COALESCE(MAX(position),0)+1 FROM milestones WHERE project_id=?2))`);
   const insertTicket = db.prepare(`INSERT INTO project_tickets
     (id,milestone_id,title,description,acceptance_criteria,status,execution_mode,created_at,updated_at,first_step,minutes,position)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,(SELECT COALESCE(MAX(position),0)+1 FROM project_tickets WHERE milestone_id=?2))`);
@@ -117,7 +117,7 @@ export function createProjectRepository(db: WorkspaceDatabase) {
       insertProject.run(value.id, value.title, value.description, value.coding ? 1 : 0, value.createdAt);
     },
     insertMilestone(value: Milestone) {
-      insertMilestone.run(value.id, value.projectId, value.title, value.description, value.createdAt);
+      insertMilestone.run(value.id, value.projectId, value.title, value.description, value.createdAt, value.parent);
     },
     insertTicket(value: ProjectTicket) {
       insertTicket.run(value.id, value.milestoneId, value.title, value.description, value.acceptanceCriteria,
@@ -148,6 +148,7 @@ export function createProjectRepository(db: WorkspaceDatabase) {
     },
     setResult(id: string, text: string, at: string) { db.prepare('UPDATE project_tickets SET result=?1,updated_at=?2 WHERE id=?3 AND result!=?1').run(text, at, id); },
     order(ids: string[]) { ids.forEach((id, index) => place.run(index + 1, id)); },
+    ownMilestone(id: string, parent: string | null) { db.prepare('UPDATE milestones SET parent_id=? WHERE id=?').run(parent, id); },
     orderMilestones(ids: string[]) { ids.forEach((id, index) => placeMilestone.run(index + 1, id)); },
     finishMilestone(id: string, at: string | null) { db.prepare('UPDATE milestones SET finished_at=? WHERE id=?').run(at, id); },
     // Removes one step with everything that hangs on it. A step it was cut from keeps its other parts.

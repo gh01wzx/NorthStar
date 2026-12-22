@@ -28,8 +28,9 @@ function fields(input: unknown): Record<string, unknown> {
 }
 
 function staleNote(input: unknown, current: string, required: boolean): Reply | undefined {
-  const { previous } = fields(input);
-  if (previous === current || previous === undefined && !required) return undefined;
+  const { previous, text } = fields(input);
+  // The same text again overwrites nothing: its first reply was lost on the way.
+  if (previous === current || typeof text === 'string' && text.trim() === current || previous === undefined && !required) return undefined;
   return { status: 412, body: { error: 'This note changed on another device.', current } };
 }
 

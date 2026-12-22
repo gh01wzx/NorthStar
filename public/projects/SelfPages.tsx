@@ -29,11 +29,13 @@ export function SelfPages({ page, onWorkspaceChange, onHome, onPage, onProject, 
     } catch (failure) { if (mounted.current) setError(failure instanceof Error ? failure.message : 'Could not load projects.'); }
   }
   useEffect(() => { mounted.current = true; void load(); return () => { mounted.current = false; }; }, []);
-  async function run(work: () => Promise<Self>): Promise<boolean> {
-    setBusy(true); setError('');
+  // What saves itself while the owner writes switches nothing off: that would make the page flash.
+  async function run(work: () => Promise<Self>, quiet = false): Promise<boolean> {
+    if (!quiet) setBusy(true);
+    setError('');
     try { const next = await work(); if (mounted.current) setSelf(next); return true; }
     catch (failure) { if (mounted.current) setError(failure instanceof Error ? failure.message : 'Could not save. Please try again.'); return false; }
-    finally { if (mounted.current) setBusy(false); }
+    finally { if (!quiet && mounted.current) setBusy(false); }
   }
   return <WorkspaceShell workspace="projects" busy={busy} onWorkspaceChange={onWorkspaceChange}
     navigation={<ProjectNavigation projects={projects} page={page} busy={false} onOverview={onHome} onPage={onPage} onProject={onProject} onNewProject={onNewProject} />}>
@@ -41,7 +43,7 @@ export function SelfPages({ page, onWorkspaceChange, onHome, onPage, onProject, 
       <header className="page-header"><h1>{t(page === 'personas' ? 'Personas' : 'Ideal life')}</h1></header>
       {error && <div role="alert" className="error">{t(error)}{!self && <button onClick={() => void load()}>{t('Retry')}</button>}</div>}
       {!self ? !error && <p role="status" className="feedback">{t('Loading projects.')}</p>
-        : page === 'personas' ? <Personas personas={self.personas} busy={busy} run={run} /> : <Life text={self.life} run={run} />}
+        : page === 'personas' ? <Personas personas={self.personas} busy={busy} run={run} /> : <Life text={self.life} run={work => run(work, true)} />}
     </main>
   </WorkspaceShell>;
 }

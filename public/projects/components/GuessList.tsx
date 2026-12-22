@@ -1,6 +1,6 @@
 import { t } from '../../workspace/locale.ts';
 import { useEffect, useRef } from 'react';
-import { LIST_LIMIT } from '../../../src/shared/book.ts';
+import { LIST_LIMIT, needsNumber } from '../../../src/shared/book.ts';
 import type { Guess } from '../../../src/shared/book.ts';
 import { CloseIcon, PlusIcon } from '../../today/components/Icons.tsx';
 
@@ -22,6 +22,7 @@ export function GuessList({ guesses, onChange }: { guesses: Guess[]; onChange(gu
     {line(guess, 'act', t('Because I do this'), index ? '' : t('For example: a first line that asks something'))}
     {line(guess, 'effect', t('this happens'), index ? '' : t('For example: people want to know the end'))}
     {line(guess, 'sign', t('and so I see'), index ? '' : t('A number: 30% stay until the end'))}
+    {needsNumber(guess.sign) && <p className="item-hint">{t('Without a number nobody can tell later whether you were right. What is it now, and what will you see?')}</p>}
     {list.length > 1 && <button type="button" className="icon-button" aria-label={t('Delete {0}', guess.act || index + 1)} title={t('Delete')} onClick={() => onChange(list.filter(item => item.id !== guess.id))}><CloseIcon /></button>}
   </section>)}
     {list.length < LIST_LIMIT && <button type="button" className="add-row" onClick={() => onChange([...list, blank()])}><PlusIcon />{t('Another guess')}</button>}

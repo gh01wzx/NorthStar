@@ -9,7 +9,7 @@ const markText: Record<DayMark, string> = { goal: 'Goal met', maintain: 'Maintai
   rest: 'Rest day', missed: 'Missed' };
 
 function ChartRecords({ rows }: { rows: [string, string][] }) {
-  return <details className="group-note"><summary>{t('Read chart values')}</summary>
+  return <details className="group-note" onClick={event => event.stopPropagation()}><summary>{t('Read chart values')}</summary>
     <dl className="more-list">{rows.map(([day, value]) => <div key={day}><dt>{day}</dt><dd>{value}</dd></div>)}</dl>
   </details>;
 }

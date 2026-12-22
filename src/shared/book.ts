@@ -1,13 +1,15 @@
 import { addDays, localDay } from './calendar.ts';
 import type { ProjectView } from './projects.ts';
+import { inOrder, without } from './stages.ts';
 
 // The book of a project: what the owner thought before it began, what happened, and what they made of
 // it. The first part is locked when the project starts, so that memory cannot rewrite it.
 
 // The way there, in the order it is done in. Until the start these are only words; then they become the
-// stages and steps of the project, and keep their ids.
+// stages and steps of the project. A stage may belong to another one: it is a part of what that one makes,
+// and comes before it. Paths saved before that have no `parent`.
 export interface PlanStep { id: string; title: string }
-export interface PlanStage { id: string; title: string; steps: PlanStep[] }
+export interface PlanStage { id: string; title: string; steps: PlanStep[]; parent?: string | null }
 // Because I did this, that happens, and so I see a number.
 export interface Guess { id: string; act: string; effect: string; sign: string }
 export interface Death { id: string; text: string }
@@ -76,7 +78,8 @@ const isOther = (item: Fields) => isId(item.id) && ['who', 'act', 'why'].every(k
 const isWay = (item: Fields) => isText(item.text, 500) && isText(item.why, 500) && typeof item.chosen === 'boolean';
 const isEarlier = (item: Fields) => isText(item.reason) && isText(item.expect) && inRange(item.confidence, 0, 100) && isList(item.ways, isWay)
   && isList(item.tests, test => isText(test.cause, 500) && isText(test.test, 500));
-const isStages = (value: unknown) => isList(value, stage => isId(stage.id) && isText(stage.title, 300) && isList(stage.steps, step => isId(step.id) && isText(step.title, 300)));
+const isStages = (value: unknown) => isList(value, stage => isId(stage.id) && isText(stage.title, 300) && isList(stage.steps, step => isId(step.id) && isText(step.title, 300))
+  && (stage.parent === undefined || stage.parent === null || isId(stage.parent)));
 export const isPath = (value: unknown): value is PlanStage[] => isStages(value);
 export function isAnswers(value: unknown): value is Answers {
   const item = fields(value);
@@ -87,11 +90,15 @@ export function isAnswers(value: unknown): value is Answers {
     && inRange(item.hours, 0.1, 100) && Array.isArray(item.habitIds) && item.habitIds.length <= 10 && item.habitIds.every(isId) && (item.until === null || isDay(item.until))
     && (item.others === undefined || isList(item.others, isOther)) && (item.earlier === null || isEarlier(fields(item.earlier)));
 }
-// The path without what was left empty. A stage that has steps but no name is named after the first one.
-export const cleanPath = (path: PlanStage[]): PlanStage[] => path.map(stage => {
-  const steps = stage.steps.map(step => ({ ...step, title: step.title.trim() })).filter(step => step.title);
-  return { ...stage, title: stage.title.trim() || steps[0]?.title || '', steps };
-}).filter(stage => stage.title);
+// The path without what was left empty, in the order it is done in. A stage that has steps but no name is
+// named after the first one. What belonged to an empty stage belongs to the next one up.
+export function cleanPath(path: PlanStage[]): PlanStage[] {
+  const named = path.map(stage => {
+    const steps = stage.steps.map(step => ({ ...step, title: step.title.trim() })).filter(step => step.title);
+    return { ...stage, title: stage.title.trim() || steps[0]?.title || '', steps };
+  });
+  return inOrder(named.filter(stage => !stage.title).reduce((kept, stage) => without(kept, stage.id), named));
+}
 export function cleanAnswers(value: Answers): Answers {
   const texts = (list: string[]) => list.map(text => text.trim()).filter(Boolean);
   const path = cleanPath(value.path), deaths = value.deaths.map(death => ({ ...death, text: death.text.trim() })).filter(death => death.text);
@@ -133,6 +140,8 @@ function fromEarlier(item: Fields): Partial<Answers> {
 // What has to be there before a project starts: what it will be, the way there, and one way it may fail.
 export const missingAnswers = (value: Answers, hasPath = false): ('want' | 'path' | 'deaths')[] =>
   [...(value.want.trim() ? [] : ['want' as const]), ...(hasPath || cleanPath(value.path).length ? [] : ['path' as const]), ...(value.deaths.some(death => death.text.trim()) ? [] : ['deaths' as const])];
+// What is expected to be seen, but without a number in it: then nobody can tell later whether it came.
+export const needsNumber = (text: string) => !!text.trim() && !/[\d\uff10-\uff19\u4e24\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341\u767e\u5343\u4e07\u534a]|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|half|twice|double|nobody|none)\b/i.test(text);
 // What the owner holds on to, each with what happens otherwise: what was chosen at the start, the ways of
 // failing nothing was found against, and what was added on the way. It stays in sight while the project runs.
 export interface Guard { rule: string; cause: string; persona: string; traitId: string | null }

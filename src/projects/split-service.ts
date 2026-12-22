@@ -36,7 +36,7 @@ export function createSplit(repository: ReturnType<typeof createSplitRepository>
       if (!Array.isArray(list) || !list.length || list.length > ROWS_LIMIT) throw new ProjectInputError('Write one to twelve rows.');
       const titles: unknown[] = list;
       if (kind === 'project') {
-        for (const title of titles) projects.insertMilestone({ id: nextId(), projectId, ...entityInput({ title }), finishedAt: null, createdAt: at });
+        for (const title of titles) projects.insertMilestone({ id: nextId(), projectId, parent: null, ...entityInput({ title }), finishedAt: null, createdAt: at });
       } else {
         const parent = kind === 'ticket' ? projects.findTicket(subject)! : null, milestoneId = parent?.milestoneId ?? subject;
         const before = projects.listTickets(projectId).filter(ticket => ticket.milestoneId === milestoneId).map(ticket => ticket.id);

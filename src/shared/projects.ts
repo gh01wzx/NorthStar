@@ -27,6 +27,8 @@ export interface Project {
 export interface Milestone {
   id: string;
   projectId: string;
+  // The stage it belongs to. Null when it is a part of the project itself.
+  parent: string | null;
   title: string;
   description: string;
   finishedAt: string | null;

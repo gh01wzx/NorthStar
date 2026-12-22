@@ -1,8 +1,9 @@
 import type { Project, Milestone, ProjectTicket, ProjectView } from '../shared/projects.ts';
 import type { ProjectRepository } from './repository.ts';
-import { entityInput, ideaInput, parentId, projectInput, ticketInput, ticketDetailsInput, prerequisiteInput, blockerInput, noteInput, ticketStatus, ProjectNotFoundError, ProjectInputError } from './validation.ts';
+import { entityInput, ideaInput, parentId, projectInput, ticketInput, ticketDetailsInput, prerequisiteInput, blockerInput, noteInput, ownerInput, ticketStatus, ProjectNotFoundError, ProjectInputError } from './validation.ts';
 import { canStartTicket, reachesTicket, unfinishedPrerequisites } from '../shared/dependencies.ts';
 import { inFront } from '../shared/path.ts';
+import { inOrder, moved, ownersFor, without } from '../shared/stages.ts';
 
 export type ProjectTransaction = <T>(operation: (now: Date) => T) => T;
 
@@ -23,12 +24,10 @@ export function createProjectService(repository: ProjectRepository, transaction:
   // What is on GitHub, or may be, is never removed here.
   const removable = (id: string) => !repository.findTicket(id)?.coding?.issueNumber && !repository.publicationLocked(id);
   return {
-    // One place earlier or later on the path.
+    // One place earlier or later, among the stages that belong to the same one.
     moveMilestone: (id: string, input: unknown): string => transaction(() => {
-      const { projectId } = milestoneOf(id), ids = repository.listMilestones(projectId).map(item => item.id);
-      const by = input && typeof input === 'object' && 'by' in input ? input.by : 0;
-      const from = ids.indexOf(id), to = by === 1 || by === -1 ? from + by : from;
-      if (to !== from && to >= 0 && to < ids.length) { ids.splice(to, 0, ...ids.splice(from, 1)); repository.orderMilestones(ids); }
+      const { projectId } = milestoneOf(id), by = input && typeof input === 'object' && 'by' in input ? input.by : 0;
+      if (by === 1 || by === -1) repository.orderMilestones(moved(repository.listMilestones(projectId), id, by).map(item => item.id));
       return projectId;
     }),
     // The owner closes a stage; finished steps alone do not, so there is time to look at what was done.
@@ -41,6 +40,9 @@ export function createProjectService(repository: ProjectRepository, transaction:
       const { projectId } = milestoneOf(id), tickets = repository.listTickets(projectId).filter(ticket => ticket.milestoneId === id);
       if (!tickets.every(ticket => removable(ticket.id))) throw new ProjectInputError('This stage has steps on GitHub, so it stays.');
       for (const ticket of tickets) repository.deleteTicket(ticket.id, now.toISOString());
+      // What it was made of stays, and belongs to the next one up.
+      const before = repository.listMilestones(projectId), after = without(before, id);
+      for (const stage of after) if (stage.parent !== before.find(item => item.id === stage.id)!.parent) repository.ownMilestone(stage.id, stage.parent);
       repository.deleteMilestone(id);
       return projectId;
     }),
@@ -115,11 +117,14 @@ export function createProjectService(repository: ProjectRepository, transaction:
       return id;
     }),
     editMilestone: (id: string, input: unknown): string => transaction(() => {
-      const value = entityInput(input);
-      const milestone = repository.findMilestone(id);
-      if (!milestone) throw new ProjectNotFoundError('Milestone not found.');
+      const value = entityInput(input), parent = ownerInput(input), { projectId, parent: before } = milestoneOf(id);
       repository.editMilestone(id, value);
-      return milestone.projectId;
+      if (parent !== undefined && parent !== before) {
+        if (parent !== null && !ownersFor(repository.listMilestones(projectId), id).some(stage => stage.id === parent)) throw new ProjectInputError('A stage cannot belong to itself or to one of its own parts.');
+        repository.ownMilestone(id, parent);
+        repository.orderMilestones(inOrder(repository.listMilestones(projectId)).map(item => item.id));
+      }
+      return projectId;
     }),
     editTicket: (id: string, input: unknown): string => transaction(now => {
       const value = ticketDetailsInput(input);
@@ -200,8 +205,12 @@ export function createProjectService(repository: ProjectRepository, transaction:
     addMilestone: (input: unknown): Milestone => transaction(now => {
       const projectId = parentId(input, 'projectId');
       if (!repository.findProject(projectId)) throw new ProjectNotFoundError('Project not found.');
-      const value = { id: nextId(), projectId, ...entityInput(input), finishedAt: null, createdAt: now.toISOString() };
+      const parent = ownerInput(input) ?? null;
+      if (parent && repository.findMilestone(parent)?.projectId !== projectId) throw new ProjectInputError('Choose a stage of this project.');
+      const value = { id: nextId(), projectId, parent, ...entityInput(input), finishedAt: null, createdAt: now.toISOString() };
       repository.insertMilestone(value);
+      // A part comes before the stage it belongs to.
+      if (parent) repository.orderMilestones(inOrder(repository.listMilestones(projectId)).map(item => item.id));
       return value;
     }),
     addTicket: (input: unknown): ProjectTicket => transaction(now => {

@@ -117,7 +117,7 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onPerso
       <p><strong>{t('The day you chose is here: {0}', dayText(view.book!.answers.until!))}</strong><span>{view.book!.answers.want}</span></p>
       <button type="button" className="secondary-button" disabled={state.busy} onClick={() => ask('gate')}>{t('Decide')}</button></div></section>}
     {!questions && stage && end === 'open' && <section className="stage-bar" aria-label={t('The stage you are in')}>
-      <p><strong>{staged ? t('Stage {0} · {1}', place.number, stage.title) : stage.title}</strong>{steps.length > 0 && <span>{place.done} / {steps.length}</span>}
+      <p><strong>{staged ? t('Stage {0} · {1}', place.number, stage.title) : stage.title}{place.owner && <small>{t('belongs to {0}', place.owner.title)}</small>}</strong>{steps.length > 0 && <span>{place.done} / {steps.length}</span>}
         {free.length > 0 && <button type="button" className="secondary-button" disabled={state.busy || asking !== null} onClick={() => void state.run(() => client.putIntoLater(stage.id), 'In Later. Give each one a day there.')}>{t('Put the stage into Personal')}</button>}</p>
       {steps.length > 0 && <StepStrip steps={steps} now={now} shown={asking ? null : shown} busy={state.busy || asking !== null} onPick={item => { setTyping(false); setPicked(item.id === now?.id || item.id === picked ? null : item.id); }} onAdd={() => show({ window: 'add' })} />}
       {(locked || view.effort.total > 0) && <p className="readout">
@@ -130,9 +130,9 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onPerso
     <div className="feedback-row"><p className="feedback" role="status" aria-live="polite">{!open && t(state.message)}</p></div>
     {last && !open && !asking && <FeelingLine key={last.id} view={view} step={last} state={state} onClose={() => setLast(null)} onUndo={() => void state.run(() => client.setStatus(last.id, 'backlog')).then(saved => { if (saved) setLast(null); })} />}
     {guessed && <ProjectDialog title={t('All of this is a guess')} onClose={() => setGuessed(false)}><div className="guess-reminder">
-      <p>{t('What you wrote is your guess and your idea of how things are. How it will really go, you do not know yet.')}</p>
       <p className="guess-truth">{t('Only doing it will tell.')}</p>
-      <div className="actions"><button type="button" className="primary" onClick={() => setGuessed(false)}>{t('Begin')}</button></div>
+      <p>{t('What you wrote is your guess and your idea of how things are. How it will really go, you do not know yet.')}</p>
+      <button type="button" className="primary" onClick={() => setGuessed(false)}>{t('Begin')}</button>
     </div></ProjectDialog>}
     {questions ? <BookQuestions key={project.id} view={view} state={state} today={today} onClose={view.milestones.length ? () => ask(null) : undefined} onLocked={() => setGuessed(true)} />
       : !view.milestones.length ? <RouteQuestions view={view} state={state} />
@@ -151,7 +151,7 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onPerso
           {view.log.some(entry => entry.kind === 'review') ? <button type="button" className="primary" onClick={() => read(true)}>{t('Read the book')}</button>
             : <button type="button" className="primary" onClick={() => ask('review')}>{t('Look back')}</button>}</div></section>
       : !stage ? null
-      : !steps.length ? <StageQuestions key={stage.id} view={view} stage={stage} state={state} />
+      : !steps.length ? <StageQuestions key={stage.id} view={view} stage={stage} state={state} onWhole={() => after ? void state.run(() => client.finishMilestone(stage.id, true), 'One stage further.') : leave()} />
       : shown ? <StepCard step={shown} number={steps.indexOf(shown) + 1} current={shown.id === now?.id} view={view} state={state} coding={project.coding} typing={typing} onDone={() => void finish(shown)} onFirst={() => setPicked(null)}
         onCut={() => show({ window: 'cut', id: shown.id })} onEdit={() => show({ window: 'step', id: shown.id })} onToday={onToday}
         onNext={steps[steps.indexOf(shown) + 1] ? () => { setTyping(true); setPicked(steps[steps.indexOf(shown) + 1]!.id); } : null} />

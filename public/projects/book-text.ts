@@ -5,6 +5,7 @@ import { effortAgainstPlan, guardsOf, verdictsOf } from '../../src/shared/book.t
 import type { Answers, Cause, Decision, Guard, Guess, Helped, LogEntry, Met, Other } from '../../src/shared/book.ts';
 import { localDay } from '../../src/shared/calendar.ts';
 import { stepsOf } from '../../src/shared/path.ts';
+import { parentOf } from '../../src/shared/stages.ts';
 import type { ProjectView, TrailEntry } from '../../src/shared/projects.ts';
 
 // The book of a project in words: its questions, and the whole of it as one text.
@@ -13,14 +14,14 @@ export const BOOK_QUESTIONS = ['want', 'path', 'guesses', 'deaths', 'holds', 'li
 export type BookQuestion = typeof BOOK_QUESTIONS[number];
 export const questionText: Record<BookQuestion, { title: string; hint: string }> = {
   want: { title: 'What are you going to do?', hint: 'A clear goal: one thing you can point at on the day it is done, with a number if you can.' },
-  path: { title: 'How will you get there? Walk backwards.', hint: 'The end is at the top. Below each stage, write what must be there first. Small steps: only the first stage needs them now.' },
+  path: { title: 'How will you get there? Take it apart.', hint: 'A stage is one thing you can point at, like a script or the sound. Its small steps, done in order, make it. Only the first stage needs them now.' },
   guesses: { title: 'What do you expect to happen?', hint: 'Because I do this, that happens, and so I see a number. At the end you put it beside what came.' },
   deaths: { title: 'If it fails, where may it die?', hint: 'Think backwards: how would it fail for sure? As many as you see.' },
   holds: { title: 'Who would do this with ease?', hint: 'Hold yourself to their standard: not their name, but what they do.' },
   life: { title: 'Does it help towards the life you want?', hint: 'A no is an answer too: then mind how much you give it.' },
   losses: { title: 'If it fails, what do you lose?', hint: 'If you cannot afford this, make it smaller first.' },
   means: { title: 'What do you have, and what is missing?', hint: 'Money, people, tools, material, skills. What is missing gets a step that solves it.' },
-  others: { title: 'If this is to succeed, who needs to do something? Why would they want to?', hint: 'Put yourself in their place and write your guess, one person a line. If it rests on you alone, skip this.' },
+  others: { title: 'If this is to succeed, who needs to do something? Why would they want to?', hint: 'Somebody you could name, not everybody. Put yourself in their place and guess. If it rests on you alone, skip this.' },
 };
 // Questions of earlier forms, and where what was added to them shows now.
 const formerQuestion: Record<string, BookQuestion> = { ways: 'path', bet: 'means', direction: 'deaths', effort: 'deaths' };
@@ -44,12 +45,16 @@ const ruleText = ({ persona, text, cause }: { persona: string; text: string; cau
 // 1.2 is the second step of the first stage.
 export const stepNumbers = (path: Answers['path']): { id: string; label: string }[] => path.flatMap((stage, index) => stage.steps.map((step, place) => ({ id: step.id, label: `${index + 1}.${place + 1} ${step.title}` })));
 export const lifeLine = ({ life, gain, helps }: Answers) => life === 'no' ? t('No, so I mind how much time and strength I give it.') : life === 'yes' ? gain && helps ? t('Yes. It brings me this: {0}, and that helps me: {1}', gain, helps) : [t('Yes.'), gain && t('It brings me: {0}', gain), helps && t('That helps me: {0}', helps)].filter(Boolean).join(' ') : '';
+const partNote = <Stage extends { id: string; title: string; parent?: string | null }>(stages: Stage[], stage: Stage) => {
+  const owner = parentOf(stages, stage);
+  return owner ? t(' (belongs to {0})', owner.title) : '';
+};
 // An answer as lines. Empty when nothing was written.
 export function answerLines(key: BookQuestion, value: Answers, view?: ProjectView): string[] {
   const steps = stepNumbers(value.path), verdicts = view ? verdictsOf(view.log) : {};
   const lines = ({
     want: [value.want],
-    path: value.path.flatMap((stage, index) => [`${index + 1}. ${stage.title}`, ...stage.steps.map((step, place) => step.title && ` ${index + 1}.${place + 1} ${step.title}`)]),
+    path: value.path.flatMap((stage, index) => [`${index + 1}. ${stage.title}` + partNote(value.path, stage), ...stage.steps.map((step, place) => step.title && ` ${index + 1}.${place + 1} ${step.title}`)]),
     guesses: value.guesses.map(guess => guessText(guess) + (verdicts[guess.id] ? t(' → {0}', verdictText(verdicts[guess.id]!)) : '')),
     others: (value.others ?? []).map(other => otherText(other) + (verdicts[other.id] ? t(' → {0}', verdictText(verdicts[other.id]!)) : '')),
     deaths: value.deaths.map(death => death.text),
@@ -64,11 +69,11 @@ export function answerLines(key: BookQuestion, value: Answers, view?: ProjectVie
   } satisfies Record<BookQuestion, (string | null)[]>)[key];
   return lines.map(line => line?.trimEnd() ?? '').filter(Boolean);
 }
-const verdictText = ({ seen, holds }: { seen: string; holds: boolean }) => t(holds ? 'It came true' : 'It did not come true') + (seen ? t(': ') + seen : '');
+export const verdictText = ({ seen, holds }: { seen: string; holds: boolean }) => t(holds ? 'It came true' : 'It did not come true') + (seen ? t(': ') + seen : '');
 // What an earlier form of the questions asked and this one does not.
 export const earlierLines = ({ earlier }: Answers): string[] => !earlier ? [] : [earlier.reason && t('For: {0}', earlier.reason), ...earlier.ways.map(way => (way.chosen ? '✓ ' : '✕ ') + way.text + (way.why && t(', because {0}', way.why))),
   earlier.expect && t('I expect: {0}', earlier.expect), earlier.confidence === null ? '' : t('How sure: {0}', earlier.confidence + '%'), ...earlier.tests.map(({ cause, test }) => [cause, t('Tested early by: {0}', test)].filter(Boolean).join(' → '))].filter((line): line is string => !!line);
-const habitTitles = (view: ProjectView) => (view.habitChoices ?? []).filter(item => view.book?.answers.habitIds.includes(item.id)).map(item => item.title).join(', ');
+export const habitTitles = (view: ProjectView) => (view.habitChoices ?? []).filter(item => view.book?.answers.habitIds.includes(item.id)).map(item => item.title).join(', ');
 export const rulesOf = (view: ProjectView): Guard[] => view.book?.lockedAt ? guardsOf(view.book.answers, view.log).filter(guard => guard.rule) : [];
 // What came out of the steps of a stage so far.
 export const resultLines = (view: ProjectView, stageId: string) => stepsOf(view, stageId).filter(step => step.result).map(step => step.title + t(': ') + step.result.replace(/\s*\n\s*/g, ' / '));
@@ -104,6 +109,8 @@ export function entryLines(view: ProjectView, entry: LogEntry): string[] {
 export function trailLines(view: ProjectView, trail: TrailEntry[]): { at: string; text: string }[] {
   // What the lock itself made, the path and the goal, is the plan and no change of it.
   const since = view.book?.lockedAt ? new Date(Date.parse(view.book.lockedAt) + 5000).toISOString() : '', stage = (id: unknown) => view.milestones.find(item => item.id === id)?.title;
+  // A stage that comes in, goes, or changes what it belongs to shifts the others. They did not move themselves.
+  const shifts = trail.filter(({ subject, change, before, after }) => subject === 'stage' && (change !== 'edit' || (before?.parent ?? null) !== (after?.parent ?? null))).map(entry => Date.parse(entry.at));
   return trail.filter(entry => entry.at >= since).flatMap(({ subject, change, before, after, at }) => {
     const was = (key: string) => before?.[key], now = (key: string) => after?.[key], title = String(now('title') ?? was('title') ?? '');
     const lines: string[] = [];
@@ -117,7 +124,9 @@ export function trailLines(view: ProjectView, trail: TrailEntry[]): { at: string
       if (change === 'remove') lines.push(t('A stage was deleted: {0}', title));
       if (change === 'edit') {
         if (was('title') !== now('title')) lines.push(t('A stage was renamed: {0} → {1}', String(was('title')), String(now('title'))));
-        if (was('position') !== now('position')) lines.push(t('A stage moved: {0}', title));
+        const owner = (now('parent') ?? null) as string | null;
+        if ((was('parent') ?? null) !== owner) lines.push(owner ? t('A stage belongs to another one now: {0} → {1}', title, stage(owner) ?? '') : t('A stage stands on its own now: {0}', title));
+        else if (was('position') !== now('position') && !shifts.some(shift => Math.abs(shift - Date.parse(at)) < 500)) lines.push(t('A stage moved: {0}', title));
         if (!was('finished') && now('finished')) lines.push(t('A stage was passed: {0}', title));
         if (was('finished') && !now('finished')) lines.push(t('A stage was opened again: {0}', title));
       }
@@ -159,7 +168,7 @@ export function bookText(view: ProjectView, today: string, trail: TrailEntry[] =
     const earlier = earlierLines(answers);
     if (earlier.length) lines.push('### ' + t('Asked by an earlier form'), '', ...earlier.map(line => '- ' + line), '');
   }
-  part(t('The path'), view.milestones.flatMap((stage, index) => [`${index + 1}. ${stage.title}` + (stage.description ? ` (${stage.description})` : '') + (stage.finishedAt ? ' ✓ ' + dayOf(stage.finishedAt) : ''),
+  part(t('The path'), view.milestones.flatMap((stage, index) => [`${index + 1}. ${stage.title}` + partNote(view.milestones, stage) + (stage.description ? ` (${stage.description})` : '') + (stage.finishedAt ? ' ✓ ' + dayOf(stage.finishedAt) : ''),
     ...stepsOf(view, stage.id).map(step => `   - ${step.title}` + (step.doneAt ? ' ✓ ' + dayOf(step.doneAt) : '') + (step.result ? t(': ') + step.result.replace(/\s*\n\s*/g, ' / ') : '')),
     ...view.log.filter(entry => entry.kind === 'fact' && entry.milestoneId === stage.id).map(entry => `   - ${t('Found')}${t(': ')}${entryLines(view, entry).join(' — ')}`)]));
   part(t('What happened'), view.log.filter(isStory).map(dated));

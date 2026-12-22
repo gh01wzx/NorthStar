@@ -1,5 +1,6 @@
 import { endOf, verdictsOf } from '../shared/book.ts';
 import { stepsOf } from '../shared/path.ts';
+import { parentOf } from '../shared/stages.ts';
 import type { Persona } from '../shared/personas.ts';
 import type { ProjectView, TrailEntry } from '../shared/projects.ts';
 
@@ -34,7 +35,7 @@ export function projectTables(views: ProjectView[], trails: Record<string, Trail
       for (const other of a.others ?? []) row('needed', [other.who, other.act, other.why].join(' | '), { came: verdicts[other.id] ? verdicts[other.id]!.holds ? 'yes' : 'no' : '', seen: words(verdicts[other.id]?.seen) });
       for (const stage of a.path) row('plannedStage', stage.title, { came: String(stage.steps.length) + ' steps' });
     }
-    view.milestones.forEach((stage, index) => stages.push({ project: id, stage: index + 1, title: words(stage.title), created: stage.createdAt, finished: stage.finishedAt ?? '' }));
+    view.milestones.forEach((stage, index) => stages.push({ project: id, stage: index + 1, partOf: place(parentOf(view.milestones, stage)?.id ?? null), title: words(stage.title), created: stage.createdAt, finished: stage.finishedAt ?? '' }));
     for (const step of all) steps.push({ project: id, stage: place(step.milestoneId), step: stepNumber.get(step.id) ?? '', title: words(step.title), status: step.status, created: step.createdAt,
       started: step.startedAt ?? '', done: step.doneAt ?? '', minutesNoted: noted(step.id) || '', result: words(step.result) });
     for (const entry of view.log) {
@@ -50,7 +51,7 @@ export function projectTables(views: ProjectView[], trails: Record<string, Trail
   return {
     'projects.csv': [projects, ['id', 'title', 'goal', 'created', 'locked', 'until', 'hoursPerWeek', 'helpsIdealLife', 'state', 'archived', 'lastActive', 'stages', 'stagesFinished', 'steps', 'stepsDone', 'minutes']],
     'project-answers.csv': [answers, ['project', 'question', 'persona', 'text', 'came', 'seen']],
-    'project-stages.csv': [stages, ['project', 'stage', 'title', 'created', 'finished']],
+    'project-stages.csv': [stages, ['project', 'stage', 'partOf', 'title', 'created', 'finished']],
     'project-steps.csv': [steps, ['project', 'stage', 'step', 'title', 'status', 'created', 'started', 'done', 'minutesNoted', 'result']],
     'project-log.csv': [log, ['project', 'at', 'kind', 'stage', 'step', 'decision', 'data']],
     'project-changes.csv': [changes, ['project', 'at', 'subject', 'change', 'before', 'after']],

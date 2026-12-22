@@ -13,6 +13,7 @@ import { analysisNote } from '../note-text.ts';
 import { projectClient as client } from '../useProject.ts';
 import type { ProjectController } from '../useProject.ts';
 import { Facts, PasteBox } from './AiHelp.tsx';
+import { AnswerView } from './AnswerView.tsx';
 import { PersonaTags } from './PersonaTags.tsx';
 import { ProjectDialog } from './ProjectDialog.tsx';
 
@@ -51,9 +52,9 @@ export function BookPage({ view, today, state, onPersonas, onClose }: { view: Pr
         const facts = of('fact').filter(entry => entry.kind === 'fact' && !entry.milestoneId && questionOf(entry.data.question) === key);
         // A book of an earlier form shows only what it has.
         if (answers.earlier && !lines.length && !more.length && !facts.length) return null;
-        return <article key={key} className="book-answer">
-          <h3>{t(questionText[key].title)}{view.book?.lockedAt && <button type="button" className="icon-button" disabled={state.busy} aria-label={t('Add to: {0}', t(questionText[key].title))} title={t('Add to it')} onClick={() => { setAdding(adding === key ? null : key); setText(''); }}><PlusIcon /></button>}</h3>
-          {lines.length ? lines.map((line, index) => <p key={index}>{line}</p>) : <p className="review-note">{t('Left open.')}</p>}
+        return <article key={key} className="answer" data-question={key}>
+          <h3>{t(questionText[key].title)}</h3>{view.book?.lockedAt && <button type="button" className="icon-button" disabled={state.busy} aria-label={t('Add to: {0}', t(questionText[key].title))} title={t('Add to it')} onClick={() => { setAdding(adding === key ? null : key); setText(''); }}><PlusIcon /></button>}
+          {lines.length ? <AnswerView question={key} answers={answers} view={view} /> : <p className="answer-empty">{t('Left open.')}</p>}
           {more.map(entry => <p key={entry.id} className="book-more"><span>{t('Added on {0}', dayOf(entry.at))}</span>{entryLines(view, entry).join(' ')}</p>)}
           <Facts facts={facts} state={state} />
           {adding === key && <form className="step-form" onSubmit={event => {
@@ -65,7 +66,7 @@ export function BookPage({ view, today, state, onPersonas, onClose }: { view: Pr
           </form>}
         </article>;
       })}
-      {earlierLines(answers).length > 0 && <article className="book-answer"><h3>{t('Asked by an earlier form')}</h3>{earlierLines(answers).map((line, index) => <p key={index}>{line}</p>)}</article>}
+      {earlierLines(answers).length > 0 && <article className="answer"><h3>{t('Asked by an earlier form')}</h3>{earlierLines(answers).map((line, index) => <p key={index}>{line}</p>)}</article>}
     </section>}
     {view.tickets.some(step => step.result) && <section className="book-part glass" aria-label={t('Results')}><h2>{t('Results')}</h2>
       <ul className="book-log">{view.tickets.filter(step => step.result).map(step => <li key={step.id}><time>{step.title}</time><div><p>{step.result}</p></div></li>)}</ul></section>}

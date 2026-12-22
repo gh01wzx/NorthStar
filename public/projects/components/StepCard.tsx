@@ -34,9 +34,8 @@ function Details({ step, view, state, typing, onNext }: { step: ProjectTicket; v
   const [first, setFirst] = useState(step.firstStep);
   const [done, setDone] = useState(step.acceptanceCriteria);
   const [result, setResult] = useState(step.result);
-  const [resultBase, setResultBase] = useState(step.result);
   const [latestResult, setLatestResult] = useState<string>();
-  const savingResult = useRef(false);
+  const resultBase = useRef(step.result), waitingResult = useRef<string | null>(null);
   const saved = useRef({ first: step.firstStep, done: step.acceptanceCriteria, result: step.result });
   // Changed elsewhere, in the window of the step or in Today: the lines follow.
   useEffect(() => {
@@ -44,9 +43,9 @@ function Details({ step, view, state, typing, onNext }: { step: ProjectTicket; v
     const before = saved.current;
     if (now.first !== before.first) setFirst(value => value.trim() === before.first ? now.first : value);
     if (now.done !== before.done) setDone(value => value.trim() === before.done ? now.done : value);
-    if (now.result !== before.result && result.trim() === resultBase && !savingResult.current) {
+    if (now.result !== before.result && result.trim() === resultBase.current && waitingResult.current === null) {
       setResult(now.result);
-      setResultBase(now.result);
+      resultBase.current = now.result;
     }
     saved.current = now;
   }, [step.firstStep, step.acceptanceCriteria, step.result]);
@@ -59,20 +58,24 @@ function Details({ step, view, state, typing, onNext }: { step: ProjectTicket; v
       return next;
     });
   }
-  async function saveResult() {
+  // Like the two lines above it: a save that fails stays a draft, and Retry or the next action tries it again.
+  function saveResult() {
     const text = result.trim();
-    if (text === resultBase || latestResult !== undefined || savingResult.current) return;
-    savingResult.current = true;
-    try {
-      const saved = await state.run(async () => {
-        try { return await client.setResult(step.id, text, resultBase); }
-        catch (failure) {
-          if (failure instanceof WorkspaceConflict && typeof failure.current === 'string') setLatestResult(failure.current);
-          throw failure;
-        }
-      });
-      if (saved) setResultBase(text);
-    } finally { savingResult.current = false; }
+    if (text === (waitingResult.current ?? resultBase.current) || latestResult !== undefined) return;
+    waitingResult.current = text;
+    void state.keep(async () => {
+      const settled = () => { if (waitingResult.current === text) waitingResult.current = null; };
+      try {
+        const next = await client.setResult(step.id, text, resultBase.current);
+        resultBase.current = text; settled();
+        return next;
+      } catch (failure) {
+        if (!(failure instanceof WorkspaceConflict && typeof failure.current === 'string')) throw failure;
+        // Written somewhere else meanwhile: the owner chooses, so nothing waits for another try.
+        setLatestResult(failure.current); settled();
+        return await client.read(step.projectId);
+      }
+    });
   }
   const choices = view.habitChoices ?? [];
   return <form ref={form} className="step-details" aria-label={t('About this step')} onSubmit={event => { event.preventDefault(); saveText(); saveResult(); onNext?.(); }} onKeyDown={event => {
@@ -84,8 +87,8 @@ function Details({ step, view, state, typing, onNext }: { step: ProjectTicket; v
   }}>
     <label><span>{t('Start with')}</span><input maxLength={500} value={first} disabled={fixed} placeholder={t('The first move of the hand: open the page and search')} onChange={event => setFirst(event.target.value)} onBlur={saveText} /></label>
     <label><span>{t('Done when')}</span><input maxLength={2000} value={done} disabled={fixed} placeholder={t('What you can see then: five titles in the note')} onChange={event => setDone(event.target.value)} onBlur={saveText} /></label>
-    <label><span>{t('Result')}</span><textarea rows={result.includes('\n') ? 3 : 1} maxLength={4000} value={result} placeholder={t('What came out of it goes here: text, a link, a number')} onChange={event => setResult(event.target.value)} onBlur={() => void saveResult()} /></label>
-    {latestResult !== undefined && <NoteConflict latest={latestResult} onMerge={() => { setResultBase(latestResult); setLatestResult(undefined); state.clearError(); }} />}
+    <label><span>{t('Result')}</span><textarea rows={result.includes('\n') ? 3 : 1} maxLength={4000} value={result} placeholder={t('What came out of it goes here: text, a link, a number')} onChange={event => setResult(event.target.value)} onBlur={saveResult} /></label>
+    {latestResult !== undefined && <NoteConflict latest={latestResult} onMerge={() => { resultBase.current = latestResult; setLatestResult(undefined); state.clearError(); }} />}
     {!fixed && choices.length > 0 && <label><span>{t('By a habit')}</span><select value={habit?.id ?? ''} onChange={event => void state.run(() => client.setHabit(step.id, event.target.value || null, event.target.value === habit?.id ? habit.target : null))}>
       <option value="">{t('None')}</option>{choices.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>}
   </form>;

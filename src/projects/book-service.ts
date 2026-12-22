@@ -4,6 +4,7 @@ import type { HabitChoice } from '../shared/projects.ts';
 import { localDay } from '../shared/calendar.ts';
 import { mondayOf } from '../shared/insights.ts';
 import { inFront } from '../shared/path.ts';
+import { parentOf } from '../shared/stages.ts';
 import type { Personas } from './personas-service.ts';
 import type { ProjectRepository } from './repository.ts';
 import type { ProjectTransaction } from './service.ts';
@@ -20,18 +21,23 @@ export function createBooks(repository: ReturnType<typeof createBookRepository>,
     if (!projects.findProject(id)) throw new ProjectNotFoundError('Project not found.');
     return id;
   }
-  const step = (projectId: string, milestoneId: string, title: string, at: string): string => {
-    const id = nextId();
+  const step = (projectId: string, milestoneId: string, title: string, at: string, id = nextId()): string => {
     projects.insertTicket({ id, projectId, milestoneId, title: title.slice(0, 300), description: '', acceptanceCriteria: '', firstStep: '', minutes: null,
       status: 'backlog', blockReason: '', executionMode: 'manual', createdAt: at, updatedAt: at, result: '', startedAt: null, doneAt: null });
     return id;
   };
   // Makes the stages and steps of a path. The path that comes back names them by their new ids.
-  const build = (projectId: string, path: PlanStage[], at: string): PlanStage[] => path.map(stage => {
-    const id = nextId();
-    projects.insertMilestone({ id, projectId, title: stage.title, description: '', finishedAt: null, createdAt: at });
-    return { id, title: stage.title, steps: stage.steps.map(({ title }) => ({ id: step(projectId, id, title, at), title })) };
-  });
+  // Every id is chosen first, because a part is made before the stage it belongs to.
+  function build(projectId: string, path: PlanStage[], at: string): PlanStage[] {
+    const made = path.map(({ title, steps }) => ({ id: nextId(), title, steps: steps.map(item => ({ id: nextId(), title: item.title })) }));
+    const idOf = (id: string | undefined) => made[path.findIndex(stage => stage.id === id)]?.id ?? null;
+    const stages = made.map((stage, index) => ({ ...stage, parent: idOf(parentOf(path, path[index]!)?.id) }));
+    for (const { id, title, steps, parent } of stages) {
+      projects.insertMilestone({ id, projectId, parent, title, description: '', finishedAt: null, createdAt: at });
+      for (const item of steps) step(projectId, id, item.title, at, item.id);
+    }
+    return stages;
+  }
   // What was written becomes real: the path its stages and steps, the rules lines of their personas.
   function begin(projectId: string, answers: Answers, at: string): Answers {
     const source = projects.findProject(projectId)!.title, existing = projects.listMilestones(projectId).length > 0;

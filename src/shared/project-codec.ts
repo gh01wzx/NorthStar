@@ -18,7 +18,7 @@ function project(value: unknown): value is Project {
 }
 function milestone(value: unknown): value is Milestone {
   return record(value) && typeof value.id === 'string' && typeof value.title === 'string' && typeof value.description === 'string'
-    && typeof value.projectId === 'string' && (value.finishedAt === null || timestamp(value.finishedAt)) && timestamp(value.createdAt);
+    && typeof value.projectId === 'string' && (value.parent === null || typeof value.parent === 'string') && (value.finishedAt === null || timestamp(value.finishedAt)) && timestamp(value.createdAt);
 }
 function idea(value: unknown): value is ProjectIdea {
   return record(value) && typeof value.id === 'string' && (value.milestoneId === null || typeof value.milestoneId === 'string')

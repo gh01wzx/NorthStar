@@ -38,13 +38,12 @@ export async function questions(page: Page, label: string) {
   const next = async (title: string) => { await card.locator('.actions .primary').click(); await heading(title); };
   return { card, heading, next, finish: () => card.locator('.actions .primary').click(), pick: (name: string) => card.locator('.chip').filter({ hasText: name }).first().click() };
 }
-// Written from the end, saved in the order it is done in. A stage may already have its steps.
+// The stages in the order they are done in. A stage may already have its steps.
 export async function fillPath(card: Locator, stages: { title: string; steps?: string[] }[]) {
   const stage = (index: number) => card.getByRole('textbox', { name: 'Stage ' + index, exact: true });
-  await stage(2).fill(stages.at(-1)!.title);
-  for (const [index, { title }] of [...stages].reverse().slice(1).entries()) {
-    if (index) await card.getByRole('button', { name: 'And before that', exact: true }).click();
-    await stage(1).fill(title);
+  for (const [index, { title }] of stages.entries()) {
+    if (index) await card.getByRole('button', { name: 'Another stage', exact: true }).click();
+    await stage(index + 1).fill(title);
   }
   for (const [index, { steps = [] }] of stages.entries()) {
     for (const [place, title] of steps.entries()) {
@@ -53,7 +52,16 @@ export async function fillPath(card: Locator, stages: { title: string; steps?: s
       await row.fill(title);
     }
   }
-  await card.locator('.question-recall').filter({ hasText: stages.map(item => item.title).join(' \u2192 ') }).waitFor();
+  await card.locator('.question-recall').filter({ hasText: stages.map((item, index) => `${index + 1} ${item.title}`).join(' \u2192 ') }).waitFor();
+}
+// The last two pages of the start: who else it needs, and every answer once more. Then the reminder that all of it is a guess.
+async function lockBook(page: Page, { next, finish }: Awaited<ReturnType<typeof questions>>) {
+  await next('If this is to succeed, who needs to do something? Why would they want to?');
+  await next('Look it over before you start');
+  await finish();
+  const reminder = page.getByRole('dialog', { name: 'All of this is a guess', exact: true });
+  await reminder.getByRole('button', { name: 'Begin', exact: true }).click();
+  await reminder.waitFor({ state: 'hidden' });
 }
 export async function beginStage(page: Page, steps: string[]) {
   const { card, finish } = await questions(page, 'Begin this stage');
@@ -91,19 +99,20 @@ export async function newProject(page: Page, title: string, goal: string, stages
   await window.getByRole('textbox', { name: 'What do you want to get done?', exact: true }).fill(title);
   await window.getByRole('button', { name: 'Think it through', exact: true }).click();
   await page.getByRole('heading', { name: title, exact: true }).waitFor();
-  const { card, next, finish } = await questions(page, 'Before the start');
+  const start = await questions(page, 'Before the start'), { card, next } = start;
   await card.getByRole('textbox', { name: 'What are you going to do?', exact: true }).fill(goal);
-  await next('How will you get there? Walk backwards.');
+  await next('How will you get there? Take it apart.');
   await fillPath(card, stages);
   await next('What do you expect to happen?');
   await card.getByRole('button', { name: 'Skip', exact: true }).click();
   await card.getByRole('heading', { name: 'If it fails, where may it die?', exact: true }).waitFor();
   for (const question of ['Who would do this with ease?', 'Does it help towards the life you want?', 'If it fails, what do you lose?', 'What do you have, and what is missing?']) await next(question);
+  await next('If this is to succeed, who needs to do something? Why would they want to?'); await next('Look it over before you start');
   assert.equal(await card.locator('.actions .primary').isDisabled(), true, 'How it may fail has to be thought about.');
-  for (let back = 0; back < 4; back++) await card.getByRole('button', { name: 'Previous', exact: true }).click();
+  for (let back = 0; back < 6; back++) await card.getByRole('button', { name: 'Previous', exact: true }).click();
   await card.getByRole('textbox', { name: 'It may die here 1', exact: true }).fill('I never begin');
   for (const question of ['Who would do this with ease?', 'Does it help towards the life you want?', 'If it fails, what do you lose?', 'What do you have, and what is missing?']) await next(question);
-  await finish();
+  await lockBook(page, start);
 }
 
 /** Takes one project along its path: stages, steps, cutting, waiting, ideas, Today, and code. No AI app is opened and nothing is sent. */
@@ -145,11 +154,11 @@ export async function exerciseProjectUI(page: Page, homeScreenshot?: string, pat
   await window.getByRole('textbox', { name: 'The very first move', exact: true }).fill('Open a note');
   await window.getByRole('textbox', { name: 'Done when', exact: true }).fill('Five lines');
   await window.getByRole('button', { name: '15 min', exact: true }).click();
-  await page.route('**/api/project-tickets/*/details', route => route.fulfill({ status: 500, json: { error: 'Could not save local data. Try again.' } }));
+  await page.route('**/api/project-tickets/*/edit', route => route.fulfill({ status: 500, json: { error: 'Could not save local data. Try again.' } }));
   await window.getByRole('button', { name: 'Save', exact: true }).click();
   await window.getByRole('alert').filter({ hasText: 'Could not save local data.' }).waitFor();
   assert.equal(await window.getByRole('textbox', { name: 'The very first move', exact: true }).inputValue(), 'Open a note');
-  await page.unroute('**/api/project-tickets/*/details');
+  await page.unroute('**/api/project-tickets/*/edit');
   await window.getByRole('button', { name: 'Save', exact: true }).click();
   await window.waitFor({ state: 'hidden' });
   await page.waitForFunction(() => document.querySelector<HTMLInputElement>('.step-details input')?.value === 'Open a note');
@@ -190,8 +199,12 @@ export async function exerciseProjectUI(page: Page, homeScreenshot?: string, pat
   await page.getByRole('status').filter({ hasText: 'Noted.' }).waitFor();
   assert.equal(await page.getByText('Begin with the tower', { exact: true }).count(), 0);
 
-  // The whole path: rename, order, remove, add.
+  // The whole path: what belongs to what, rename, order, remove, add.
   const map = await openWindow(page, 'The whole path', 'The whole path');
+  await map.locator('.map-parts').getByRole('button', { name: 'Edit Write', exact: true }).click();
+  await map.getByRole('combobox', { name: 'Belongs to', exact: true }).selectOption({ label: 'The project itself' });
+  await map.getByRole('button', { name: 'Save', exact: true }).click();
+  await map.locator('.map-parts').waitFor({ state: 'detached' });
   await map.getByRole('button', { name: 'Move up Publish', exact: true }).click();
   await map.getByRole('button', { name: 'Edit Publish', exact: true }).click();
   await map.getByRole('textbox', { name: 'Name of the stage', exact: true }).fill('Show it');
@@ -296,9 +309,9 @@ async function exerciseAutosaveUI(page: Page, project: string, title: string): P
   await first.fill(saved.firstStep); await first.blur(); await restored;
 }
 
-/** Eight questions, one at a time, with a save that fails. Locked answers stay; a line can be added. */
+/** Nine questions, one at a time, with a save that fails. Locked answers stay; a line can be added. */
 async function exerciseBookUI(page: Page, title: string): Promise<void> {
-  const { card, heading, next, finish, pick } = await questions(page, 'Before the start');
+  const start = await questions(page, 'Before the start'), { card, heading, next, pick } = start;
   const line = (name: string) => card.getByRole('textbox', { name, exact: true });
   await heading('What are you going to do?');
   const primary = card.locator('.actions .primary');
@@ -308,19 +321,26 @@ async function exerciseBookUI(page: Page, title: string): Promise<void> {
   await want.fill('Ten minutes, online');
   await card.getByRole('alert').filter({ hasText: 'Could not save local data.' }).waitFor();
   await page.unroute('**/api/projects/*/book');
-  await next('How will you get there? Walk backwards.');
-  // The end of the path is the goal, until the owner shortens it.
-  assert.equal(await line('Stage 2').inputValue(), 'Ten minutes, online');
+  await next('How will you get there? Take it apart.');
+  // The goal stands over the path: the stages together are all of it.
+  await card.locator('.path-goal').filter({ hasText: 'Ten minutes, online' }).waitFor();
   await card.getByRole('button', { name: 'Previous', exact: true }).click();
   await heading('What are you going to do?');
   assert.equal(await want.inputValue(), 'Ten minutes, online');
-  await next('How will you get there? Walk backwards.');
+  await next('How will you get there? Take it apart.');
   await fillPath(card, [{ title: 'Read', steps: ['Find the library'] }, { title: 'Write' }, { title: 'Record' }, { title: 'Publish' }]);
-  // Enter leads from a stage to its steps, and from an empty step to the stage before.
+  // What was written is saved without greying out the page or taking the cursor away.
+  await line('Stage 4').focus(); await page.waitForTimeout(1500);
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Stage 4');
+  // Enter leads from a stage to its steps, and from an empty step to the next stage.
   await line('Stage 2').press('Enter'); await page.keyboard.type('Write the first line'); await page.keyboard.press('Enter');
   await page.keyboard.press('Enter');
-  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Stage 1');
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Stage 3');
   await card.getByRole('button', { name: 'Delete Write the first line', exact: true }).click();
+  // The text is a part of the recording, so it stands inside it and still comes first.
+  await card.getByRole('region', { name: 'Stage 2', exact: true }).getByRole('combobox', { name: 'Belongs to', exact: true }).selectOption({ label: 'Record' });
+  await card.getByRole('region', { name: 'Stage 3', exact: true }).getByRole('region', { name: 'Stage 2', exact: true }).waitFor();
+  assert.deepEqual([await line('Stage 2').inputValue(), await line('Stage 3').inputValue()], ['Write', 'Record']);
   await next('What do you expect to happen?');
   await line('Because I do this').fill('A first line that asks'); await line('this happens').fill('people stay'); await line('and so I see').fill('30% to the end');
   await card.getByRole('button', { name: 'Another guess', exact: true }).click();
@@ -342,7 +362,7 @@ async function exerciseBookUI(page: Page, title: string): Promise<void> {
   const habit = card.getByRole('region', { name: 'Make a new daily habit for it', exact: true });
   assert.equal(await habit.getByRole('spinbutton', { name: 'Minutes a day', exact: true }).inputValue(), '25');
   await habit.getByRole('textbox', { name: 'Habit', exact: true }).fill('Work on the video');
-  await habit.getByRole('textbox', { name: 'On a bad day, only two minutes of it', exact: true }).fill('Open the draft');
+  await habit.getByRole('textbox', { name: 'Way in: the first small move', exact: true }).fill('Open the draft');
   await habit.getByRole('button', { name: 'Make the habit', exact: true }).click();
   await habit.waitFor({ state: 'hidden' });
   assert.equal(await card.getByRole('button', { name: 'Work on the video', exact: true }).getAttribute('aria-pressed'), 'true');
@@ -353,17 +373,18 @@ async function exerciseBookUI(page: Page, title: string): Promise<void> {
   assert.deepEqual((await solve.locator('option').allTextContents()).slice(0, 3), ['Choose a step', '1.1 Find the library', '+ A new step in: 1 Read']);
   await solve.selectOption({ label: '+ A new step in: 3 Record' });
   await line('Name of the new step').fill('Borrow a microphone');
-  await finish();
+  await lockBook(page, start);
   await page.getByRole('status').filter({ hasText: 'Locked.' }).waitFor();
   const view = await readProject(page, title), { answers, lockedAt } = view.book!, borrow = view.tickets.find(step => step.title === 'Borrow a microphone')!;
   assert.deepEqual([lockedAt !== null, answers.guesses.map(guess => guess.sign), answers.deaths.map(death => death.text), answers.personas, answers.holds.map(hold => [hold.text, hold.persona]), answers.life, answers.losses, answers.hours, answers.habitIds.length, answers.have],
     [true, ['30% to the end'], ['It is all <b>facts</b>', 'I only collect material'], ['Professional writer'], [['Begins every part with a story', 'Professional writer']], 'yes', ['A month of evenings'], 3, 1, ['A camera']]);
   assert.deepEqual([view.milestones.map(stage => stage.title), answers.lacks.map(lack => lack.stepId), view.milestones.find(stage => stage.id === borrow.milestoneId)!.title], [['Read', 'Write', 'Record', 'Publish'], [borrow.id], 'Record']);
+  assert.deepEqual(view.milestones.map(stage => view.milestones.find(item => item.id === stage.parent)?.title ?? null), [null, 'Record', null, null]);
   // Who it is done like is on every page of it.
   await page.locator('.persona-tag').filter({ hasText: 'Professional writer' }).waitFor();
   await page.locator('.project-header').getByRole('button', { name: 'The book', exact: true }).click();
   await page.locator('.persona-tag').filter({ hasText: 'Professional writer' }).waitFor();
-  await page.getByText('Missing: A microphone \u2192 3.1 Borrow a microphone', { exact: true }).waitFor();
+  await page.locator('.answer-chain').filter({ hasText: 'A microphone' }).filter({ hasText: '3.1 Borrow a microphone' }).waitFor();
   await page.getByRole('button', { name: 'Add to: What are you going to do?', exact: true }).click();
   await page.getByRole('textbox', { name: 'Add to it', exact: true }).fill('Someone who knows nothing about it');
   await page.getByRole('button', { name: 'Write it down', exact: true }).click();

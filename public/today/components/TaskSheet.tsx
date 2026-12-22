@@ -220,6 +220,11 @@ function SheetForm({ request, today, busy, reward, anchors, identities, habits, 
     <p className="group-note">{t("The first small move that starts it, so small it needs no decision, like putting on running shoes. Once you are in, the rest tends to follow. Each day the habit card shows only this.")}</p>
   </section>;
 
+  // The kinds to choose from here. A single one is no choice, so nothing is shown for it.
+  const kindChoices = kinds.filter(item => {
+    if (editing) return series ? item.value !== 'once' : item.value === 'once';
+    return guided ? item.value === 'checkoff' : item.value === 'once' || item.value === 'repeat';
+  });
   const noteField = <section className="sheet-group"><label className="field">{t('Note (optional)')}
     <textarea rows={3} maxLength={4000} value={note} disabled={saving} {...(historyOnly ? { 'data-autofocus': true } : {})} placeholder={t('What came out of it, a link, what to remember')} onChange={event => setNote(event.target.value)} /></label></section>;
 
@@ -236,12 +241,9 @@ function SheetForm({ request, today, busy, reward, anchors, identities, habits, 
     <div className="sheet-body">
       {historyOnly ? <><p className="sheet-subject">{subject} · {dateText(task!.plannedDate)}</p>{noteField}</> : <>
       {shownStep(0) && <>
-        <fieldset className="segmented" disabled={saving}>
+        {kindChoices.length > 1 && <fieldset className="segmented" disabled={saving}>
           <legend className="sr-only">{t("Kind")}</legend>
-          {kinds.filter(item => {
-            if (editing) return series ? item.value !== 'once' : item.value === 'once';
-            return guided ? item.value === 'checkoff' : item.value === 'once' || item.value === 'repeat';
-          }).map(item => {
+          {kindChoices.map(item => {
             return <label key={item.value} className={kind === item.value ? 'selected' : ''} title={t(item.hint)}>
               <input type="radio" name="kind" value={item.value} checked={kind === item.value}
                 onChange={() => {
@@ -255,7 +257,7 @@ function SheetForm({ request, today, busy, reward, anchors, identities, habits, 
                 }} />{t(item.label)}
             </label>;
           })}
-        </fieldset>
+        </fieldset>}
         <p className="kind-hint">{t(kinds.find(item => item.value === kind)!.hint)}</p>
 
         <section className="sheet-group">

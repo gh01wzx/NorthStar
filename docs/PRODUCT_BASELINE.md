@@ -23,7 +23,9 @@ These choices follow what people tend to like across cultures. The effects are s
 - **Colors.** Blue and violet are the brand. Avoid dark yellow, olive and brown. Warnings use a clean red-orange.
 - **Window.** The page reaches the top edge, under the system window buttons. Scrollbars are thin and rounded. Soft gradient washes mark the sidebar, panels and window headers, in moderation.
 - **Natural motion.** Animations ease like real objects and respect reduced motion.
-- **Buttons.** One colored button for the main action, white buttons for the rest, round icons at the end of a row. Red only confirms a deletion. Page buttons sit top right; card and window buttons bottom right, main one last; delete bottom left; add is the last line of a list; edit is at the end of a row.
+- **Buttons.** One colored button for the main action, white buttons for the rest, round icons at the end of a row. Red only confirms a deletion. Page buttons sit top right; card and window buttons bottom right, main one last; delete bottom left; add is the last line of a list; edit is at the end of a row. The button of a single message stands under it, in the middle.
+- **In the middle or at the edge.** What the app says stands in the middle: window titles, questions, messages, empty lists, and the answers when they are looked over. What the owner fills in or looks through keeps one left edge: fields, lists, tables. Page titles stay top left.
+- **Saving is quiet.** Saving a draft never greys out the page or takes the cursor away.
 - **Good endings.** Finishing something gets a small, quiet moment. The day and the week end with a short review.
 
 ## Personal
@@ -40,7 +42,7 @@ These choices follow what people tend to like across cultures. The effects are s
 
 Projects is project management for people. AI helps, and code is one kind of project. Success is the right direction times enough effort: Personal is for effort, a project is for direction. A project starts with questions that make it hard to fail, then answers one question: which small step now?
 
-- **Nine questions, in order:** the goal; the path, written backwards, with its steps; what is expected, as cause, effect and a number; where it may die; who would do it with ease, and what they do; whether it helps the ideal life; what is lost; what there is and what is missing, where each missing thing names the step that solves it; who else needs to do something for it to succeed, and why they would want to. One question on screen at a time. Only the goal, the path and one way to fail are required.
+- **Nine questions, in order:** the goal; the path, the goal taken apart into stages, with its steps; what is expected, as cause, effect and a number; where it may die; who would do it with ease, and what they do; whether it helps the ideal life; what is lost; what there is and what is missing, where each missing thing names the step that solves it; who else needs to do something for it to succeed, and why they would want to. One question on screen at a time. Only the goal, the path and one way to fail are required.
 - **A look over, then a reminder.** Before the lock, every answer shows on one page and each can be changed. After the lock, the project says plainly that all of it is a guess about how things are, and only doing it will tell. The reasons of others are a guess too, judged at the end beside what they did.
 - **Expectations are locked at the start.** Answers can be added to, never changed. Only the linked habits can change.
 - **Guesses are judged only at the end,** beside the number that was seen.
@@ -48,7 +50,7 @@ Projects is project management for people. AI helps, and code is one kind of pro
 - **The ideal life is a blank page,** shown beside its question.
 - **What the owner holds on to stays in sight** on the project page: what the persona does, and below it what happens otherwise. After a drift, the owner names one small step that puts it right, and it goes first.
 - **Avoid losses you cannot afford,** not every failure. Judge a decision apart from its result. Under 60% of the planned time, the direction counts as untested.
-- **Stages are in a line.** The path is written backwards, from the end to what can start today, and saved in the order it is done.
+- **A stage is a thing one can point at.** The results of its small steps, done in order, make it. A stage stands on its own or belongs to another one it is a part of, like a script in the sound. Together the stages are 100% of the goal; the path asks for what is left out. A part comes before the stage it belongs to, so there is still one order to do them in.
 - **One way, one stage, one step.** Questions ask for things one can point at: a verb, a number, a time.
 - **A record, with few words on screen.** Drifts, results, crossings and the review form one book. Judgements cannot be deleted.
 

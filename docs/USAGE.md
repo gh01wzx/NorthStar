@@ -140,8 +140,8 @@ Personal is for **effort**. A project is for **direction**. Nine questions set t
 **New project** asks for a name, then one question at a time. Skip what does not fit. Only the goal, the path and one way it may fail are needed.
 
 1. **What are you going to do?** One thing you can point at when it is done.
-2. **How will you get there?** Write backwards from the end. Each **stage** lists what must be there first, down to what you can start today. Only the first stage needs its steps now.
-3. **What do you expect to happen?** "Because I do this, that happens, and I see a number."
+2. **How will you get there?** Take the goal apart. A **stage** is one thing you can point at, like a script or the sound; its small steps, done in order, make it. A stage can stand on its own or belong to another one: the script is a part of the sound, so it comes first. Together the stages should be all of the goal. The part most often left out is the end: putting it together and handing it over. Only the first stage needs its steps now.
+3. **What do you expect to happen?** "Because I do this, that happens, and I see a number." Without a number, a hint asks for one.
 4. **If it fails, where may it die?**
 5. **Who would do this with ease?** Pick or name a **persona** and write what they do. At most five lines are kept in sight.
 6. **Does it help towards the life you want?** Your **Ideal life** page is shown beside it.
@@ -166,7 +166,7 @@ The card has three lines that save themselves: what you **start with**, **done w
 - **Put the stage into Personal** puts every open step of the stage into **Later**.
 - **Waiting for something?** lets the next step come forward until you clear it.
 
-Later stages stay out of sight. **The whole path** shows everything: add, edit, move or delete steps and stages. **Note an idea for later** saves a thought for a later stage.
+Later stages stay out of sight. **The whole path** shows everything: add, edit, move or delete steps and stages. The pencil of a stage also says what it **belongs to**. **Note an idea for later** saves a thought for a later stage.
 
 ### The crossing and the review
 

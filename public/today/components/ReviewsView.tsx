@@ -34,7 +34,7 @@ function Summary({ stats }: { stats: Stats }) {
   if (stats.tasksDone) tiles.push([stats.tasksDone, t("one-off tasks finished")]);
   if (stats.days) tiles.push([stats.days, t("active days")]);
   if (stats.comebacks) tiles.push([stats.comebacks, t("comebacks after a miss")]);
-  return <section className="review-card glass" aria-label={t("What you achieved")}>
+  return <section className="review-card review-summary glass" aria-label={t("What you achieved")}>
     <p className="review-lead">{!stats.days ? t("Nothing recorded in this period yet.") : stats.due ? t("You showed up {0} of {1} times.", stats.shown, stats.due) : t("No habit was due in this period.")}</p>
     {tiles.length > 0 && <div className="review-tiles">{tiles.map(([number, label]) => <p key={label}><strong>{number}</strong><span>{label}</span></p>)}</div>}
   </section>;

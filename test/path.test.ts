@@ -198,12 +198,17 @@ test('the clients use the real routes and refuse malformed projects', async t =>
   let view = await client.addMilestone(id, { title: 'One', description: '' });
   view = await client.addMilestone(id, { title: 'Two', description: '' });
   const [one, two] = view.milestones as [typeof view.milestones[0], typeof view.milestones[0]];
+  view = await client.editMilestone(one!.id, { title: 'One', description: '', parent: two!.id }); assert.deepEqual(view.milestones.map(item => item.parent), [two!.id, null]);
+  view = await client.editMilestone(one!.id, { title: 'One', description: '', parent: null }); assert.deepEqual(view.milestones.map(item => item.parent), [null, null]);
   view = await client.moveMilestone(two!.id, -1); assert.equal(view.milestones[0]!.id, two!.id);
   view = await client.addTicket({ title: 'Step', description: '', acceptanceCriteria: '', milestoneId: two!.id });
   const step = view.tickets[0]!.id;
   view = await client.addTicket({ title: 'Another', description: '', acceptanceCriteria: '', milestoneId: two!.id });
   view = await client.doFirst(view.tickets[1]!.id); assert.equal(placeOf(view).now!.title, 'Another');
   assert.deepEqual((await client.setHabit(step, null, null)).habits, {});
+  // When a reply is lost, the same result can be sent again. Another one over it is refused.
+  for (const text of ['Five titles', 'Five titles ']) assert.equal((await client.setResult(step, text, '')).tickets.find(item => item.id === step)!.result, 'Five titles');
+  await assert.rejects(client.setResult(step, 'Six titles', ''), /changed on another device/);
   await assert.rejects(client.setHabit(step, randomUUID(), null), /habits/);
   view = await client.addIdea(id, 'Later', one!.id); assert.equal(view.ideas[0]!.milestoneId, one!.id);
   view = await client.useIdea(view.ideas[0]!.id); assert.deepEqual([view.ideas, view.tickets.length], [[], 3]);

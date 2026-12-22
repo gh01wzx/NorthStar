@@ -35,6 +35,12 @@ export function parentId(input: unknown, field: 'projectId' | 'milestoneId'): st
   }
   return id;
 }
+// The stage another one belongs to, when the caller says something about it.
+export function ownerInput(input: unknown): string | null | undefined {
+  const { parent } = record(input);
+  if (parent !== undefined && parent !== null && (typeof parent !== 'string' || !/^[a-f0-9-]{36}$/.test(parent))) throw new ProjectInputError('Choose a stage of this project.');
+  return parent;
+}
 export function ticketDetailsInput(input: unknown): TicketDetailsDraft {
   const value = record(input);
   if (value.executionMode !== undefined && value.executionMode !== 'manual' && value.executionMode !== 'codex') {

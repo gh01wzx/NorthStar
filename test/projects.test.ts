@@ -223,7 +223,7 @@ test('project client uses the real API, keeps project selection and enforces req
 
 test('project client rejects invalid nested data, foreign parents and unsupported execution modes', async () => {
   const project = { id: 'a', title: 'A', description: '', coding: false, createdAt: '2026-11-04T00:00:00Z', archivedAt: null };
-  const milestone = { id: 'm', projectId: 'a', title: 'M', description: '', finishedAt: null, createdAt: project.createdAt };
+  const milestone = { id: 'm', projectId: 'a', title: 'M', description: '', parent: null, finishedAt: null, createdAt: project.createdAt };
   const ticket = { id: 't', projectId: 'a', milestoneId: 'm', title: 'Ticket', description: '', acceptanceCriteria: '',
     firstStep: '', minutes: null, result: '', startedAt: null, doneAt: null, status: 'backlog', blockReason: '', executionMode: 'manual', createdAt: project.createdAt, updatedAt: project.createdAt };
   const line = { id: 'l', kind: 'feeling', data: { text: 'Good', minutes: null }, ticketId: 't', milestoneId: null, at: project.createdAt };
@@ -233,7 +233,7 @@ test('project client rejects invalid nested data, foreign parents and unsupporte
     { ...valid, tickets: [{ ...ticket, milestoneId: 'missing' }] },
     { ...valid, tickets: [{ ...ticket, executionMode: 'codex' }] },
     { ...valid, tickets: [{ ...ticket, status: 'completed' }] },
-    { ...valid, projects: [{ ...project, title: {} }] }, { ...valid, projects: [{ ...project, coding: 1 }] }, { ...valid, milestones: [{ ...milestone, finishedAt: 'soon' }] },
+    { ...valid, projects: [{ ...project, title: {} }] }, { ...valid, projects: [{ ...project, coding: 1 }] }, { ...valid, milestones: [{ ...milestone, finishedAt: 'soon' }] }, { ...valid, milestones: [{ ...milestone, parent: 5 }] },
     { ...valid, tickets: [{ ...ticket, minutes: '5' }] }, { ...valid, ideas: [{ id: 'i' }] }, { ...valid, parts: { t: 'x' } }, { ...valid, habits: { t: {} } }, { ...valid, habitChoices: [{}] },
     { ...valid, tickets: [{ ...ticket, doneAt: 'soon' }] }, { ...valid, book: { answers: {}, startedAt: project.createdAt, lockedAt: null } }, { ...valid, log: [{ ...line, kind: 'other' }] }, { ...valid, log: [{ ...line, at: 'soon' }] }, { ...valid, effort: { total: '1' } }]) {
     await assert.rejects(createProjectClient(async () => new Response(JSON.stringify(payload))).read(), /Could not read your projects/);

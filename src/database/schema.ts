@@ -1,5 +1,5 @@
 export const APPLICATION_ID = 0x46464c57;
-export const SCHEMA_VERSION = 45;
+export const SCHEMA_VERSION = 46;
 // Schema 1 is an explicit synthetic prior product schema, not a historic release.
 export const MIGRATIONS = [
   { version: 1, sql: `PRAGMA application_id=${APPLICATION_ID};
@@ -427,4 +427,15 @@ export const MIGRATIONS = [
     seq INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, change_json TEXT NOT NULL CHECK(json_valid(change_json)),
     failure_json TEXT CHECK(failure_json IS NULL OR json_valid(failure_json))
   );` },
+  // A stage can belong to another one: it is a part of what that one makes. The trail keeps that too.
+  { version: 46, sql: `ALTER TABLE milestones ADD COLUMN parent_id TEXT;
+  DROP TRIGGER project_trail_stage_add;
+  DROP TRIGGER project_trail_stage_edit;
+  DROP TRIGGER project_trail_stage_remove;
+  CREATE TRIGGER project_trail_stage_add AFTER INSERT ON milestones BEGIN
+    INSERT INTO project_trail(project_id,subject,subject_id,change,after_json,at) VALUES(NEW.project_id,'stage',NEW.id,'add',json_object('title',NEW.title,'description',NEW.description,'position',NEW.position,'finished',NEW.finished_at,'parent',NEW.parent_id),strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER project_trail_stage_edit AFTER UPDATE ON milestones WHEN OLD.title IS NOT NEW.title OR OLD.description IS NOT NEW.description OR OLD.position IS NOT NEW.position OR OLD.finished_at IS NOT NEW.finished_at OR OLD.parent_id IS NOT NEW.parent_id BEGIN
+    INSERT INTO project_trail(project_id,subject,subject_id,change,before_json,after_json,at) VALUES(NEW.project_id,'stage',NEW.id,'edit',json_object('title',OLD.title,'description',OLD.description,'position',OLD.position,'finished',OLD.finished_at,'parent',OLD.parent_id),json_object('title',NEW.title,'description',NEW.description,'position',NEW.position,'finished',NEW.finished_at,'parent',NEW.parent_id),strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER project_trail_stage_remove AFTER DELETE ON milestones BEGIN
+    INSERT INTO project_trail(project_id,subject,subject_id,change,before_json,at) VALUES(OLD.project_id,'stage',OLD.id,'remove',json_object('title',OLD.title,'description',OLD.description,'position',OLD.position,'finished',OLD.finished_at,'parent',OLD.parent_id),strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;` },
 ] as const;

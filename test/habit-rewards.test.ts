@@ -148,7 +148,7 @@ test('older device images gain the bonus names and the stop-at-goal switch', () 
   const image = {
     personal_entries: [entry('log', 'earn', 10, 100, 1000, null), entry('goal', 'earn', 0, 0, 200, null), entry('undo', 'reverse', 0, 0, -200, 'goal')],
     personal_scoring: [['habit', 'minutes', 100, 10, '', '', '', '', '', '', 'minutes', null, null, null, null]],
-    personal_plan_versions: [[1, 'habit', '2026-11-03T09:00:00Z', '2026-11-03', 'minutes', 'minutes', 10, null, null, null, '', 'saved', 100]],
+    personal_plan_versions: [[1, 'habit', '2026-11-03T09:00:00Z', '2026-11-03', 'minutes', 'minutes', 10, null, null, null, '', 'saved', 100]], milestones: [],
   };
   const upgraded = upgradeReplicaImage(image, 43);
   assert.deepEqual(upgraded.personal_entries!.map(row => [row[0], row[15]]), [['log', null], ['goal', 'goal'], ['undo', 'goal']]);
