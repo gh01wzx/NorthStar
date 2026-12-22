@@ -58,6 +58,15 @@ export interface TaskView {
   notes: Record<string, string>;
 }
 
+// What a place in the lists of Today belongs to: a repeating task or habit keeps it from day to day.
+export const subjectOf = (task: Pick<Task, 'id' | 'recurrenceId'>) => task.recurrenceId ?? task.id;
+// A new order of some items within a longer saved one. What was moved fills the places it had, so
+// an item that is not on screen, such as a habit of another weekday, stays between its neighbours.
+export function rearranged(saved: string[], moved: string[]): string[] {
+  const next = [...moved], places = new Set(moved);
+  return [...saved.map(id => places.has(id) ? next.shift()! : id), ...next];
+}
+
 export type TaskResolution = 'completed' | 'cancelled';
 // History returns the most recent resolved tasks. Older records stay in the database.
 export const HISTORY_LIMIT = 200;

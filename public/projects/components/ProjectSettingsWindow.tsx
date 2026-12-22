@@ -18,6 +18,9 @@ import { ProjectDialog } from './ProjectDialog.tsx';
 type Tab = 'basics' | 'context' | 'code';
 const tabText: Record<Tab, string> = { basics: 'Basics', context: 'Background', code: 'Code and GitHub' };
 
+// The question stands at the end of the window, so its buttons are brought into view.
+const reveal = (form: HTMLFormElement | null) => form?.scrollIntoView({ block: 'end' });
+
 // Settings of one project, in a window. Code and GitHub have their own section, only when they matter.
 export function ProjectSettingsWindow({ project, view, state, onRepository, onDeleted, onClose }: {
   project: Project; view: ProjectView; state: ProjectController; onRepository(value: GitHubRepository | null): void; onDeleted(): void; onClose(): void;
@@ -42,7 +45,6 @@ function Basics({ project, view, state, onDeleted }: { project: Project; view: P
   const [deleting, setDeleting] = useState(false);
   const [name, setName] = useState('');
   const sure = name.trim().toLowerCase() === t('delete');
-  // Deleting is for an archived project only, after its record was out of the way for a while.
   return <>
     <form className="settings-section" onSubmit={event => { event.preventDefault(); void state.run(() => client.editProject(project.id, { title, description: goal }), 'Saved.'); }}>
       <label>{t("Name of the project")}<input value={title} maxLength={300} required disabled={state.busy} onChange={event => setTitle(event.target.value)} /></label>
@@ -63,14 +65,16 @@ function Basics({ project, view, state, onDeleted }: { project: Project; view: P
     {state.message && <p role="status" className="care-message">{t(state.message)}</p>}
     {state.error && <p role="alert" className="error">{t(state.error)}</p>}
     <section className="settings-section">
-      {!project.archivedAt ? <><p className="group-note">{t('Archiving takes it out of the lists. Its whole record stays, and it can come back at any time.')}</p>
-        <div className="actions"><button type="button" className="secondary-button" disabled={state.busy} onClick={() => void state.run(() => client.archiveProject(project.id, true), 'Archived. Its record stays.')}>{t('Archive the project')}</button></div></>
-      : deleting ? <form className="step-form" onSubmit={event => { event.preventDefault(); if (sure) void state.run(() => client.deleteProject(project.id)).then(saved => { if (saved) onDeleted(); }); }}>
-        <p>{t("This deletes the project with its whole record: the questions, stages, steps, what happened and how it changed. The lines of your personas stay. Issues and pull requests on GitHub stay.")}</p>
+      <div className="setting-line"><p>{t(project.archivedAt ? 'This project is archived.' : 'Archiving takes it out of the lists. Its whole record stays, and it can come back at any time.')}</p>
+        {project.archivedAt ? <button type="button" className="secondary-button" disabled={state.busy} onClick={() => void state.run(() => client.archiveProject(project.id, false), 'It is back.')}>{t('Bring it back')}</button>
+          : <button type="button" className="secondary-button" disabled={state.busy} onClick={() => void state.run(() => client.archiveProject(project.id, true), 'Archived. Its record stays.')}>{t('Archive the project')}</button>}</div>
+      {!deleting ? <div className="setting-line"><p>{t('Deleting is for an experiment: nothing of it stays.')}</p>
+        <button type="button" className="secondary-button delete" disabled={state.busy} onClick={() => setDeleting(true)}>{t("Delete project")}</button></div>
+      : <form ref={reveal} className="step-form" onSubmit={event => { event.preventDefault(); if (sure) void state.run(() => client.deleteProject(project.id)).then(saved => { if (saved) onDeleted(); }); }}>
+        <p>{t("This deletes the project with its whole record: the questions, stages, steps, what happened and how it changed. It cannot come back. The lines of your personas stay. Issues and pull requests on GitHub stay.")}</p>
         <label>{t('Type "{0}" to confirm', t("delete"))}<input value={name} autoFocus disabled={state.busy} onChange={event => setName(event.target.value)} /></label>
-        <div className="actions"><button type="button" className="secondary-button" onClick={() => setDeleting(false)}>{t("Keep")}</button><button className="danger-button" disabled={state.busy || !sure}>{t("Delete project permanently")}</button></div>
-      </form> : <div className="actions">{!remoteWorkspace() && <button type="button" className="secondary-button delete" disabled={state.busy} onClick={() => setDeleting(true)}>{t("Delete project")}</button>}
-        <button type="button" className="secondary-button" disabled={state.busy} onClick={() => void state.run(() => client.archiveProject(project.id, false), 'It is back.')}>{t('Bring it back')}</button></div>}
+        <div className="actions"><button type="button" className="secondary-button" onClick={() => { setDeleting(false); setName(''); }}>{t("Keep")}</button><button className="danger-button" disabled={state.busy || !sure}>{t("Delete project permanently")}</button></div>
+      </form>}
     </section>
   </>;
 }

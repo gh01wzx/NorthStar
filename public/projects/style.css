@@ -31,6 +31,11 @@
 .settings-section { display: grid; gap: 10px; padding: 14px 16px; border-radius: var(--radius); background: var(--surface-subtle); box-shadow: 0 0 0 1px var(--separator); }
 .settings-section h3 { margin: 0; font-size: 14px; }
 .settings-section p { margin: 0; }
+.settings-section > .step-form { scroll-margin-bottom: 32px; }
+/* What a button does, with the button at its end. */
+.setting-line { display: flex; align-items: center; gap: 16px; }
+.setting-line p { flex: 1; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.setting-line button { flex: none; min-width: 104px; }
 .settings-section label { display: grid; gap: 4px; font-size: 14px; }
 .settings-section .toggle-row { display: flex; align-items: center; gap: 10px; }
 .settings-section select { width: 100%; }

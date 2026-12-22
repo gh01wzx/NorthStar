@@ -10,8 +10,9 @@ import { APPLICATION_ID, MIGRATIONS } from '../src/database/schema.ts';
 import { startWorkspaceServer } from '../src/workspace/server.ts';
 import { migrateDatabase } from '../src/database/migrate.ts';
 import { restoreSnapshot } from '../src/database/backup.ts';
-import { HISTORY_LIMIT } from '../src/shared/tasks.ts';
+import { HISTORY_LIMIT, rearranged } from '../src/shared/tasks.ts';
 import type { TaskView } from '../src/shared/tasks.ts';
+import { upgradeReplicaImage } from '../src/shared/browser-workspace.ts';
 import { request as httpRequest } from 'node:http';
 import { randomUUID } from 'node:crypto';
 
@@ -156,6 +157,41 @@ test('focus keeps up to three one-off tasks and rescheduling moves a task out of
     assert.throws(() => store.tasks.reschedule(a.id, { plannedDate: '2026-11-06' }), /open one-off/);
     assert.throws(() => store.tasks.reschedule(b.id, { plannedDate: '2026-11-01' }), /today or a later date/);
   } finally { store.close(); }
+});
+
+test('a dragged order stays from day to day, with what is new at the end', async t => {
+  const { path } = await fixture(t);
+  let now = new Date(2026, 10, 4, 9), ticks = 0;
+  const store = await openWorkspaceStore(path, () => new Date(now.getTime() + ticks++));
+  try {
+    const day = '2026-11-04', habit = (title: string, weekdays?: number[]) => store.tasks.addRecurrence({ title, plannedDate: day, category: 'habit',
+      frequency: weekdays ? 'weekly' : 'daily', ...(weekdays ? { weekdays } : {}) });
+    // The fourth of November 2026 is a Wednesday.
+    const read = habit('Read'), swim = habit('Swim', [3]), walk = habit('Walk');
+    const a = store.tasks.add({ title: 'A', plannedDate: day }), b = store.tasks.add({ title: 'B', plannedDate: day });
+    const due = (repeating: boolean) => store.tasks.view().due.filter(task => (task.recurrenceId !== null) === repeating).map(task => task.title);
+    assert.deepEqual([due(true), due(false)], [['Read', 'Swim', 'Walk'], ['A', 'B']]);
+    store.tasks.setOrder({ subjects: [walk.id, swim.id, read.id] });
+    store.tasks.setOrder({ subjects: [b.id, a.id] });
+    assert.deepEqual([due(true), due(false)], [['Walk', 'Swim', 'Read'], ['B', 'A']], 'Each list keeps its own order.');
+    // The next day has new occurrences of the same habits. The one that rests today keeps its place.
+    now = new Date(2026, 10, 5, 9);
+    store.tasks.add({ title: 'C', plannedDate: '2026-11-05' });
+    assert.deepEqual([due(true), due(false)], [['Walk', 'Read'], ['B', 'A', 'C']]);
+    store.tasks.setOrder({ subjects: [read.id, walk.id] });
+    now = new Date(2026, 10, 11, 9);
+    assert.deepEqual(due(true), ['Read', 'Swim', 'Walk']);
+    // What ended, or is not known here, holds no place.
+    store.tasks.resolve(b.id, 'completed');
+    store.tasks.stopRecurrence(swim.id);
+    store.tasks.setOrder({ subjects: ['00000000-0000-4000-8000-000000000000', a.id] });
+    const db = new DatabaseSync(path, { readOnly: true });
+    try { assert.deepEqual(db.prepare('SELECT subject FROM today_order ORDER BY position').all().map(row => row.subject), [read.id, walk.id, a.id]); }
+    finally { db.close(); }
+    for (const subjects of [undefined, 'A', [a.id, a.id], [1]]) assert.throws(() => store.tasks.setOrder({ subjects }), /Could not read the new order/);
+  } finally { store.close(); }
+  assert.deepEqual(rearranged(['a', 'b', 'c'], ['d', 'c', 'a']), ['d', 'b', 'c', 'a']);
+  assert.deepEqual(upgradeReplicaImage({ tasks: [] }, 46), { tasks: [], today_order: [] });
 });
 
 test('history returns the latest resolved tasks within the display limit', async t => {

@@ -153,16 +153,22 @@ test('only items whose day or period is still current count as done today', () =
 });
 
 test('quick amounts fit what is left and never pass the target', () => {
-  assert.deepEqual(quickAmounts(0, 5, 1), [1, 2, 3, 5]);
-  assert.deepEqual(quickAmounts(1, 3, 2), [1, 2]);
-  assert.deepEqual(quickAmounts(0, 1, 1), [1]);
-  assert.deepEqual(quickAmounts(0, 13, 2), [2, 5, 10, 13]);
-  assert.deepEqual(quickAmounts(2, 30, 14), [10, 14, 20, 28]);
+  // A count begins with one, always.
+  assert.deepEqual(quickAmounts(0, 6, 6, true), [1, 4, 6]);
+  assert.deepEqual(quickAmounts(0, 10, 1, true), [1, 7, 10]);
+  assert.deepEqual(quickAmounts(1, 10, 5, true), [1, 5, 9]);
+  assert.deepEqual(quickAmounts(4, 6, 2, true), [1, 2]);
+  assert.deepEqual(quickAmounts(5, 6, 1, true), [1]);
+  // Minutes begin with a short session.
+  assert.deepEqual(quickAmounts(0, 13, 2, false), [2, 10, 13]);
+  assert.deepEqual(quickAmounts(2, 30, 14, false), [10, 14, 28]);
+  assert.deepEqual(quickAmounts(0, 11, undefined, false), [5, 7, 11]);
   // Once the target is met, the amounts fit the target itself.
-  assert.deepEqual(quickAmounts(7, 5), [2, 3, 5]);
-  for (let target = 1; target <= 1440; target++) for (const total of [0, 1, target >> 1, target - 1, target, target + 5]) {
-    const left = total < target ? target - total : target, step = Math.max(1, left >> 2), amounts = quickAmounts(total, target, step);
-    assert.ok(amounts.includes(step) && amounts.includes(left) && amounts.length <= 4, target + '/' + total);
+  assert.deepEqual(quickAmounts(7, 5, undefined, false), [2, 3, 5]);
+  for (const counted of [true, false]) for (let target = 1; target <= 1440; target++) for (const total of [0, 1, target >> 1, target - 1, target, target + 5]) {
+    const left = total < target ? target - total : target, step = Math.max(1, left >> 2), amounts = quickAmounts(total, target, step, counted);
+    assert.ok(amounts.includes(step) && amounts.includes(left) && amounts.length === Math.min(3, left), target + '/' + total + ': ' + amounts.join());
+    if (counted) assert.equal(amounts[0], 1);
     assert.ok(amounts.every((value, index) => value >= 1 && value <= left && (index === 0 || value > amounts[index - 1]!)), target + '/' + total);
   }
 });

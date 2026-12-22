@@ -56,18 +56,19 @@ test('a step keeps when it was begun, and a step done at once has no beginning',
   assert.deepEqual([first!.startedAt, second!.startedAt], [new Date(2026, 10, 3, 9).toISOString(), null], 'The first beginning stays.');
 });
 
-test('a project is archived first and can come back; only then can it be deleted', async t => {
+test('an archived project can come back, and a deleted one is gone with its whole record', async t => {
   const { store, project, view } = await fixture(t);
   const second = store.projects.addProject({ title: 'Second', description: '' });
-  assert.throws(() => store.projects.deleteProject(project.id, { confirm: true }), /Archive the project first/);
   store.projects.archiveProject(project.id, { archived: true });
   assert.notEqual(view().projects.find(item => item.id === project.id)!.archivedAt, null);
   assert.equal(store.projects.view().selectedProjectId, second.id, 'An archived project is not opened first.');
   store.projects.archiveProject(project.id, { archived: false });
   assert.equal(view().projects.find(item => item.id === project.id)!.archivedAt, null);
   assert.deepEqual(store.projects.trail(project.id).map(item => [item.subject, item.change, (item.after as { archived: string | null }).archived === null]), [['project', 'edit', false], ['project', 'edit', true]]);
-  store.projects.archiveProject(project.id, { archived: true });
+  // An experiment goes without being archived, but never without a confirmation.
+  assert.throws(() => store.projects.deleteProject(project.id, {}), /Confirm before deleting/);
   store.projects.deleteProject(project.id, { confirm: true });
+  assert.throws(() => store.projects.trail(project.id), /Project not found/);
   assert.deepEqual(store.projects.actions().map(item => item.projects[0]!.title), ['Second']);
 });
 

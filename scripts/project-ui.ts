@@ -442,9 +442,11 @@ async function exerciseSelfUI(page: Page, project: string): Promise<void> {
   await card.waitFor();
   await openProject(page, project);
   assert.equal((await readProject(page, project)).life, 'A morning without a clock');
-  // Archived instead of deleted: out of the lists, its record kept, and back with one click.
+  // Archived: out of the lists, its record kept, and back with one click. Deleting stands right below.
   const settings = await openWindow(page, 'Settings', 'Project settings');
-  assert.equal(await settings.getByRole('button', { name: 'Delete project', exact: true }).count(), 0, 'Only an archived project can be deleted.');
+  await settings.getByRole('button', { name: 'Delete project', exact: true }).click();
+  assert.equal(await settings.getByRole('button', { name: 'Delete project permanently', exact: true }).isDisabled(), true, 'One click deletes nothing.');
+  await settings.getByRole('button', { name: 'Keep', exact: true }).click();
   await settings.getByRole('button', { name: 'Archive the project', exact: true }).click();
   await settings.getByRole('status').filter({ hasText: 'Archived.' }).waitFor();
   await settings.getByRole('button', { name: 'Delete project', exact: true }).waitFor();

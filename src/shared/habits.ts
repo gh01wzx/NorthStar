@@ -147,14 +147,17 @@ export function nextTier(amount: number, tiers: Tiers): { level: 1 | 2 | 3; amou
   }
   return null;
 }
-// Amounts offered for one tap: the rest of the current step, and about a third, two thirds and all
-// of what is left to the target. None passes the target; once it is met they fit the target itself.
-export function quickAmounts(total: number, target: number, step?: number): number[] {
+// Up to three amounts offered for one tap. A count always begins with one; minutes begin with the
+// current step or about a third. The last is all that is left to the target, and between them stands
+// the current step or about two thirds. None passes the target; once it is met they fit the target itself.
+export function quickAmounts(total: number, target: number, step: number | undefined, counted: boolean): number[] {
   const left = total < target ? target - total : target;
   const unit = left <= 10 ? 1 : left <= 60 ? 5 : left <= 120 ? 10 : 30;
   const round = (value: number) => Math.max(1, Math.round(value / unit) * unit);
-  return [...new Set([step ?? left, round(left / 3), round(left * 2 / 3), left])]
-    .filter(value => value >= 1 && value <= left).sort((a, b) => a - b);
+  const first = counted ? 1 : Math.min(step ?? left, round(left / 3));
+  const most = round(left * 2 / 3);
+  const middle = step !== undefined && step > first && step < left ? step : most > first && most < left ? most : Math.round(left * 2 / 3);
+  return [...new Set([first, middle, left])].filter(value => value >= 1 && value <= left).sort((a, b) => a - b);
 }
 // Days in a flexible habit's period, from its first day, whose amount reaches the check-in.
 export function weekSessions(days: Record<string, number>, from: string, start: number): number {

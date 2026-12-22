@@ -14,7 +14,7 @@ export const REPLICA_HASH = /^[a-f0-9]{64}$/;
 // These are shared product tables. Device sessions, backups, credentials, file paths and
 // old native integration tables have no place in a replica.
 const work = [
-  'tasks', 'recurrence_rules', 'task_exceptions', 'day_focus', 'task_notes', 'personal_goals',
+  'tasks', 'recurrence_rules', 'task_exceptions', 'day_focus', 'today_order', 'task_notes', 'personal_goals',
   'personal_scoring', 'personal_rewards', 'personal_entries', 'personal_date_corrections', 'personal_plan_versions',
   'personal_experiments', 'habit_pauses', 'someday_items', 'ticket_tasks', 'ticket_someday', 'ticket_habits',
   'projects', 'milestones', 'project_tickets', 'ticket_dependencies', 'ticket_ai', 'coding_tickets',
@@ -114,7 +114,8 @@ export function createReplicaRepository(db: WorkspaceDatabase) {
 
   function changes(before: ReplicaImage, after: ReplicaImage) {
     return tables.flatMap(({ name, primary }) => {
-      if (name === 'project_trail' || name === 'personal_plan_versions') return [];
+      // Of two orders of Today the later one counts: there is nothing in it to review.
+      if (name === 'project_trail' || name === 'personal_plan_versions' || name === 'today_order') return [];
       const original = byKey(primary, before[name]!), edited = byKey(primary, after[name]!);
       return [...new Set([...original.keys(), ...edited.keys()])].flatMap(key => {
         const row = original.get(key) ?? null, next = edited.get(key) ?? null;

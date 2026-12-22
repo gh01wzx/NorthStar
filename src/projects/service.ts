@@ -94,11 +94,9 @@ export function createProjectService(repository: ProjectRepository, transaction:
       if (!repository.findProject(id)) throw new ProjectNotFoundError('Project not found.');
       return repository.trail(id);
     }),
-    // Only what was archived first, so that a record is never lost by one click.
+    // For good, with its whole record. The confirmation keeps one click from losing it.
     deleteProject: (id: string, input: unknown): void => transaction(() => {
-      const project = repository.findProject(id);
-      if (!project) throw new ProjectNotFoundError('Project not found.');
-      if (!project.archivedAt) throw new ProjectInputError('Archive the project first. Its record stays until you delete it.');
+      if (!repository.findProject(id)) throw new ProjectNotFoundError('Project not found.');
       if (!input || typeof input !== 'object' || !('confirm' in input) || input.confirm !== true) throw new ProjectInputError('Confirm before deleting the project.');
       repository.deleteProject(id);
     }),

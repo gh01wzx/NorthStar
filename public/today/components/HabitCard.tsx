@@ -148,7 +148,7 @@ export function HabitCard({ task, rule, insight, state, logged, week, step, onEd
   }
   // After the goal, the amounts lead to the end of the next round.
   const aim = nextAim(total, rule.target, rounds), suggested = next?.remaining ?? (rounds && level === 3 ? round.remaining : undefined);
-  const quick = quickAmounts(total, aim, suggested);
+  const quick = quickAmounts(total, aim, suggested, counted);
   // The way in stands alone: the chain and the week's count wait in the details, except a week already done.
   const badge = week ? (!plain || weekDone) && <span className="consistency">{t("{0} of {1} days this week", Math.min(week.done, week.times), week.times)}</span>
     : !plain && habit && insight.chain > (rule.rate > 0 ? 0 : 1) ? <ChainBadge insight={insight} started={total > 0} points={rule.rate > 0} /> : null;

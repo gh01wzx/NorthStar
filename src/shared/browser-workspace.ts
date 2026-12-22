@@ -9,7 +9,7 @@ type Cell = string | number | null;
 export type ReplicaImage = Record<string, Cell[][]>;
 
 // Older images a device can still read, upgraded the way the schema migrations upgrade a database.
-export const UPGRADABLE_IMAGES: readonly number[] = [42, 43, 44, 45];
+export const UPGRADABLE_IMAGES: readonly number[] = [42, 43, 44, 45, 46];
 export function upgradeReplicaImage(image: ReplicaImage, version: number): ReplicaImage {
   let result = image;
   // Schema 42 images predate the shared split data and the saved point rates.
@@ -36,6 +36,8 @@ export function upgradeReplicaImage(image: ReplicaImage, version: number): Repli
   }
   // Schema 45 images predate stages that belong to other stages.
   if (version <= 45) result = { ...result, milestones: result.milestones!.map(row => [...row, null]) };
+  // Schema 46 images predate the order of Today.
+  if (version <= 46) result = { ...result, today_order: [] };
   return result;
 }
 export interface ChangeGuard { table: string; key: string; before: Cell[] | null }

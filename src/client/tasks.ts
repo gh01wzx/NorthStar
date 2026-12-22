@@ -17,6 +17,8 @@ export function createTaskClient(transport: typeof fetch = fetch) {
     note: (id: string, text: string, previous?: string) => request(`/api/tasks/${encodeURIComponent(id)}/note`, { text, previous }),
     reschedule: (id: string, plannedDate: string) => request(`/api/tasks/${encodeURIComponent(id)}/reschedule`, { plannedDate }),
     setFocus: (day: string, taskIds: string[]) => request('/api/focus', { day, taskIds }),
+    // One list of Today as it was dragged, by subject.
+    setOrder: (subjects: string[]) => request('/api/tasks/order', { subjects }),
     resumeRecurrence: (id: string) => request(`/api/recurrences/${encodeURIComponent(id)}/resume`, {}),
     stopRecurrence: (id: string) => request(`/api/recurrences/${encodeURIComponent(id)}/stop`, {}),
   };

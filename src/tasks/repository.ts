@@ -45,6 +45,11 @@ export function createTaskRepository(db: WorkspaceDatabase) {
   const clearFocus = db.prepare('DELETE FROM day_focus WHERE day=?');
   const addFocus = db.prepare('INSERT INTO day_focus(day,task_id,position) VALUES(?,?,?)');
   const dropEarlierFocus = db.prepare('DELETE FROM day_focus WHERE task_id=? AND day<?');
+  const orderedSubjects = db.prepare('SELECT subject FROM today_order ORDER BY position,subject');
+  const openSubjects = db.prepare(`SELECT id FROM recurrence_rules WHERE stopped_at IS NULL AND removed=0
+    UNION SELECT id FROM visible_tasks WHERE status='pending' AND recurrence_id IS NULL`);
+  const clearOrder = db.prepare('DELETE FROM today_order');
+  const addOrder = db.prepare('INSERT INTO today_order(subject,position) VALUES(?,?)');
   const moveTask = db.prepare("UPDATE tasks SET planned_date=? WHERE id=? AND status='pending' AND recurrence_id IS NULL");
 
   return {
@@ -142,6 +147,13 @@ export function createTaskRepository(db: WorkspaceDatabase) {
     replaceFocus(day: string, ids: string[]) {
       clearFocus.run(day);
       ids.forEach((id, position) => addFocus.run(day, id, position));
+    },
+    order: () => orderedSubjects.all().map(row => String(row.subject)),
+    // Plans that ended and tasks that are done lose their place here.
+    replaceOrder(subjects: string[]) {
+      const open = new Set(openSubjects.all().map(row => String(row.id)));
+      clearOrder.run();
+      subjects.filter(subject => open.has(subject)).forEach((subject, position) => addOrder.run(subject, position));
     },
     // A task moved to a later date leaves the focus of the days it no longer belongs to.
     rescheduleTask(id: string, plannedDate: string) {

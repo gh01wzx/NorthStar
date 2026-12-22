@@ -154,7 +154,7 @@ h4 { font-size: 14px; font-weight: 600; margin: 12px 0 4px; }
 @supports (corner-shape: squircle) {
   :root { --radius-xl: 36px; --radius-lg: 27px; --radius: 21px; }
   .glass:not(.whisper), .sidebar, .sheet, .sheet-group, .sheet-preview, .empty-icon,
-  .settings-section { corner-shape: squircle; }
+  .settings-section, .separate .task-list > li { corner-shape: squircle; }
 }
 
 .workspace-notice {
@@ -421,6 +421,22 @@ html[data-size="large"] { zoom: 1.125; }
 .fold-toggle:active:not(:disabled) { transform: none; }
 .fold-card > .group-heading:hover .fold-toggle { color: color-mix(in srgb, currentColor 65%, var(--text)); }
 .fold-body { overflow: hidden; }
+/* On Today every habit and task is a card of its own, under a heading on the bare page. A card is
+   dragged to its place: with the mouse at once, with a finger after holding it. */
+.list-group.separate { margin-bottom: 14px; padding: 0; overflow: visible; }
+.list-group.separate.folded { padding-bottom: 0; }
+.separate .group-heading { padding: 10px 18px; }
+.separate .task-list { display: grid; gap: 10px; }
+.separate .task-list > li {
+  border: 1px solid var(--glass-border); border-radius: var(--radius); background: var(--glass); cursor: grab;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), 0 0 0 .5px rgba(15, 23, 42, .06), var(--shadow-sm);
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.separate .task-list > li::before { display: none; }
+.separate .task-list > li.lifted, .separate .task-list > li.lifted button { cursor: grabbing; }
+.separate .task-list > li.lifted { background: var(--surface); box-shadow: 0 0 0 .5px rgba(15, 23, 42, .08), var(--shadow-lg); }
+.separate .task-list > li :is(input, textarea) { -webkit-user-select: text; user-select: text; }
+.separate .habit-card { border-radius: inherit; corner-shape: inherit; }
 .overdue-count { padding: 2px 9px; border-radius: 999px; background: var(--orange-soft); color: var(--orange-text); font-size: 12px; font-weight: 600; }
 .task-list { position: relative; list-style: none; margin: 0; padding: 0; }
 .task-list > li { position: relative; }
@@ -784,7 +800,7 @@ html[data-size="large"] { zoom: 1.125; }
 .icon-button.star.on { color: var(--orange); }
 .icon-button.star.on .icon { fill: currentColor; }
 .icon-button.star:disabled:not(.on) { opacity: .3; }
-.focus-group { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), 0 0 0 1.5px rgba(255, 149, 0, .3), var(--shadow-md); }
+.focus-group .task-list > li:not(.lifted) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), 0 0 0 1.5px rgba(255, 149, 0, .3), var(--shadow-sm); }
 .focus-group .group-heading h2 { color: var(--orange-text); }
 .focus-progress {
   padding: 2px 9px; border-radius: 999px; background: var(--fill); color: var(--text-secondary);

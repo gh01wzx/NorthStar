@@ -6,7 +6,7 @@ Start NorthStar with the launcher or the installed app (see the [README](../READ
 
 **Today** shows what to do now: timer cards at the top, then **Habits**, then **Tasks**. **Later** holds everything that is not for today. **Reviews** looks back.
 
-Click a card's heading to fold it, and again to open it. NorthStar remembers folded cards. A missed one-off task keeps its date and stays open until you complete or cancel it.
+On Today each habit and task is a card of its own. Drag a card to change the order; on a phone or tablet, hold it first. A habit keeps its place from day to day, and new cards come last. Click a heading to fold its cards, and again to open them. NorthStar remembers folded cards. A missed one-off task keeps its date and stays open until you complete or cancel it.
 
 ### Add tasks and habits
 
@@ -48,7 +48,7 @@ Each day a timed or counted habit shows only its way in: no amounts, steps, chai
 
 Then the card shows the way in again, with the rounds done so far, such as **1 round done**. You can keep going: each further goal amount is one more round, with no limit, and each round earns the goal bonus again. For a 13-minute goal, 26 minutes is two rounds; at 20 minutes the card also shows **Round 2: 7 / 13 min**. There is never a target for how many rounds. For a habit where more is not better, turn on **Stop at the goal** in its plan: it then ends at the goal with **Done today**.
 
-Choose **Record** to log an amount. Click a habit for its details, **Edit plan** and **Rest today**.
+Choose **Record** to log an amount. Up to three amounts save with one tap: for a count the first is always one, the last is all that is left. Click a habit for its details, **Edit plan** and **Rest today**.
 
 - **Chain:** any logged amount counts. One miss is forgiven; two in a row break the chain. **Rest today** and **Pause habits** never break it. Each day in the chain adds a tenth to what the habit earns that day, rounds and goal bonus included: ×1.1 on the first day, ×1.2 on the second, up to ×1.5 from the fifth. The card shows the chain and today's multiplier.
 - **Some days a week:** each seven-day period needs that many days with a check-in. This kind has no **Rest today**.
@@ -211,7 +211,7 @@ Choose **Claude** or **ChatGPT**. The app opens with the note filled in, or the 
 - **Send to GitHub** shows the full text of one step, then creates an Issue after you tick the box. See [Connecting GitHub](GITHUB_CONNECTION.md).
 - An open pull request that closes the linked Issue can move the step to **Review**. The step moves to **Done** once the pull request has merged into the verified default branch and the Issue is closed. Merge on GitHub yourself.
 
-**Archive the project** hides it and keeps its record. **All projects** lists it under **Archived**, where **Bring it back** returns it. Only an archived project can be deleted, after typing "delete". Personas and GitHub Issues stay.
+**Archive the project** hides it and keeps its record. **All projects** lists it under **Archived**, where **Bring it back** returns it. **Delete project**, just below it, is for an experiment: after typing "delete" the project and its whole record are gone for good, on every connected device. Personas and GitHub Issues stay. If another device changed the project before the deletion reached it, the project stays and you decide in **Settings > Device sharing**.
 
 ## Separate workspaces
 
@@ -252,7 +252,7 @@ On the first connection, leave the page open until Device sharing shows that the
 #### Optional trusted hostname
 
 1. Use a domain you own, such as `focus.example.com`. On your local DNS server, make its IPv4 record resolve to the Mac address shown in **Device sharing**. Use a DHCP reservation if you can. Keep port `42871` on the local network, with no port forwarding.
-2. Get a publicly trusted HTTPS certificate for that hostname. DNS validation can work without exposing the Mac to the internet. Keep the PEM certificate chain and private key on the Mac. NorthStar reads the certificate and key in the `browser-https` folder within the current [profile](DEVELOPMENT.md#data-paths). For an everyday Mac install, that folder is usually `~/Documents/tools data/FocusFlow/desktop/browser-https`.
+2. Get a publicly trusted HTTPS certificate for that hostname. DNS validation can work without exposing the Mac to the internet. Keep the PEM certificate chain and private key on the Mac. NorthStar reads the certificate and key in the `browser-https` folder within the current [profile](DEVELOPMENT.md#data-paths). For an everyday Mac install, that folder is usually `~/Documents/tools data/NorthStar/browser-https`.
 
    | File | Contents |
    | --- | --- |

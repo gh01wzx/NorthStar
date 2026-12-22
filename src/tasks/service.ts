@@ -1,6 +1,6 @@
 import { localDay, nextOccurrence, validDate } from '../shared/calendar.ts';
 import { firstSelectedDate, nextScheduledDate, occurrenceEnd, scheduleDay } from '../shared/weekdays.ts';
-import { FOCUS_LIMIT, HABIT_FREQUENCIES, HISTORY_LIMIT } from '../shared/tasks.ts';
+import { FOCUS_LIMIT, HABIT_FREQUENCIES, HISTORY_LIMIT, rearranged } from '../shared/tasks.ts';
 import type { RecurrenceRule, Task, TaskView } from '../shared/tasks.ts';
 import type { TaskRepository } from './repository.ts';
 import { noteText, recurrenceInput, taskInput, TaskInputError } from './validation.ts';
@@ -18,7 +18,7 @@ export function createTaskService(repository: TaskRepository, transaction: TaskT
   return {
     view: () => transaction(now => {
       const today = localDay(now);
-      return buildTaskView(today, repository.listPendingTasks(), repository.listRecentHistory(HISTORY_LIMIT),
+      return buildTaskView(today, repository.listPendingTasks(), repository.order(), repository.listRecentHistory(HISTORY_LIMIT),
         repository.listActiveRules(), { today: repository.focus(today), tomorrow: repository.focus(tomorrowOf(today)) }, links());
     }),
     // Replace the focus for today or tomorrow. A new choice must be an open one-off task due by that day;
@@ -40,6 +40,13 @@ export function createTaskService(repository: TaskRepository, transaction: TaskT
         }
       }
       repository.replaceFocus(day, ids as string[]);
+    }),
+    // One list of Today in its new order, by subject. The other lists keep theirs.
+    setOrder: (input: unknown) => transaction(() => {
+      const subjects = typeof input === 'object' && input !== null ? (input as Record<string, unknown>).subjects : undefined;
+      if (!Array.isArray(subjects) || subjects.length > 1000 || new Set(subjects).size !== subjects.length
+        || !subjects.every(subject => typeof subject === 'string' && subject.length <= 100)) throw new TaskInputError('Could not read the new order.');
+      repository.replaceOrder(rearranged(repository.order(), subjects as string[]));
     }),
     // Move an open one-off task to another date, for example during the evening close.
     reschedule: (id: string, input: unknown): Task | undefined => transaction(now => {

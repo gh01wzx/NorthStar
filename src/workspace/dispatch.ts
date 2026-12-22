@@ -188,7 +188,7 @@ export function dispatchWorkspace(store: Workspace, method: string | undefined, 
     return conflict ?? dispatchTaskRoute(task, input, store.tasks);
   }
   const project = matchProjectRoute(method, resource);
-  if (!project || project.kind === 'deleteProject' && sharedClient) return undefined;
+  if (!project) return undefined;
   const conflict = project.kind === 'change' && project.change === 'setResult'
     ? staleNote(input, store.projectRepository.findTicket(project.id)?.result ?? '', sharedClient) : undefined;
   return conflict ?? dispatchProjectRoute(project, input, { ...store.projects, ...workspaceProjects(store) });

@@ -377,6 +377,51 @@ test('offline project changes keep one trail and leave the Mac repository path p
   assert.equal(trail.filter(entry => entry.subject === 'stage' && entry.change === 'add').length, 1);
 });
 
+test('a project deleted on Windows goes on the Mac too, unless the Mac worked on it meanwhile', async context => {
+  const w = await windowsFixture(context);
+  const add = async (target: typeof w.local, title: string) => (await json<{ view: ProjectView }>(target('/api/projects', { title, description: '' }))).view.selectedProjectId!;
+  const names = async (target: typeof w.local) => (await json<ProjectView>(target('/api/projects'))).projects.map(project => project.title).sort();
+  const experiment = await add(w.f.local, 'Experiment'), going = await add(w.f.local, 'Going on');
+  assert.equal((await w.f.local('/api/milestones', { projectId: experiment, title: 'A stage', description: '' })).status, 201);
+  assert.equal((await w.pair()).phase, 'connected');
+  w.goOffline();
+  // One that Windows made and dropped again while it was away leaves nothing on the Mac.
+  const short = await add(w.local, 'Short');
+  assert.equal((await w.local('/api/milestones', { projectId: short, title: 'A stage', description: '' })).status, 201);
+  for (const id of [short, experiment, going]) assert.equal((await w.local('/api/projects/' + id + '/delete', { confirm: true })).status, 200);
+  assert.deepEqual(await names(w.local), []);
+  assert.equal((await w.f.local('/api/milestones', { projectId: going, title: 'Work on the Mac', description: '' })).status, 201);
+  w.goOnline();
+  const status = await w.sync();
+  assert.deepEqual(await names(w.f.local), ['Going on']);
+  assert.deepEqual(status.held?.map(item => item.path), ['/api/projects/' + going + '/delete'], 'The owner decides about it.');
+  assert.equal((await w.f.local('/api/projects/' + experiment + '/trail')).status, 404);
+  const phone = await w.f.pair('Phone');
+  assert.equal((await w.f.submit(phone, await w.f.epoch(phone), '/api/projects/' + going + '/delete', { confirm: true })).status, 200);
+  assert.deepEqual(await names(w.f.local), []);
+});
+
+test('Today keeps one order on both computers, and the later one counts', async context => {
+  const w = await windowsFixture(context);
+  const tasks: Task[] = [];
+  for (const title of ['One', 'Two', 'Three']) tasks.push(await w.add(w.f.local, title));
+  const names = async (target: typeof w.local) => (await json<TaskView>(target('/api/tasks'))).due.map(task => task.title);
+  const order = (target: typeof w.local, places: number[]) => target('/api/tasks/order', { subjects: places.map(index => tasks[index]!.id) });
+  assert.equal((await w.pair()).phase, 'connected');
+  assert.equal((await order(w.f.local, [2, 0, 1])).status, 200);
+  await w.sync();
+  assert.deepEqual(await names(w.local), ['Three', 'One', 'Two']);
+  w.goOffline();
+  assert.equal((await order(w.local, [1, 2, 0])).status, 200);
+  assert.equal((await order(w.f.local, [0, 1, 2])).status, 200);
+  assert.equal((await w.f.local('/api/tasks/' + tasks[2]!.id + '/resolve', { status: 'completed' })).status, 200);
+  w.goOnline();
+  const status = await w.sync();
+  assert.deepEqual([status.phase, status.held?.length ?? 0], ['connected', 0], 'An order is never up for review.');
+  assert.deepEqual(await names(w.f.local), ['Two', 'One']);
+  assert.deepEqual(await names(w.local), ['Two', 'One']);
+});
+
 test('Windows keeps its unsynced copy when a replacement Mac database is paired', async context => {
   const w = await windowsFixture(context);
   await w.add(w.f.local, 'First Mac database');

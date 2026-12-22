@@ -98,6 +98,19 @@ export function useTodayController() {
     }
   }
 
+  // Dragged cards already stand in their new order, so saving it neither holds up nor greys the page.
+  async function arrange(operation: () => Promise<TaskView>): Promise<boolean> {
+    const token = ++generation.current;
+    try {
+      const next = await operation();
+      if (mounted.current && token === generation.current) apply(next);
+      return true;
+    } catch (failure) {
+      if (mounted.current) setError(failure instanceof Error ? failure.message : 'Could not save. Please try again.');
+      return false;
+    }
+  }
+
   // Completes or cancels a task and offers Undo. Returns an error message, or an empty string after saving.
   async function settle(id: string, status: TaskResolution, inline = false) {
     const task = view && [...view.due, ...view.upcoming].find(item => item.id === id);
@@ -122,6 +135,8 @@ export function useTodayController() {
       change(() => client.reschedule(id, plannedDate), t('Moved to {0}.', dateText(plannedDate)), { inline }),
     setFocus: (day: string, taskIds: string[], inline = false) =>
       change(() => client.setFocus(day, taskIds), day === view?.today ? 'Focus updated.' : "Tomorrow's focus saved.", { inline }),
+    arrange: (subjects: string[]) => arrange(() => client.setOrder(subjects)),
+    arrangeFocus: (day: string, taskIds: string[]) => arrange(() => client.setFocus(day, taskIds)),
     // From the long-term history: a graduated or stopped habit starts again today.
     resume: (id: string, title: string) => change(() => client.resumeRecurrence(id), t('Started “{0}” again.', title), { inline: true }),
     // From the weekly review: a steady habit leaves Today and keeps its history.

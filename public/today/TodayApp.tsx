@@ -9,7 +9,7 @@ import { usePersonal } from './usePersonal.ts';
 import { ActivityHistory, RewardShop } from './components/PersonalRewards.tsx';
 import { HistoryBrowser } from './components/HistoryBrowser.tsx';
 import type { ScoringRule } from '../../src/shared/personal.ts';
-import { isHabit, FOCUS_LIMIT } from '../../src/shared/tasks.ts';
+import { isHabit, FOCUS_LIMIT, rearranged, subjectOf } from '../../src/shared/tasks.ts';
 import type { RecurrenceRule, Task } from '../../src/shared/tasks.ts';
 import { doneToday, habitInsight, identityKey, nextUp, reviewHabits, tiersOf, todayProgress, weekSessions } from '../../src/shared/habits.ts';
 import type { HabitReview } from '../../src/shared/habits.ts';
@@ -18,6 +18,7 @@ import type { WorkspaceProps } from '../workspace/WorkspaceShell.tsx';
 import { useTodayController } from './useTodayController.ts';
 import { canReopen, dateText, labels, tabText } from './view-options.ts';
 import { TaskRow } from './components/TaskRow.tsx';
+import { SortableList } from './components/SortableList.tsx';
 import { HabitCard } from './components/HabitCard.tsx';
 import { TaskSheet } from './components/TaskSheet.tsx';
 import type { SheetRequest } from './components/TaskSheet.tsx';
@@ -258,22 +259,29 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
     const rule = ruleFor(task), minutes = amounts[task.id] ?? 0;
     return habitInsight(data?.tracks[task.recurrenceId ?? ''], { done: rule?.mode === 'minutes' ? minutes >= rule.target : false, started: minutes > 0 });
   }
-  function row(task: Task) {
+  const row = (task: Task) => <ListItem key={task.id} className="row-item">{plain(task)}</ListItem>;
+  // A card of Today: what is counted or timed records its amounts, the rest has a circle to check.
+  function card(task: Task) {
+    const rule = ruleFor(task), amounted = rule?.mode === 'minutes';
+    return { id: task.id, className: amounted ? 'habit-item' : 'row-item', content: !amounted ? plain(task)
+      : <HabitCard task={task} rule={rule} insight={insight(task)} state={personal} logged={amounts[task.id] ?? 0} week={flexible.get(task.id)} step={stepOf(task)}
+        onEdit={edit} onRest={rest} onLogged={logged} /> };
+  }
+  function plain(task: Task) {
     const rule = ruleFor(task);
-    if (tab === 'due' && rule?.mode === 'minutes') {
-      return <ListItem key={task.id} className="habit-item"><HabitCard task={task} rule={rule} insight={insight(task)} state={personal} logged={amounts[task.id] ?? 0} week={flexible.get(task.id)} step={stepOf(task)}
-        onEdit={edit} onRest={rest} onLogged={logged} /></ListItem>;
-    }
-    return <ListItem key={task.id} className="row-item">
-      <TaskRow task={task} today={view!.today} busy={saving || !!task.recurrenceId && !data} completable={rule?.mode !== 'minutes'} rule={rule}
+    return <TaskRow task={task} today={view!.today} busy={saving || !!task.recurrenceId && !data} completable={rule?.mode !== 'minutes'} rule={rule}
         focus={tab === 'due' && !task.recurrenceId
           ? { on: liveFocus.includes(task.id), full: liveFocus.length >= FOCUS_LIMIT, toggle: toggleFocus } : undefined}
         votes={votesFor(rule)} ticket={ticketOf(task)} note={view!.notes[task.id]}
         {...(tab === 'due' && isHabit(task) ? { insight: insight(task) } : {})}
         {...(data ? { onEdit: edit } : {})}
         {...(tab === 'history' && canReopen(task, view!) ? { onReopen: (id: string) => void state.reopen(id) } : {})}
-        onResolve={(_id, status) => status === 'completed' ? complete(task) : personal.resolve(task, status, state.resolve)} />
-    </ListItem>;
+        onResolve={(_id, status) => status === 'completed' ? complete(task) : personal.resolve(task, status, state.resolve)} />;
+  }
+  // The focus keeps its own order. A habit or repeating task keeps its place from day to day.
+  function arrange(ids: string[], focus: boolean) {
+    if (focus) return state.arrangeFocus(today, rearranged(liveFocus, ids));
+    return state.arrange([...new Set(ids.flatMap(id => due.filter(task => task.id === id).map(subjectOf)))]);
   }
 
   return (
@@ -374,7 +382,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
               const limit = tab === 'due' ? group.items.length : limits[key] ?? PAGE;
               // Keyed by view as well, so a card folded in one view never animates open after switching views.
               return <FoldCard key={key} title={t(group.title)} count={focus ? undefined : group.items.length}
-                className={focus ? 'focus-group' : ''} folded={isFolded(key)} reduced={reduced} busy={saving} onToggle={() => toggleCard(key)}
+                separate={tab === 'due'} className={focus ? 'focus-group' : ''} folded={isFolded(key)} reduced={reduced} busy={saving} onToggle={() => toggleCard(key)}
                 badges={<>
                   {focus && <span className="focus-progress">{t("{0} of {1} done", focusDone, liveFocus.length)}</span>}
                   {late > 0 && <span className="overdue-count">{t("{0} overdue", late)}</span>}
@@ -382,9 +390,10 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
                 {focus && focusOpen.length === 0 && <p className="group-note focus-done"><CheckIcon />{t("Focus done. Anything else today is a bonus.")}</p>}
                 {others && liveFocus.length === 0 && group.items.length > 1 && <p className="group-note">
                   {t("Star up to {0} that matter most today. They move to the top.", FOCUS_LIMIT)}</p>}
-                {group.items.length > 0 && <ul className="task-list">
-                  <AnimatePresence initial={false} mode="popLayout">{group.items.slice(0, limit).map(row)}</AnimatePresence>
-                </ul>}
+                {group.items.length > 0 && (tab === 'due' ? <SortableList entries={group.items.map(card)} onOrder={ids => arrange(ids, focus)} />
+                  : <ul className="task-list">
+                    <AnimatePresence initial={false} mode="popLayout">{group.items.slice(0, limit).map(row)}</AnimatePresence>
+                  </ul>)}
                 <ShowMore hidden={group.items.length - limit} onMore={() => setLimits(current => ({ ...current, [key]: limit + PAGE }))} />
               </FoldCard>;
             })}

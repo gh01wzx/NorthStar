@@ -7,11 +7,14 @@ import { dispatchWorkspace } from './dispatch.ts';
 import type { createReplicaHost } from './windows-replication.ts';
 import type { openWorkspaceStore } from './store.ts';
 import { BookDraftConflict } from '../projects/book-service.ts';
+import { matchProjectRoute } from '../projects/routes.ts';
 import { ProjectInputError, ProjectNotFoundError } from '../projects/validation.ts';
 import { TaskInputError } from '../tasks/validation.ts';
 
 // Changes from paired browsers and from Windows arrive here one by one, as commands.
-export function createBrowserSync(store: Awaited<ReturnType<typeof openWorkspaceStore>>, host: ReturnType<typeof createReplicaHost>, now: () => Date) {
+// publishing: whether a step of this project is on its way to GitHub.
+export function createBrowserSync(store: Awaited<ReturnType<typeof openWorkspaceStore>>, host: ReturnType<typeof createReplicaHost>, now: () => Date,
+  publishing: (projectId: string) => boolean = () => false) {
   const replica = store.replica();
   const saved = new Map<string, { summary: BrowserHead; bytes: Buffer; image: ReplicaImage; expires: number }>();
   let last = '';
@@ -53,6 +56,9 @@ export function createBrowserSync(store: Awaited<ReturnType<typeof openWorkspace
       throw new HttpError(400, 'This browser change could not be read.');
     }
     store.checkAvailable();
+    const route = matchProjectRoute('POST', change.path);
+    // The device keeps the deletion and sends it again.
+    if (route?.kind === 'deleteProject' && publishing(route.id)) throw new HttpError(503, 'Wait for the current project work to finish, then retry deletion.');
     const key = 'browser:' + change.id, previousKey = 'browser:' + actor + ':' + change.id;
     const fingerprint = createHash('sha256').update(JSON.stringify(change)).digest('hex');
     return store.devices.commit(() => {

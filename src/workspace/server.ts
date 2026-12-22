@@ -138,7 +138,7 @@ export async function startWorkspaceServer(options: {
   const epoch = randomUUID();
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const replicaHost = access && createReplicaHost(mainStore, createHash('sha256').update(access.workspaceIdentity()).digest('hex'), timeZone);
-  const browserSync = replicaHost && createBrowserSync(mainStore, replicaHost, clock);
+  const browserSync = replicaHost && createBrowserSync(mainStore, replicaHost, clock, id => publications.state(id).busy);
   const deviceView = () => {
     const state = access!.status();
     return { ...state, devices: state.devices.map(device => replicaHost && device.kind === 'windows'
@@ -587,7 +587,7 @@ export async function startWorkspaceServer(options: {
         sendJson(response, 404, { error: 'Not found' });
         return;
       }
-      const input = request.method === 'GET' ? undefined : await readJson(request, origin, route?.kind === 'note' || projectRoute?.kind === 'change' && projectRoute.change === 'setResult' ? 65536
+      const input = request.method === 'GET' ? undefined : await readJson(request, origin, route?.kind === 'note' || route?.kind === 'order' || projectRoute?.kind === 'change' && projectRoute.change === 'setResult' ? 65536
         : projectRoute ? 32768 : 4096);
       if (projectRoute?.kind === 'deleteProject') {
         const id = projectRoute.id;

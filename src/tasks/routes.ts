@@ -3,7 +3,7 @@ import type { createTaskService } from './service.ts';
 type TaskApi = ReturnType<typeof createTaskService>;
 
 type TaskRoute =
-  | { kind: 'view' | 'add' | 'addRecurrence' | 'focus' }
+  | { kind: 'view' | 'add' | 'addRecurrence' | 'focus' | 'order' }
   | { kind: 'resolve' | 'reopen' | 'reschedule' | 'note' | 'stop' | 'resume'; id: string };
 
 export function matchTaskRoute(method: string | undefined, path: string): TaskRoute | undefined {
@@ -12,6 +12,7 @@ export function matchTaskRoute(method: string | undefined, path: string): TaskRo
   if (path === '/api/tasks') return { kind: 'add' };
   if (path === '/api/recurrences') return { kind: 'addRecurrence' };
   if (path === '/api/focus') return { kind: 'focus' };
+  if (path === '/api/tasks/order') return { kind: 'order' };
   const reschedule = /^\/api\/tasks\/([a-f0-9-]{36})\/reschedule$/.exec(path);
   if (reschedule?.[1]) return { kind: 'reschedule', id: reschedule[1] };
   const note = /^\/api\/tasks\/([a-f0-9-]{36})\/note$/.exec(path);
@@ -64,6 +65,10 @@ export function dispatchTaskRoute(
     }
     case 'focus': {
       store.setFocus(input);
+      return { status: 200, body: { view: store.view() } };
+    }
+    case 'order': {
+      store.setOrder(input);
       return { status: 200, body: { view: store.view() } };
     }
   }
