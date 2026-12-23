@@ -11,7 +11,7 @@ const HOLD_SLIP = 8;
 const PAUSE_MS = 600;
 const OWN_PRESS = 'input, select, textarea, label';
 
-interface Entry { id: string; className: string; content: ReactNode }
+interface Entry { id: string; content: ReactNode }
 
 // Cards that are put in order by dragging them. A new order shows at once and is saved in the
 // background; if saving fails, the cards go back to the order that is stored.
@@ -62,16 +62,16 @@ export function SortableList({ entries, onOrder }: { entries: Entry[]; onOrder(i
 
   return <>
     <p id={hint} className="sr-only">{t('Drag a card to change the order. With the keyboard, Space lifts a card, the arrow keys move it and Space puts it down.')}</p>
-    <Reorder.Group ref={list} axis="y" values={shown.map(entry => entry.id)} onReorder={reorder} className="task-list sortable" aria-describedby={hint}>
+    <Reorder.Group ref={list} axis="y" values={shown.map(entry => entry.id)} onReorder={reorder} className="day-list" aria-describedby={hint}>
       <AnimatePresence initial={false} mode="popLayout">
-        {shown.map(entry => <SortableCard key={entry.id} id={entry.id} className={entry.className} onLift={lift}>{entry.content}</SortableCard>)}
+        {shown.map(entry => <SortableCard key={entry.id} id={entry.id} onLift={lift}>{entry.content}</SortableCard>)}
       </AnimatePresence>
     </Reorder.Group>
   </>;
 }
 
-function SortableCard({ id, className, onLift, children, ref }: {
-  id: string; className: string; onLift(on: boolean): void; children: ReactNode; ref?: Ref<HTMLLIElement>;
+function SortableCard({ id, onLift, children, ref }: {
+  id: string; onLift(on: boolean): void; children: ReactNode; ref?: Ref<HTMLLIElement>;
 }) {
   const present = useIsPresent(), controls = useDragControls();
   const [up, setUp] = useState(false);
@@ -92,7 +92,7 @@ function SortableCard({ id, className, onLift, children, ref }: {
     };
     window.addEventListener('pointermove', slip); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
   }
-  return <Reorder.Item {...(ref ? { ref } : {})} value={id} className={className + (up ? ' lifted' : '')} layout="position"
+  return <Reorder.Item {...(ref ? { ref } : {})} value={id} className={up ? 'lifted' : ''} layout="position"
     dragListener={false} dragControls={controls} onPointerDown={press} onContextMenu={event => { if (up) event.preventDefault(); }}
     onDragStart={() => lift(true)} onDragEnd={() => lift(false)}
     aria-hidden={present ? undefined : true} inert={!present}

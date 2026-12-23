@@ -9,6 +9,7 @@ import { habitFace, hasRounds, nextAim, nextTier, tiersOf } from '../../../src/s
 import { startText, whenText } from '../view-options.ts';
 import { spring } from './Animated.tsx';
 import { PlayIcon } from './Icons.tsx';
+import { WayIn } from './DayCard.tsx';
 import { amountText } from '../review-text.ts';
 import type { WorkspaceTimer } from '../../../src/shared/devices.ts';
 import { workspaceClock } from '../../workspace/device-connection.ts';
@@ -91,7 +92,7 @@ function TimerCarousel({ items, rules, progress, busy, onStart }: NowProps) {
     go(Math.abs(travelled) > 0.15 ? start + Math.sign(travelled) : start);
   }
 
-  return <section className="now-carousel" aria-label={t('Habit timers')} aria-roledescription="carousel">
+  return <section className="now-carousel glass" aria-label={t('Habit timers')} aria-roledescription="carousel">
     <div className="now-track" ref={track} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
       onScroll={event => setIndex(Math.round(event.currentTarget.scrollLeft / Math.max(1, event.currentTarget.clientWidth)))}>
       {items.map((task, position) => {
@@ -99,20 +100,16 @@ function TimerCarousel({ items, rules, progress, busy, onStart }: NowProps) {
         const start = startText(rule), where = rule?.place ?? '';
         const later = rule?.time && rule.time > minute;
         const focusable = position === current ? 0 : -1;
-        return <article key={task.id} className="now-card glass" aria-roledescription="slide"
+        return <article key={task.id} className="now-slide" aria-roledescription="slide"
           aria-label={t('{0} of {1}: {2}', position + 1, items.length, task.title)} aria-hidden={position !== current || undefined}>
-          <div className="now-main">
-            <p className="now-heading">{t("Ways in")}</p>
-            <p className="eyebrow">{later ? t('Next at ') + rule!.time : t('Next')}{rule ? progressText(task, rule, progress[task.id] ?? 0) : ''}</p>
-            <h2 className="now-title"><span className="sr-only">{t("Next:")} </span>{task.title}</h2>
-            {start && <p className="cue">{start}</p>}
-            {where && <p className="starter">{where}</p>}
-            <div className="actions">
-              <button type="button" className="primary" disabled={busy} tabIndex={focusable}
-                aria-label={t("Start {0}", task.title)} onClick={() => void onStart(task.id)}>
-                <PlayIcon />{t("Start")}</button>
-            </div>
-          </div>
+          <p className="now-heading">{t("Ways in")}</p>
+          <p className="eyebrow">{later ? t('Next at ') + rule!.time : t('Next')}{rule ? progressText(task, rule, progress[task.id] ?? 0) : ''}</p>
+          <h2 className="now-title"><span className="sr-only">{t("Next:")} </span>{task.title}</h2>
+          {start && <p className="cue"><WayIn text={start} /></p>}
+          {where && <p className="starter">{where}</p>}
+          <button type="button" className="primary" disabled={busy} tabIndex={focusable}
+            aria-label={t("Start {0}", task.title)} onClick={() => void onStart(task.id)}>
+            <PlayIcon />{t("Start")}</button>
         </article>;
       })}
     </div>
@@ -165,19 +162,10 @@ function RunningCard({ task, timer, rules, progress, busy, onCancel, onStop, usu
     if (await onStop(minutes)) setConfirm(null);
   }
   return <section className="now-card glass running" aria-label={t("Next")}>
-    <div className="now-main">
-      <p className="now-heading">{t("Ways in")}</p>
-      <p className="eyebrow">{t('In progress')} · {t('started at {0}', startClock)}</p>
-      <h2 className="now-title"><span className="sr-only">{t("Next:")} </span>{task.title}</h2>
-      {start && <p className="cue">{start}</p>}
-      {where && <p className="starter">{where}</p>}
-      <div className="actions">
-        <button type="button" className="secondary-button" disabled={busy} onClick={cancel}>{t("Cancel timer")}</button>
-        <button type="button" className="primary" disabled={busy} aria-label={t("Stop and record {0}", task.title)} onClick={() => void stop()}>
-          {counted ? t('Stop · log 1 count') : minutesHabit ? t("Stop")
-            : t(isHabit(task) ? 'Stop · check in' : 'Stop · done')}</button>
-      </div>
-    </div>
+    <p className="eyebrow">{t('In progress')} · {t('started at {0}', startClock)}</p>
+    <h2 className="now-title"><span className="sr-only">{t("Next:")} </span>{task.title}</h2>
+    {start && <p className="cue"><WayIn text={start} /></p>}
+    {where && <p className="starter">{where}</p>}
     <div className="now-timer" role="timer" aria-label={t("Elapsed {0}", clock(elapsed))}>
       <svg viewBox="0 0 100 100" aria-hidden="true">
         <circle className="track" cx="50" cy="50" r="42" />
@@ -185,7 +173,13 @@ function RunningCard({ task, timer, rules, progress, busy, onCancel, onStop, usu
           animate={{ pathLength: Math.min(1, elapsed / goal) }} transition={spring} />
       </svg>
       <strong>{clock(elapsed)}</strong>
-      <span>{elapsed < START_SECONDS ? t('Just two minutes') : t('You showed up. Keep going as long as you like.')}</span>
+    </div>
+    <p className="now-hint">{elapsed < START_SECONDS ? t('Just two minutes') : t('You showed up. Keep going as long as you like.')}</p>
+    <div className="actions">
+      <button type="button" className="secondary-button" disabled={busy} onClick={cancel}>{t("Cancel timer")}</button>
+      <button type="button" className="primary" disabled={busy} aria-label={t("Stop and record {0}", task.title)} onClick={() => void stop()}>
+        {counted ? t('Stop · log 1 count') : minutesHabit ? t("Stop")
+          : t(isHabit(task) ? 'Stop · check in' : 'Stop · done')}</button>
     </div>
     {confirm && <StopDialog onClose={() => setConfirm(null)} title={task.title}>
       <form onSubmit={event => void save(event)}>

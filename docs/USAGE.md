@@ -30,7 +30,7 @@ Set one to three **Goals** per quarter. Link a task or habit to a goal with **Go
 
 ### Timer cards
 
-The cards at the top, **Ways in**, hold today's timed habits; those past their goal come last, for another round. Each shows the habit's way in. Swipe, drag or use the arrows to move between them.
+The card at the top right, **Ways in**, holds today's timed habits; those past their goal come last, for another round. It shows one way in at a time. Swipe, drag or use the arrows to move between them.
 
 - **Start** starts the timer. It keeps counting as long as you go, even when you switch views.
 - **Stop** asks for the minutes. Change the number if you forgot the timer, then **Confirm**.
@@ -38,7 +38,7 @@ The cards at the top, **Ways in**, hold today's timed habits; those past their g
 
 ### Record and track
 
-Tick the square to complete a task. Use the circle to check in a habit.
+Every habit and task of Today is a card with a ring. What has nothing to count is done with one click on its ring or on **Done**.
 
 Each day a timed or counted habit shows only its way in: no amounts, steps, chain or goal, so starting takes no decision. Once you log something, it moves through three steps:
 
@@ -53,7 +53,7 @@ Choose **Record** to log an amount. Up to three amounts save with one tap: for a
 - **Chain:** any logged amount counts. One miss is forgiven; two in a row break the chain. **Rest today** and **Pause habits** never break it. Each day in the chain adds a tenth to what the habit earns that day, rounds and goal bonus included: ×1.1 on the first day, ×1.2 on the second, up to ×1.5 from the fifth. The card shows the chain and today's multiplier.
 - **Some days a week:** each seven-day period needs that many days with a check-in. This kind has no **Rest today**.
 - **Identity:** every day a habit is done is one vote for its identity.
-- **Pause:** for sickness or travel, choose **Pause habits** beside Today and pick an end date, up to 90 days ahead. Repeating tasks continue. **Resume now** ends the pause.
+- **Pause:** for sickness or travel, choose **Pause habits** at the end of Today and pick an end date, up to 90 days ahead. Repeating tasks continue. **Resume now** ends the pause.
 
 Finishing a habit shows a small, quiet note. When all habits are done, a ring closes and shows how many days in a row you did them all.
 
@@ -63,7 +63,7 @@ A task can have a **note**: a result, a link or a reminder. Write it in the task
 
 ### Focus
 
-Star up to three one-off tasks to make them today's **Focus**. They move to the top. Moving a task to another day takes it out of focus.
+Click the star beside a task's button to make it today's **Focus**, up to three. They move to the top. Any task can be starred, one-off or repeating; a repeating task is starred for that day only. Moving a task to another day takes it out of focus. Habits have no star.
 
 ### Close the day
 
@@ -97,7 +97,7 @@ From the editor you can delete one task, one occurrence or a whole repeating pla
 
 ### Points and rewards
 
-The panel beside Today shows your points, the last seven days, your balance and a pinned reward. In **Rewards**, add your own rewards with a price and redeem them. **Archive** removes a reward and keeps its history. **Reviews > All > Points and corrections** fixes a logged amount.
+The card at the top left of Today shows your points, the last seven days, your balance and a pinned reward. In **Rewards**, add your own rewards with a price and redeem them. **Archive** removes a reward and keeps its history. **Reviews > All > Points and corrections** fixes a logged amount.
 
 The goal bonus, round bonuses and chain bonus are listed as entries of their own. Round and chain bonuses follow what was logged: correct or undo the log, and they are worked out again.
 

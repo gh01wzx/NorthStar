@@ -48,7 +48,7 @@ export interface TaskView {
   upcoming: Task[];
   history: Task[];
   recurrences: RecurrenceRule[];
-  // One-off task IDs chosen as the focus, in order, for today and tomorrow.
+  // Task IDs chosen as the focus, in order, for today and tomorrow. A repeating task is chosen for one day.
   focus: { today: string[]; tomorrow: string[] };
   // Task ID -> its project ticket.
   tickets: Record<string, TaskTicket>;

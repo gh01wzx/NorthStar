@@ -96,10 +96,13 @@ export function createTaskRepository(db: WorkspaceDatabase) {
     },
     // Unstarted occurrences planned from this date can be regenerated. Preserve any occurrence with
     // recorded activity, and every occurrence before the date, which keeps the old schedule.
+    // One that was starred for its day leaves the focus with it.
     clearUnstarted(ruleId: string, from: string) {
-      db.prepare(`DELETE FROM tasks WHERE recurrence_id=? AND status='pending' AND planned_date>=?
+      const unstarted = `tasks WHERE recurrence_id=? AND status='pending' AND planned_date>=?
         AND NOT EXISTS(SELECT 1 FROM personal_entries p WHERE p.subject=tasks.id)
-        AND NOT EXISTS(SELECT 1 FROM task_exceptions x WHERE x.task_id=tasks.id AND x.removed=1)`).run(ruleId, from);
+        AND NOT EXISTS(SELECT 1 FROM task_exceptions x WHERE x.task_id=tasks.id AND x.removed=1)`;
+      db.prepare(`DELETE FROM day_focus WHERE task_id IN (SELECT id FROM ${unstarted})`).run(ruleId, from);
+      db.prepare('DELETE FROM ' + unstarted).run(ruleId, from);
     },
     // Existing occurrences keep the frequency and period they were created with.
     keepScheduleOfExisting(rule: RecurrenceRule) {

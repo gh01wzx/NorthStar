@@ -154,7 +154,7 @@ h4 { font-size: 14px; font-weight: 600; margin: 12px 0 4px; }
 @supports (corner-shape: squircle) {
   :root { --radius-xl: 36px; --radius-lg: 27px; --radius: 21px; }
   .glass:not(.whisper), .sidebar, .sheet, .sheet-group, .sheet-preview, .empty-icon,
-  .settings-section, .separate .task-list > li { corner-shape: squircle; }
+  .settings-section, .day-list > li { corner-shape: squircle; }
 }
 
 .workspace-notice {
@@ -197,7 +197,7 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
   select option::checkmark { order: 1; margin-left: auto; color: var(--accent); }
 }
 /* Achievements and reviews: one sentence first, everything else opens on request. */
-.day-line { grid-column: 1 / -1; display: flex; align-items: flex-start; justify-content: center; gap: 8px; width: 100%; min-width: 0; padding: 9px 11px; border: 0; border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--accent-text); font-size: 13px; font-weight: 600; line-height: 1.4; text-align: left; overflow-wrap: anywhere; }
+.day-line { display: flex; align-items: flex-start; justify-content: center; gap: 8px; min-width: 0; padding: 4px 11px 10px; border: 0; background: none; color: var(--accent-text); font-size: 14px; font-weight: 600; line-height: 1.4; text-align: center; overflow-wrap: anywhere; }
 .day-line .icon, .achievement-lead .icon { width: 16px; height: 16px; margin-top: 2px; }
 .achievement-lead { display: flex; justify-content: center; gap: 8px; margin: 2px 0 8px; font-size: 15px; font-weight: 650; overflow-wrap: anywhere; }
 .achievement-note { margin: 4px 0 0; color: var(--text-secondary); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
@@ -299,7 +299,8 @@ dialog:modal { top: var(--titlebar); }
 /* Buttons. There are three looks: one colored button for what a screen is for, white ones for the rest,
    and round icons at the end of a row. Red only confirms a deletion. They have fixed places: a page's
    at its top right, a card's and a window's at their bottom right with the main one last, deleting at
-   the bottom left, adding in the last line of a list. The button of a message stands under it, in the middle. */
+   the bottom left, adding in the last line of a list. The button of a message or of a square card stands
+   under it, in the middle. */
 .primary, .secondary-button, .danger-button {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex-shrink: 0;
   min-height: 36px; padding: 7px 16px; border-radius: var(--radius-sm); font-size: 14px; font-weight: 600; line-height: 1.25;
@@ -347,7 +348,7 @@ a.secondary-button { text-decoration: none; }
 .feedback { min-height: 20px; margin: 8px 2px 0; color: var(--muted); font-size: 13px; }
 .feedback:empty { min-height: 0; }
 .feedback-row:not(:has(button)):has(.feedback:empty) { min-height: 0; margin: 0; }
-.feedback-row { display: flex; align-items: center; gap: 6px; min-height: 30px; margin-bottom: 4px; }
+.feedback-row { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 30px; margin-bottom: 4px; }
 .feedback-row .feedback { margin: 0 2px; }
 .error {
   display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 12px 0 0; padding: 10px 14px;
@@ -398,12 +399,15 @@ nav { display: grid; gap: 2px; }
 html[data-size="large"] { zoom: 1.125; }
 
 .shell main { width: 100%; max-width: 1180px; min-width: 0; margin: 0 auto; padding: 30px 32px 48px; }
-.page-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin: 4px 0 18px; }
+/* A personal page has one middle axis: its title, what it says and its cards stand on it. Fields and
+   lists to look through keep their left edge. */
+.page-header { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; gap: 8px 20px; margin: 4px 0 18px; text-align: center; }
+.page-header > :first-child { grid-column: 2; }
+.page-header > .header-actions { justify-self: end; }
 .eyebrow { margin: 0 0 4px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
 
-/* Personal lists */
-.personal-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "lists panel"; align-items: start; gap: 22px; }
-.today-lists { grid-area: lists; min-width: 0; }
+/* Today: one column, narrow enough for three square cards in a row. */
+main:has(> .today-page) { max-width: 800px; }
 .list-group { margin-bottom: 16px; padding: 4px 0; overflow: hidden; }
 .group-heading { display: flex; align-items: center; gap: 10px; padding: 12px 18px 6px; }
 /* Card titles read at a glance: a little larger and darker than row details, in normal case. */
@@ -421,27 +425,49 @@ html[data-size="large"] { zoom: 1.125; }
 .fold-toggle:active:not(:disabled) { transform: none; }
 .fold-card > .group-heading:hover .fold-toggle { color: color-mix(in srgb, currentColor 65%, var(--text)); }
 .fold-body { overflow: hidden; }
-/* On Today every habit and task is a card of its own, under a heading on the bare page. A card is
+/* On Today every habit and task is a card in a row of its own, under a heading on the bare page. It is
    dragged to its place: with the mouse at once, with a finger after holding it. */
-.list-group.separate { margin-bottom: 14px; padding: 0; overflow: visible; }
+.list-group.separate { margin-bottom: 18px; padding: 0; overflow: visible; }
 .list-group.separate.folded { padding-bottom: 0; }
+.today-page .group-heading { justify-content: center; }
 .separate .group-heading { padding: 10px 18px; }
-.separate .task-list { display: grid; gap: 10px; }
-.separate .task-list > li {
-  border: 1px solid var(--glass-border); border-radius: var(--radius); background: var(--glass); cursor: grab;
+.separate > .fold-body > .group-note { padding: 0 18px 12px; text-align: center; text-wrap: balance; }
+.day-list { position: relative; display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.day-list > li {
+  position: relative; min-width: 0; border: 1px solid var(--glass-border); border-radius: var(--radius); background: var(--glass); cursor: grab;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), 0 0 0 .5px rgba(15, 23, 42, .06), var(--shadow-sm);
+  transition: box-shadow .25s var(--ease), background-color .4s var(--ease);
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
-.separate .task-list > li::before { display: none; }
-.separate .task-list > li.lifted, .separate .task-list > li.lifted button { cursor: grabbing; }
-.separate .task-list > li.lifted { background: var(--surface); box-shadow: 0 0 0 .5px rgba(15, 23, 42, .08), var(--shadow-lg); }
-.separate .task-list > li :is(input, textarea) { -webkit-user-select: text; user-select: text; }
-.separate .habit-card { border-radius: inherit; corner-shape: inherit; }
+.day-list > li:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), 0 0 0 .5px rgba(15, 23, 42, .06), var(--shadow-md); }
+.day-list > li.lifted, .day-list > li.lifted button { cursor: grabbing; }
+.day-list > li.lifted { background: var(--surface); box-shadow: 0 0 0 .5px rgba(15, 23, 42, .08), var(--shadow-lg); }
+.day-list > li :is(input, textarea) { -webkit-user-select: text; user-select: text; }
+.day-card { padding: 11px 14px; border-radius: inherit; corner-shape: inherit; transition: background-color .4s var(--ease); }
+.day-card.met { background: var(--sky-soft); }
+/* Both sides are equally wide, so the names of all cards stand on the middle of the page. */
+.day-card-row { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, 3fr) minmax(max-content, 1fr); align-items: center; gap: 10px; }
+.day-card-start { display: flex; align-items: center; gap: 10px; }
+.day-card-end { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.day-card-end > .secondary-button { min-width: 72px; }
+.day-card .star:not(.on) { color: rgba(60, 60, 67, .42); }
+.day-card .star:not(.on):hover:not(:disabled) { color: var(--orange); }
+.day-card-earns { color: var(--muted); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.day-card-text { min-width: 0; text-align: center; }
+/* The text is one button that shows or hides the details. */
+.day-card-summary { display: grid; justify-items: center; gap: 2px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: center; cursor: pointer; }
+.day-card-summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: var(--radius-xs); }
+.day-card-summary .task-title { font-weight: 600; text-wrap: balance; }
+.day-card-summary .identity { margin: 0; }
+.day-card-badges { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 3px 8px; font-size: 12px; }
+.day-card-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--muted); font-size: 13px; white-space: pre-line; overflow-wrap: anywhere; }
+.day-card-summary[aria-expanded=true] .day-card-note { -webkit-line-clamp: none; }
+.day-card-link { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 8px; margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.day-card.checking .task-title { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(60, 60, 67, .35); }
 .overdue-count { padding: 2px 9px; border-radius: 999px; background: var(--orange-soft); color: var(--orange-text); font-size: 12px; font-weight: 600; }
 .task-list { position: relative; list-style: none; margin: 0; padding: 0; }
 .task-list > li { position: relative; }
 .task-list > li + li::before { content: ''; position: absolute; top: 0; left: 52px; right: 16px; border-top: 1px solid var(--separator); }
-.task-list > .habit-item + li::before, .task-list > li + .habit-item::before { left: 16px; }
 .task { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px 12px 18px; }
 .check {
   appearance: none; flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin: 0; border-radius: 50%;
@@ -484,23 +510,11 @@ html[data-size="large"] { zoom: 1.125; }
 .task .icon-button { align-self: center; }
 
 /* Habit tracking */
-.habit-card { padding: 14px 14px 14px 16px; border-radius: var(--radius-sm); transition: background-color .4s var(--ease); }
-.habit-card.met { background: var(--sky-soft); }
-.habit-top { display: flex; align-items: center; gap: 12px; }
-/* The habit text is one button that shows or hides its details. */
-.habit-summary {
-  flex: 1; min-width: 0; display: grid; gap: 2px; padding: 0; border: 0; background: none; color: inherit;
-  font: inherit; text-align: left; cursor: pointer;
-}
-.habit-summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: var(--radius-xs); }
-.habit-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; }
-.habit-title-row .task-title { font-weight: 600; }
-.habit-summary .identity { margin: 0; font-size: 13px; }
-.step-line { display: block; margin-top: 2px; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.step-line { display: block; color: var(--text-secondary); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; text-wrap: balance; }
 .step-line.cheer { color: var(--green-text); font-weight: 600; }
-.habit-card.met .step-line { color: var(--sky-text); }
+.day-card.met .step-line { color: var(--sky-text); }
 /* How far the round in progress has come, under the way in. */
-.round-part { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.round-part { display: block; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 /* Three small dots: the steps done today and the one in progress. */
 .step-pips { display: inline-flex; gap: 4px; }
 .step-pips i { width: 7px; height: 7px; border-radius: 50%; background: var(--fill-strong); transition: background-color .3s var(--ease), transform .3s var(--ease); }
@@ -517,14 +531,26 @@ html[data-size="large"] { zoom: 1.125; }
 .step-ring.done .fill { stroke: var(--green); }
 .step-ring .ring-label { position: relative; font-size: 11px; font-weight: 600; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .step-ring .ring-check { position: relative; display: grid; color: var(--green-text); }
-.habit-card.met .step-ring.done .fill { stroke: var(--sky); }
-.habit-card.met .step-ring .ring-check { color: var(--sky-text); }
-.habit-card.met .rounds { background: rgba(255, 255, 255, .75); }
+.day-card.met .step-ring.done .fill { stroke: var(--sky); }
+.day-card.met .step-ring .ring-check { color: var(--sky-text); }
+.day-card.met .rounds { background: rgba(255, 255, 255, .75); }
 .step-ring .ring-check .icon { width: 20px; height: 20px; stroke-width: 2.8; }
-.habit-details { overflow: hidden; margin-left: 60px; }
-.habit-details > :first-child { margin-top: 10px; }
-.habit-details .cue { margin: 0; font-size: 13px; }
-.habit-details .actions { margin-top: 8px; padding: 2px; }
+/* What has nothing to count: the ring itself is the box to tick. It shows its check under the pointer. */
+.check-ring { cursor: pointer; }
+.check-ring input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.check-ring .ring-check { color: var(--muted); opacity: 0; transition: opacity .2s var(--ease); }
+.check-ring:hover .ring-check { opacity: .55; }
+.check-ring.done .ring-check { color: var(--green-text); opacity: 1; }
+.check-ring:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 50%; }
+.day-card-details { overflow: hidden; text-align: center; }
+.day-card-details .cue { margin: 0; font-size: 13px; }
+.day-card-details > :first-child { margin-top: 11px; padding-top: 11px; border-top: 1px solid var(--separator); }
+.day-card-details > .actions:first-child { margin-top: 11px; padding-top: 11px; }
+/* A way in breaks at its arrow, not inside a word. */
+.way { display: inline-block; max-width: 100%; }
+.day-card-details .habit-track, .day-card-details .actions { justify-content: center; }
+.day-card-details .actions { margin-top: 10px; padding: 2px; }
+.day-card-details .actions .secondary-button { padding-inline: 10px; font-size: 13px; }
 .meter { position: relative; flex: 1; display: block; height: 8px; overflow: hidden; border-radius: 999px; background: var(--fill-strong); }
 .tier-line { margin: 6px 0 0; color: var(--text-secondary); font-size: 13px; }
 .meter > span { display: block; width: 100%; height: 100%; border-radius: inherit; transform-origin: left; background: linear-gradient(90deg, #6e6ce6, #a3a1f5); }
@@ -538,13 +564,13 @@ html[data-size="large"] { zoom: 1.125; }
 .dots i[data-mark=open] { background: transparent; box-shadow: inset 0 0 0 1.6px rgba(88, 86, 214, .7); }
 .streak { color: var(--orange-text); font-weight: 700; }
 .nudge { padding: 2px 9px; border-radius: 999px; background: var(--orange-soft); color: var(--orange-text); font-weight: 600; }
-/* A custom amount: fields first, then one fixed row of actions at the end that never wraps away. */
-.log-panel { display: grid; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--separator); }
-.log-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
-.log-fields label { display: grid; gap: 4px; color: var(--text-secondary); font-size: 13px; font-weight: 600; }
-.log-fields input { width: 96px; }
-.log-panel p[role=alert] { margin: 0; color: var(--red-text); font-size: 13px; }
-.log-fields .actions { margin-left: auto; }
+/* The amounts, under the row: one tap, or a number of one's own. */
+.log-panel { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 16px; margin-top: 11px; padding-top: 11px; border-top: 1px solid var(--separator); }
+.log-panel .chip-row { justify-content: center; margin: 0; }
+.log-fields { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
+.log-fields input { width: 64px; min-height: 36px; text-align: center; }
+.log-fields :is(.primary, .secondary-button) { padding-inline: 11px; }
+.log-panel p[role=alert] { flex-basis: 100%; margin: 0; text-align: center; color: var(--red-text); font-size: 13px; }
 
 .empty { padding: 44px 20px 40px; text-align: center; }
 .empty-icon {
@@ -555,17 +581,15 @@ html[data-size="large"] { zoom: 1.125; }
 .empty h3 { margin-bottom: 4px; font-size: 17px; }
 .empty p { margin: 0; color: var(--muted); font-size: 14px; }
 
-/* Progress panel */
-.progress-panel {
-  grid-area: panel; position: sticky; top: calc(24px + var(--titlebar)); background: var(--wash-cool), var(--glass); display: grid; gap: 16px; padding: 18px;
-  grid-template-areas: "rings" "points" "week" "balance" "actions";
-}
-.rings-row { grid-area: rings; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
-.progress-category { display: flex; align-items: center; gap: 8px; }
-.progress-category div { display: grid; }
+/* The day so far, beside the next way in. Alone, it is wide and low. */
+.day-top { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.day-top > * { flex: 1 1 290px; min-width: 0; }
+.day-summary { container-type: inline-size; display: grid; align-content: center; gap: 14px; padding: 18px 20px; background: var(--wash-cool), var(--glass); }
+.rings-row { display: grid; grid-template-columns: 72px minmax(0, 1fr) 72px; align-items: center; gap: 8px; }
+.progress-category { display: grid; justify-items: center; }
+.progress-category strong { margin-top: 5px; font-size: 16px; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .progress-category span { color: var(--muted); font-size: 12px; font-weight: 600; }
-.progress-category strong { font-size: 21px; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.rings { width: 46px; height: 46px; flex: none; overflow: visible; transition: filter .6s var(--ease); }
+.rings { width: 54px; height: 54px; flex: none; overflow: visible; transition: filter .6s var(--ease); }
 .rings circle { fill: none; stroke-width: 7; stroke-linecap: round; }
 .progress-category.habits .ring-symbol { stroke: #ff2d55; }
 .progress-category.tasks .ring-symbol { stroke: #1fb35f; }
@@ -577,37 +601,37 @@ html[data-size="large"] { zoom: 1.125; }
 .progress-category.habits.closed .rings { filter: drop-shadow(0 2px 5px rgba(255, 45, 85, .3)); }
 .progress-category.tasks.closed .rings { filter: drop-shadow(0 2px 5px rgba(31, 179, 95, .3)); }
 @keyframes ring-close { 0% { transform: scale(1); } 40% { transform: scale(1.06); } 100% { transform: scale(1); } }
-.points-today { grid-area: points; position: relative; }
-.points-today p { margin: 0; color: var(--muted); }
-.points-today strong { color: var(--text); font-size: 30px; font-weight: 750; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
+.points-today { position: relative; text-align: center; }
+.points-today p { margin: 0; color: var(--muted); font-size: 13px; }
+.points-today strong { display: block; color: var(--text); font-size: 34px; line-height: 1.15; font-weight: 750; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
+.points-today .balance { font-size: 12px; font-variant-numeric: tabular-nums; }
 .award {
-  position: absolute; top: 6px; right: 0; padding: 3px 11px; border-radius: 999px; pointer-events: none;
+  position: absolute; top: -10px; right: 0; padding: 3px 11px; border-radius: 999px; pointer-events: none;
   background: linear-gradient(180deg, #4cd471, #28b14c); color: #fff; font-size: 13px; font-weight: 750;
   box-shadow: 0 8px 18px -8px rgba(40, 177, 76, .9);
 }
 .award.target { background: linear-gradient(180deg, #ffb340, #ff8a00); box-shadow: 0 8px 18px -8px rgba(255, 138, 0, .9); }
-.week-bars { grid-area: week; display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; height: 74px; margin: 0; padding: 0; list-style: none; }
+.week-bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; height: 66px; margin: 0; padding: 0; list-style: none; }
 .week-bars li { display: grid; grid-template-rows: 1fr auto; justify-items: center; gap: 4px; min-height: 0; }
 .week-bars .bar { display: flex; align-items: flex-end; width: 100%; max-width: 20px; height: 100%; overflow: hidden; border-radius: var(--radius-xs); background: var(--fill); }
 .week-bars .bar > span { display: block; width: 100%; height: 100%; border-radius: var(--radius-xs); transform-origin: bottom; background: linear-gradient(180deg, #a3a1f5, #6e6ce6); }
 .week-bars li.today .bar > span { background: linear-gradient(180deg, #ff8aa8, #ff375f); }
 .week-bars .day { color: var(--muted); font-size: 12px; font-weight: 600; }
 .week-bars li.today .day { color: var(--text); }
-.balance { grid-area: balance; }
-.balance p { margin: 0; color: var(--muted); }
-.balance strong { color: var(--text); font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.reward-progress { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; margin-top: 10px; font-size: 13px; }
+.reward-progress { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; font-size: 13px; }
 .reward-progress .reward-name { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .reward-progress small { color: var(--muted); font-size: 12px; }
-.reward-progress .meter { grid-column: 1 / -1; order: 3; }
+.reward-progress .meter { grid-column: 1 / -1; height: 6px; }
 .reward-progress .meter > span { background: linear-gradient(90deg, #ffb340, #ff8a00); }
-.panel-actions {
-  grid-area: actions; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
-  padding-top: 14px; border-top: 1px solid var(--separator);
+@container (min-width: 560px) {
+  .day-summary > .rings-row { max-width: 330px; width: 100%; margin: 0 auto; }
+  .day-summary > .week-bars, .day-summary > .reward-progress { width: 100%; max-width: 420px; margin: 0 auto; }
 }
-.panel-actions > .secondary-button { padding-inline: 6px; font-size: 13px; }
+/* The end of the page: what is done once a day or less. */
+.day-end { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 26px; padding-top: 20px; border-top: 1px solid var(--separator); }
+.day-end > .day-line { flex: 1 1 100%; }
 /* While habits are paused, a banner at the top of Today offers Resume. */
-.pause-form { grid-column: 1 / -1; display: grid; gap: 8px; }
+.pause-form { flex: 1 1 100%; max-width: 420px; display: grid; gap: 8px; }
 .pause-form .group-note { margin: 0; }
 .pause-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin-bottom: 12px; padding: 12px 16px;
   background: linear-gradient(135deg, rgba(88, 86, 214, .1), rgba(52, 199, 89, .08)), var(--glass); }
@@ -625,7 +649,7 @@ html[data-size="large"] { zoom: 1.125; }
 .heatmap-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 18px 12px; color: var(--muted); font-size: 12px; }
 .heatmap-legend span { display: inline-flex; align-items: center; gap: 5px; }
 /* Goals: a few per quarter, with the tasks and habits that move them forward. */
-.goals { display: grid; gap: 4px; max-width: 780px; }
+.goals { display: grid; gap: 4px; max-width: 780px; margin: 0 auto; }
 .goal-list { display: grid; gap: 0; margin: 0; padding: 0 0 6px; list-style: none; }
 .goal-card { display: grid; gap: 6px; padding: 12px 18px; }
 .goal-card + .goal-card { border-top: 1px solid var(--separator); }
@@ -735,11 +759,11 @@ html[data-size="large"] { zoom: 1.125; }
 .inline-settings label.check-label { display: flex; align-items: center; gap: 6px; min-height: 36px; }
 .inline-settings input:not([type=checkbox]):not([type=range]), .inline-settings select { max-width: 220px; }
 .inline-settings > .actions { flex: 1 1 100%; }
-.rewards-shop { display: grid; gap: 14px; max-width: 780px; }
-.rewards-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 16px; padding: 18px 20px; }
-.rewards-heading p { grid-column: 1; margin: 0; color: var(--muted); }
-.rewards-heading strong { color: var(--text); font-size: 26px; font-weight: 750; letter-spacing: -.02em; }
-.rewards-heading > button { grid-row: 1 / span 2; grid-column: 2; }
+.rewards-shop { display: grid; gap: 14px; max-width: 780px; margin: 0 auto; }
+.rewards-heading { display: grid; justify-items: center; gap: 4px; padding: 20px; text-align: center; }
+.rewards-heading p { margin: 0; color: var(--muted); }
+.rewards-heading strong { color: var(--text); font-size: 34px; line-height: 1.15; font-weight: 750; letter-spacing: -.025em; }
+.rewards-heading > button { margin-top: 10px; }
 .reward-form { padding: 14px 18px; }
 .reward-list { list-style: none; margin: 0; padding: 4px 0; }
 .reward-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; padding: 12px 18px; }
@@ -758,37 +782,38 @@ html[data-size="large"] { zoom: 1.125; }
 .quick-add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 12px; padding: 6px 8px 6px 14px; border-radius: var(--radius); }
 .quick-add:focus-within { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), 0 0 0 4px rgba(88, 86, 214, .16), var(--shadow-md); }
 .quick-plus { display: grid; place-items: center; color: var(--accent); }
-.quick-add input { flex: 1 1 220px; min-height: 40px; padding: 0 4px; border: 0; background: transparent; box-shadow: none; font-size: 15px; }
+.quick-add input { flex: 1 1 140px; min-height: 40px; padding: 0 4px; border: 0; background: transparent; box-shadow: none; font-size: 15px; }
 .quick-add input:focus-visible { outline: none; box-shadow: none; }
 .quick-add .error { flex: 1 1 100%; margin: 2px 0 6px; }
-.now-card { display: flex; align-items: center; gap: 20px; margin-bottom: 12px; padding: 18px 20px; background: var(--wash-dusk), var(--glass); }
-.now-card.running { background: linear-gradient(135deg, rgba(255, 255, 255, .88), rgba(238, 242, 255, .9)); }
+/* The next way in, or the timer that runs: one thing, in the middle. */
+.now-card, .now-slide { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.now-card { gap: 2px; padding: 18px 20px; background: linear-gradient(135deg, rgba(255, 255, 255, .88), rgba(238, 242, 255, .9)); }
 /* Timer cards slide one at a time with scroll snapping: swipe, drag or use the arrows. */
-.now-carousel { margin-bottom: 12px; }
+.now-carousel { display: flex; flex-direction: column; overflow: hidden; background: var(--wash-dusk), var(--glass); }
 .now-track {
-  display: flex; gap: 14px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-behavior: smooth;
-  scrollbar-width: none; padding: 4px 3px 16px; margin: -4px -3px -16px; cursor: grab; touch-action: pan-x pan-y;
+  flex: 1; display: flex; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-behavior: smooth;
+  scrollbar-width: none; cursor: grab; touch-action: pan-x pan-y;
 }
 .now-track::-webkit-scrollbar { display: none; }
 .now-track.dragging { cursor: grabbing; scroll-snap-type: none; scroll-behavior: auto; user-select: none; }
-.now-track > .now-card { flex: 0 0 100%; margin-bottom: 0; scroll-snap-align: center; scroll-snap-stop: always; }
-.now-nav { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 6px; }
+.now-slide { flex: 0 0 100%; min-width: 0; padding: 18px 24px 12px; scroll-snap-align: center; scroll-snap-stop: always; }
+.now-slide .primary { margin-top: 14px; min-width: 120px; }
+.now-slide:only-child { padding-bottom: 18px; }
+.now-nav { display: flex; align-items: center; justify-content: center; gap: 6px; padding-bottom: 8px; }
 .now-nav .icon-button:disabled { opacity: .3; }
 .now-dots { display: inline-flex; gap: 6px; }
 .now-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--fill-strong); cursor: pointer; transition: width .25s var(--ease), background-color .25s; }
 .now-dots i.on { width: 18px; border-radius: 999px; background: var(--accent); }
-.now-main { flex: 1; min-width: 0; }
-.now-main .eyebrow { margin-bottom: 2px; }
 .now-title { display: block; font-size: 21px; font-weight: 700; letter-spacing: -.015em; overflow-wrap: anywhere; }
-.now-main .cue, .now-main .starter { margin: 4px 0 0; font-size: 13px; }
-.now-main .actions { margin-top: 10px; }
-.now-timer { position: relative; flex: none; display: grid; justify-items: center; gap: 4px; width: 140px; text-align: center; }
-.now-timer svg { width: 96px; height: 96px; transform: rotate(-90deg); }
+:is(.now-card, .now-slide) :is(.cue, .starter) { margin: 4px 0 0; font-size: 14px; text-wrap: balance; }
+.now-card > .actions { justify-content: center; margin-top: 12px; }
+.now-hint { margin: 0; color: var(--muted); font-size: 12px; font-weight: 600; }
+.now-timer { position: relative; display: grid; place-items: center; width: 88px; height: 88px; margin: 8px 0 4px; }
+.now-timer svg { position: absolute; inset: 0; transform: rotate(-90deg); }
 .now-timer circle { fill: none; stroke-width: 9; stroke-linecap: round; }
 .now-timer .track { stroke: var(--fill-strong); }
 .now-timer .fill { stroke: var(--accent); }
-.now-timer strong { position: absolute; top: 34px; left: 0; right: 0; font-size: 21px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.now-timer span { color: var(--muted); font-size: 12px; font-weight: 600; }
+.now-timer strong { position: relative; font-size: 21px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .step-label { margin: 2px 0 0; color: var(--muted); font-size: 13px; font-weight: 600; }
 .step-dots { display: flex; gap: 6px; margin: 0 22px 6px; padding: 0; list-style: none; }
 .step-dots li { flex: 1; height: 4px; border-radius: 999px; background: var(--fill-strong); transition: background-color .3s var(--ease); }
@@ -800,14 +825,14 @@ html[data-size="large"] { zoom: 1.125; }
 .icon-button.star.on { color: var(--orange); }
 .icon-button.star.on .icon { fill: currentColor; }
 .icon-button.star:disabled:not(.on) { opacity: .3; }
-.focus-group .task-list > li:not(.lifted) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), 0 0 0 1.5px rgba(255, 149, 0, .3), var(--shadow-sm); }
+.focus-group .day-list > li:not(.lifted) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), 0 0 0 1.5px rgba(255, 149, 0, .3), var(--shadow-sm); }
 .focus-group .group-heading h2 { color: var(--orange-text); }
 .focus-progress {
   padding: 2px 9px; border-radius: 999px; background: var(--fill); color: var(--text-secondary);
   font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
 }
 .fold-body > .group-note { padding: 0 18px 12px; }
-.focus-done { display: flex; align-items: center; gap: 6px; color: var(--green-text); font-weight: 600; }
+.focus-done { display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--green-text); font-weight: 600; }
 .focus-done .icon { width: 16px; height: 16px; stroke-width: 2.4; }
 
 /* Close the day */
@@ -857,13 +882,10 @@ html[data-size="large"] { zoom: 1.125; }
 .review-row .dots { margin-top: 2px; }
 .review-note { margin: 2px 0 0; color: var(--text-secondary); font-size: 13px; line-height: 1.45; }
 
-@media (max-width: 1100px) {
-  .personal-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "panel" "lists"; gap: 16px; }
-  .progress-panel {
-    position: static; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 12px 22px;
-    grid-template-areas: "rings points points" "rings week balance" "actions actions actions";
-  }
-  .rings-row { align-self: center; }
+@media (max-width: 1000px) {
+  .page-header { grid-template-columns: minmax(0, 1fr); }
+  .page-header > :first-child { grid-column: 1; }
+  .page-header > .header-actions { justify-self: center; }
 }
 @media (max-width: 760px) {
   .shell { display: block; }
@@ -876,10 +898,11 @@ html[data-size="large"] { zoom: 1.125; }
   .shell main { padding: 18px 12px 32px; }
   .page-header { margin-bottom: 12px; }
   h1 { font-size: 26px; }
-  .progress-panel { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "rings points" "week week" "balance balance" "actions actions"; }
+  .day-card { padding: 10px; }
+  .day-card-row { gap: 6px; }
+  .day-card-end { gap: 0; }
+  .day-card-end > .secondary-button { min-width: 60px; padding-inline: 10px; }
   .field-pair { grid-template-columns: minmax(0, 1fr); }
-  .now-card { flex-wrap: wrap; }
-  .now-timer { width: 100%; }
   .habit-line { grid-template-columns: minmax(0, 1fr) 18px; }
   .habit-line .heatmap, .habit-line .bars { grid-row: 2; grid-column: 1 / -1; width: 100%; }
   .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -159,6 +159,34 @@ test('focus keeps up to three one-off tasks and rescheduling moves a task out of
   } finally { store.close(); }
 });
 
+test('a repeating task can be the focus of its day, and a changed schedule lets go of it', async t => {
+  const { path } = await fixture(t);
+  let now = new Date(2026, 10, 4, 9);
+  const store = await openWorkspaceStore(path, () => now);
+  try {
+    const add = (title: string, category: 'task' | 'habit') => {
+      const rule = store.tasks.addRecurrence({ title, plannedDate: '2026-11-04', frequency: 'daily', category, mode: 'minutes', unit: 'count', plan: { rate: 10, target: 3 } });
+      return { rule, id: store.tasks.view().due.find(task => task.recurrenceId === rule.id)!.id };
+    };
+    const lift = add('Lift', 'task'), stretch = add('Stretch', 'task'), read = add('Read', 'habit');
+    assert.throws(() => store.tasks.setFocus({ day: '2026-11-04', taskIds: [read.id] }), /open tasks that are due/, 'A habit has no star.');
+    store.tasks.setFocus({ day: '2026-11-04', taskIds: [stretch.id, lift.id] });
+    store.personal.mutate('log', { id: crypto.randomUUID(), day: '2026-11-04', subject: stretch.id, minutes: 3, unit: 'count' });
+    assert.deepEqual(store.tasks.view().focus.today, [stretch.id, lift.id]);
+    const weekly = (rule: { id: string }) => {
+      const { frequency, weekdays, nextDate } = store.tasks.view().recurrences.find(item => item.id === rule.id)!;
+      store.personal.mutate('rule', { subject: rule.id, category: 'task', mode: 'minutes', unit: 'count', rate: 10, target: 3,
+        schedule: { frequency: 'weekly', weekdays: [5], date: '2026-11-04', previous: JSON.stringify([frequency, weekdays, nextDate]) } });
+    };
+    // The open day of a changed schedule is made anew, unless something was recorded on it.
+    weekly(lift.rule); weekly(stretch.rule);
+    assert.deepEqual(store.tasks.view().focus.today, [stretch.id]);
+    // The star is for one day.
+    now = new Date(2026, 10, 5, 9);
+    assert.deepEqual(store.tasks.view().focus, { today: [], tomorrow: [] });
+  } finally { store.close(); }
+});
+
 test('a dragged order stays from day to day, with what is new at the end', async t => {
   const { path } = await fixture(t);
   let now = new Date(2026, 10, 4, 9), ticks = 0;

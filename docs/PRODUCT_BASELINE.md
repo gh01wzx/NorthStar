@@ -24,7 +24,7 @@ These choices follow what people tend to like across cultures. The effects are s
 - **Window.** The page reaches the top edge, under the system window buttons. Scrollbars are thin and rounded. Soft gradient washes mark the sidebar, panels and window headers, in moderation.
 - **Natural motion.** Animations ease like real objects and respect reduced motion.
 - **Buttons.** One colored button for the main action, white buttons for the rest, round icons at the end of a row. Red only confirms a deletion. Page buttons sit top right; card and window buttons bottom right, main one last; delete bottom left; add is the last line of a list; edit is at the end of a row. The button of a single message stands under it, in the middle.
-- **In the middle or at the edge.** What the app says stands in the middle: window titles, questions, messages, empty lists, and the answers when they are looked over. What the owner fills in or looks through keeps one left edge: fields, lists, tables. Page titles stay top left.
+- **In the middle or at the edge.** What the app says stands in the middle: window titles, questions, messages, empty lists, and the answers when they are looked over. What the owner fills in or looks through keeps one left edge: fields, lists, tables. Pages of Personal have one middle axis with the title on it; page titles in Projects stay top left.
 - **Saving is quiet.** Saving a draft or a new order never greys out the page or takes the cursor away.
 - **Good endings.** Finishing something gets a small, quiet moment. The day and the week end with a short review.
 
@@ -33,7 +33,7 @@ These choices follow what people tend to like across cultures. The effects are s
 - Quick dated one-off tasks that stay open, with their date, until done or cancelled.
 - Repeating tasks: daily, weekly, monthly, quarterly or yearly. A missed period is recorded once; missed occurrences do not pile up.
 - Habits with a plan: cue, time, place, way in, pairing, identity and a daily goal. The way in is the first small move that starts the habit, so small it needs no decision, and it is required.
-- **One card each.** On Today every habit and task is a card of its own. The owner drags them into an order, which stays from day to day and is the same on every device. The first quick amount of a count is always one.
+- **One card each.** On Today every habit and task is a card in a row of its own, never a grid of squares: the ring on the left, the name and its lines in the middle, the star and one button on the right. The day so far and the next way in stand above them, and what is done once a day at the end. The owner drags the cards into an order, which stays from day to day and is the same on every device. The first quick amount of a count is always one.
 - **Low cost first.** Each day a habit shows only its way in: no amounts, steps, chain or goal. Once something is logged, the steps toward the goal show. A finished round brings the way in back with the rounds done so far, in light blue. There is never a target for how many rounds.
 - Reviews by day, week, month and year lead with what was achieved and never shame a bad day. Showing up, keeping up and reaching the goal are separate; below the goal is not "not done". A change is named only when it is more than chance. No review claims a cause.
 - AI analysis happens outside NorthStar. NorthStar only writes files to a folder the owner picks, off by default. One **Ask AI** button in Reviews opens the owner's AI app there. There is no other AI in Personal.

@@ -232,7 +232,6 @@ nav[aria-label="Project list"] .nav-item { overflow-wrap: anywhere; }
 .step-habit { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; color: var(--text-secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
 .step-habit i { flex: 1 1 100px; height: 6px; overflow: hidden; border-radius: 999px; background: var(--fill-strong); }
 .step-habit b { display: block; height: 100%; border-radius: inherit; background: var(--green); transition: width .4s var(--ease); }
-.habit-card > .step-habit { padding: 2px 18px 10px 60px; }
 .next-line { margin: 12px 6px 0; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
 .project-foot { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin-top: 18px; }
 /* What the app says stands in the middle. What the owner fills in keeps its left edge. */

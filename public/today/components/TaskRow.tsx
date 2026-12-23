@@ -5,9 +5,8 @@ import { points } from '../../../src/shared/personal.ts';
 import type { ScoringRule } from '../../../src/shared/personal.ts';
 import type { Task, TaskResolution, TaskTicket } from '../../../src/shared/tasks.ts';
 import { dateText, frequencyLabels, startText, whenText } from '../view-options.ts';
-import type { HabitInsight } from '../../../src/shared/habits.ts';
-import { HabitTrack, VoteCount } from './HabitCard.tsx';
-import { CheckIcon, CloseIcon, DashIcon, MoonIcon, PencilIcon, StarIcon, UndoIcon } from './Icons.tsx';
+import { VoteCount } from './HabitCard.tsx';
+import { CheckIcon, CloseIcon, DashIcon, MoonIcon, PencilIcon, UndoIcon } from './Icons.tsx';
 
 interface TaskRowProps {
   task: Task;
@@ -16,12 +15,9 @@ interface TaskRowProps {
   // A duration habit is recorded with Log minutes on its day, not with a checkbox.
   completable?: boolean;
   rule?: ScoringRule | undefined;
-  insight?: HabitInsight | undefined;
   onResolve(id: string, status: TaskResolution): Promise<boolean>;
   onReopen?(id: string): void;
   onEdit?(task: Task): void;
-  // Today's focus: a star on open one-off tasks. A full focus disables new stars.
-  focus?: { on: boolean; full: boolean; toggle(task: Task): void } | undefined;
   // Votes cast so far for the identity in this habit's plan.
   votes?: number;
   // The project ticket this task was made from.
@@ -29,7 +25,8 @@ interface TaskRowProps {
   note?: string | undefined;
 }
 
-export function TaskRow({ task, today, busy, completable = true, rule, insight, onResolve, onReopen, onEdit, focus, votes = 0, ticket, note }: TaskRowProps) {
+// A row of the lists to look through: later tasks, and what is done or past.
+export function TaskRow({ task, today, busy, completable = true, rule, onResolve, onReopen, onEdit, votes = 0, ticket, note }: TaskRowProps) {
   // The circle fills at once; it empties again only if saving fails.
   const [checking, setChecking] = useState(false);
   const habit = isHabit(task);
@@ -71,13 +68,8 @@ export function TaskRow({ task, today, busy, completable = true, rule, insight, 
         {note && <p className="task-note">{note}</p>}
         {pending && start && <p className="starter">{start}</p>}
         {pending && rule?.identity && <p className="identity">{rule.identity}<VoteCount votes={votes} /></p>}
-        {insight && <HabitTrack insight={insight} />}
       </div>
       {pending && rule?.mode === 'complete' && rule.rate > 0 && <span className="points-badge" title={t("Points when done")}>+{points(rule.rate)}</span>}
-      {pending && focus && <button className={`icon-button star ${focus.on ? 'on' : ''}`} disabled={busy || checking || (!focus.on && focus.full)}
-        aria-pressed={focus.on} aria-label={t("Focus on {0} today", task.title)}
-        title={focus.on ? t("Remove from today's focus") : focus.full ? t('Focus already has three tasks') : t("Add to today's focus")}
-        onClick={() => focus.toggle(task)}><StarIcon /></button>}
       {onEdit && <button className="icon-button" disabled={busy} aria-label={t("Edit plan for {0}", task.title)} title={t("Edit plan")}
         onClick={() => onEdit(task)}><PencilIcon /></button>}
       {/* Skipping a repeating occurrence is a planned rest day; it never breaks the habit chain. */}

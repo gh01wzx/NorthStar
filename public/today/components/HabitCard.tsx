@@ -1,20 +1,23 @@
 import { t } from '../../workspace/locale.ts';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { points } from '../../../src/shared/personal.ts';
 import type { ScoringRule } from '../../../src/shared/personal.ts';
-import type { HabitStep, Task } from '../../../src/shared/tasks.ts';
+import type { Task } from '../../../src/shared/tasks.ts';
 import { chainMultiplier, habitFace, hasRounds, identityKey, nextAim, nextTier, quickAmounts, roundsOf, tierLevel, tiersOf } from '../../../src/shared/habits.ts';
 import type { HabitInsight, Mark, TierLevel } from '../../../src/shared/habits.ts';
 import type { PersonalController } from '../usePersonal.ts';
-import { afterCue, cueText, habitAmount } from '../view-options.ts';
+import { afterCue, cueText } from '../view-options.ts';
+import type { TaskStep } from '../view-options.ts';
 import { spring } from './Animated.tsx';
-import { CheckIcon, MoonIcon, PencilIcon } from './Icons.tsx';
+import { CheckIcon, CloseIcon, MoonIcon, PencilIcon } from './Icons.tsx';
+import { DayCard, WayIn } from './DayCard.tsx';
+import type { Star } from './DayCard.tsx';
 
 const markText: Record<Mark, string> = { done: 'done', started: 'showed up', missed: 'missed', rest: 'rest day', open: 'not yet' };
 
-// A habit tracker row. Consistency and the chain forgive one miss; two misses in a row end the chain.
+// A habit's last days. Consistency and the chain forgive one miss; two misses in a row end the chain.
 export function HabitTrack({ insight, nudge = true }: { insight: HabitInsight; nudge?: boolean }) {
   const { shown, total } = insight.consistency;
   return <div className="habit-track">
@@ -51,7 +54,7 @@ function StepRing({ fill, label, done, title }: { fill: number; label: string; d
     <svg viewBox="0 0 48 48" aria-hidden="true">
       <circle className="track" cx="24" cy="24" r="20" />
       <motion.circle className="fill" cx="24" cy="24" r="20" initial={false}
-        animate={{ pathLength: done ? 1 : Math.max(0, Math.min(1, fill)) }} transition={spring} />
+        animate={{ pathLength: done ? 1 : Math.max(0, Math.min(1, fill)), opacity: done || fill > 0 ? 1 : 0 }} transition={spring} />
     </svg>
     <AnimatePresence initial={false} mode="popLayout">
       {done ? <motion.span key="check" className="ring-check" aria-hidden="true" initial={{ scale: 0 }} animate={{ scale: 1 }}
@@ -66,17 +69,17 @@ function StepRing({ fill, label, done, title }: { fill: number; label: string; d
 // then the goal. Each step closes its ring with a short note before the next one appears. A finished
 // round brings the way in back, with the rounds done so far and no target for how many. A counted
 // task has its target as its only step. Details stay folded under the habit until it is clicked.
-export function HabitCard({ task, rule, insight, state, logged, week, step, onEdit, onRest, onLogged }: {
+export function HabitCard({ task, rule, insight, state, logged, week, step, star, onEdit, onRest, onLogged }: {
   task: Task; rule: ScoringRule; insight: HabitInsight; state: PersonalController;
   // The amount toward today's steps; a flexible weekly habit also shows its days this week.
   logged: number; week?: { done: number; times: number } | undefined;
   // The step of a project this habit carries.
-  step?: { of: HabitStep; open(): void } | undefined;
+  step?: TaskStep | undefined;
+  star?: Star | undefined;
   // first: this log is the first today, so it also casts a vote.
   onEdit(task: Task): void; onRest(task: Task): void; onLogged(task: Task, minutes: number, first: boolean): void;
 }) {
   const [draft, setDraft] = useState<{ id: string; day: string; amount: string }>();
-  const [details, setDetails] = useState(false);
   const total = logged;
   const votes = rule.identity ? state.data?.votes[identityKey(rule.identity)] ?? 0 : 0;
   const counted = rule.unit === 'count';
@@ -155,65 +158,55 @@ export function HabitCard({ task, rule, insight, state, logged, week, step, onEd
   const where = cueText(rule);
   const busy = state.busy || !state.data;
 
-  return <article className={`habit-card ${level === 3 ? 'met' : ''} ${habit ? '' : 'task-counter'}`} aria-label={task.title}>
-    <div className="habit-top">
-      <StepRing fill={entry ? 0 : (total - stepFrom) / Math.max(1, stepGoal - stepFrom)} done={finished}
-        label={entry ? '' : total + '/' + stepGoal} title={entry ? t('Not started today') : t(counted ? '{0} / {1} counts' : '{0} / {1} min', total, stepGoal)} />
-      <button type="button" className="habit-summary" aria-expanded={details} onClick={() => setDetails(!details)}>
-        <span className="habit-title-row">
-          <strong className="task-title">{task.title}</strong>
-          {habit && !plain && <span className="step-pips" aria-hidden="true">{[0, 1, 2].map(index =>
-            <i key={index} className={level > index || (cheer !== null && cheer > index) ? 'done' : level === index ? 'current' : ''} />)}</span>}
-          {roundsDone > 0 && <span className="rounds" title={t("Each goal amount is one round and earns the goal bonus.")}>
-            {t(roundsDone === 1 ? '{0} round done' : '{0} rounds done', roundsDone)}</span>}
-          {badge}
-        </span>
-        {rule.identity && !plain && <span className="identity">{rule.identity}</span>}
-        <AnimatePresence initial={false} mode="wait">
-          <motion.span key={cheer ? 'cheer' + cheer : roundCheer ? 'round' + roundCheer : plain ? 'way-in' : 'step' + level}
-            className={`step-line ${cheer || roundCheer ? 'cheer' : ''}`}
-            initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.22 }}>
-            {stepLine}</motion.span>
-        </AnimatePresence>
-        {roundPart > 0 && <span className="round-part">
-          {t(counted ? 'Round {0}: {1} / {2} counts' : 'Round {0}: {1} / {2} min', roundsDone + 1, roundPart, tiers.goal)}</span>}
-      </button>
-      <button type="button" className="secondary-button" disabled={busy || !!draft}
-        aria-label={t("Record {0}", task.title)} onClick={open}>{t("Record")}</button>
-    </div>
-    {step && <p className="step-habit"><button type="button" className="task-project" onClick={step.open} title={t("Open in Projects")}>{step.of.step}</button><span>{habitAmount(step.of)}</span></p>}
-    {/* Quick amounts save at once; another amount saves with Enter, and Esc closes. */}
-    {draft && <form className="log-panel" onSubmit={save}
-      onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); setDraft(undefined); } }}>
-      <div className="chip-row" role="group" aria-label={t("Record {0}", task.title)}>
-        {quick.map(value => <button key={value} type="button" className={`chip ${value === suggested ? 'selected' : ''}`}
-          disabled={busy || draft.day !== state.data?.day} onClick={() => void log(value)}>+{amount(value)}</button>)}
-      </div>
-      <div className="log-fields">
-        <label>{t("Other amount")} <input type="number" min="1" max="1440" step="1" value={draft.amount} required autoFocus
-          onChange={event => setDraft({ ...draft, amount: event.target.value })} /></label>
-        <div className="actions">
+  const badges = [
+    habit && !plain && <span key="pips" className="step-pips" aria-hidden="true">{[0, 1, 2].map(index =>
+      <i key={index} className={level > index || (cheer !== null && cheer > index) ? 'done' : level === index ? 'current' : ''} />)}</span>,
+    roundsDone > 0 && <span key="rounds" className="rounds" title={t("Each goal amount is one round and earns the goal bonus.")}>
+      {t(roundsDone === 1 ? '{0} round done' : '{0} rounds done', roundsDone)}</span>,
+    badge && <Fragment key="badge">{badge}</Fragment>,
+  ].filter(Boolean);
+
+  return <DayCard task={task} busy={busy} star={star} link={step} className={`habit-card ${level === 3 ? 'met' : ''}`}
+    ring={<StepRing fill={entry ? 0 : (total - stepFrom) / Math.max(1, stepGoal - stepFrom)} done={finished}
+      label={entry ? '' : total + '/' + stepGoal} title={entry ? t('Not started today') : t(counted ? '{0} / {1} counts' : '{0} / {1} min', total, stepGoal)} />}
+    badges={badges.length > 0 && <span className="day-card-badges">{badges}</span>}
+    action={<button type="button" className="secondary-button" disabled={busy} aria-expanded={!!draft} aria-label={t("Record {0}", task.title)}
+      onClick={() => draft ? setDraft(undefined) : open()}>{t("Record")}</button>}
+    // Quick amounts save at once; another one saves with Enter, and Esc closes.
+    form={draft && <form className="log-panel" onSubmit={save}
+        onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); setDraft(undefined); } }}>
+        <div className="chip-row" role="group" aria-label={t("Record {0}", task.title)}>
+          {quick.map(value => <button key={value} type="button" className={`chip ${value === suggested ? 'selected' : ''}`}
+            disabled={busy || draft.day !== state.data?.day} onClick={() => void log(value)}>+{amount(value)}</button>)}
+        </div>
+        <div className="log-fields">
+          <input type="number" min="1" max="1440" step="1" aria-label={t("Other amount")} title={t("Other amount")} value={draft.amount} required autoFocus
+            onFocus={event => event.target.select()} onChange={event => setDraft({ ...draft, amount: event.target.value })} />
           <button type="button" className="secondary-button" onClick={() => setDraft(undefined)}>{t("Cancel")}</button>
           <button className="primary" disabled={busy || draft.day !== state.data?.day}>{t("Save")}</button>
         </div>
+        {draft.day !== state.data?.day && <p role="alert">{t("The date changed. Reopen this activity before saving.")}</p>}
+      </form>}
+    details={<>
+      {where && <p className="cue">{where}</p>}
+      {rule.bundle && <p className="bundle">{t("Only while doing this:")} {rule.bundle}</p>}
+      <p className="tier-line">{[habit ? t('Check in {0} · Maintain {1} · Goal {2}', amount(tiers.start), amount(tiers.maintain), amount(tiers.goal)) : '',
+        points(rule.rate) + t(counted ? ' pt/count' : ' pt/min')].filter(Boolean).join(' · ')}<VoteCount votes={votes} /></p>
+      {habit && <HabitTrack insight={insight} />}
+      <div className="actions">
+        {!total && !week && <button type="button" className="secondary-button" disabled={state.busy} onClick={() => onRest(task)}>
+          {habit ? <MoonIcon /> : <CloseIcon />}{t(habit ? 'Rest today' : 'Cancel')}</button>}
+        <button type="button" className="secondary-button" disabled={state.busy} onClick={() => onEdit(task)}><PencilIcon />{t("Edit plan")}</button>
       </div>
-      {draft.day !== state.data?.day && <p role="alert">{t("The date changed. Reopen this activity before saving.")}</p>}
-    </form>}
-    <AnimatePresence initial={false}>
-      {details && <motion.div key="details" className="habit-details" initial={{ height: 0, opacity: 0 }}
-        animate={{ height: 'auto', opacity: 1, transitionEnd: { height: 'auto' } }} exit={{ height: 0, opacity: 0 }}
-        transition={{ duration: 0.24, ease: [0.32, 0.72, 0, 1] }}>
-        {where && <p className="cue">{where}</p>}
-        {rule.bundle && <p className="bundle">{t("Only while doing this:")} {rule.bundle}</p>}
-        <p className="tier-line">{[habit ? t('Check in {0} · Maintain {1} · Goal {2}', amount(tiers.start), amount(tiers.maintain), amount(tiers.goal)) : '',
-          points(rule.rate) + t(counted ? ' pt/count' : ' pt/min')].filter(Boolean).join(' · ')}<VoteCount votes={votes} /></p>
-        {habit && <HabitTrack insight={insight} />}
-        <div className="actions">
-          {!total && !week && <button type="button" className="secondary-button" disabled={state.busy} onClick={() => onRest(task)}>
-            <MoonIcon />{t(habit ? 'Rest today' : 'Cancel')}</button>}
-          <button type="button" className="secondary-button" disabled={state.busy} onClick={() => onEdit(task)}><PencilIcon />{t("Edit plan")}</button>
-        </div>
-      </motion.div>}
+    </>}>
+    {rule.identity && !plain && <span className="identity">{rule.identity}</span>}
+    <AnimatePresence initial={false} mode="wait">
+      <motion.span key={cheer ? 'cheer' + cheer : roundCheer ? 'round' + roundCheer : plain ? 'way-in' : 'step' + level}
+        className={`step-line ${cheer || roundCheer ? 'cheer' : ''}`}
+        initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.22 }}>
+        {stepLine === startLine ? <WayIn text={startLine} /> : stepLine}</motion.span>
     </AnimatePresence>
-  </article>;
+    {roundPart > 0 && <span className="round-part">
+      {t(counted ? 'Round {0}: {1} / {2} counts' : 'Round {0}: {1} / {2} min', roundsDone + 1, roundPart, tiers.goal)}</span>}
+  </DayCard>;
 }

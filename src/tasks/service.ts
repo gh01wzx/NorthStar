@@ -1,6 +1,6 @@
 import { localDay, nextOccurrence, validDate } from '../shared/calendar.ts';
 import { firstSelectedDate, nextScheduledDate, occurrenceEnd, scheduleDay } from '../shared/weekdays.ts';
-import { FOCUS_LIMIT, HABIT_FREQUENCIES, HISTORY_LIMIT, rearranged } from '../shared/tasks.ts';
+import { FOCUS_LIMIT, HABIT_FREQUENCIES, HISTORY_LIMIT, isHabit, rearranged } from '../shared/tasks.ts';
 import type { RecurrenceRule, Task, TaskView } from '../shared/tasks.ts';
 import type { TaskRepository } from './repository.ts';
 import { noteText, recurrenceInput, taskInput, TaskInputError } from './validation.ts';
@@ -21,7 +21,7 @@ export function createTaskService(repository: TaskRepository, transaction: TaskT
       return buildTaskView(today, repository.listPendingTasks(), repository.order(), repository.listRecentHistory(HISTORY_LIMIT),
         repository.listActiveRules(), { today: repository.focus(today), tomorrow: repository.focus(tomorrowOf(today)) }, links());
     }),
-    // Replace the focus for today or tomorrow. A new choice must be an open one-off task due by that day;
+    // Replace the focus for today or tomorrow. A new choice must be an open task due by that day, one-off or repeating;
     // tasks already in the list stay allowed after they are completed.
     setFocus: (input: unknown) => transaction(now => {
       const value = typeof input === 'object' && input !== null ? input as Record<string, unknown> : {};
@@ -35,8 +35,8 @@ export function createTaskService(repository: TaskRepository, transaction: TaskT
       const kept = new Set(repository.focus(day));
       for (const id of ids as string[]) {
         const task = repository.findTask(id);
-        if (!task || task.recurrenceId !== null || (!kept.has(id) && (task.status !== 'pending' || task.plannedDate > day))) {
-          throw new TaskInputError('Choose open one-off tasks that are due by that day.');
+        if (!task || isHabit(task) || (!kept.has(id) && (task.status !== 'pending' || task.plannedDate > day))) {
+          throw new TaskInputError('Choose open tasks that are due by that day.');
         }
       }
       repository.replaceFocus(day, ids as string[]);

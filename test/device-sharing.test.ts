@@ -401,6 +401,18 @@ test('a project deleted on Windows goes on the Mac too, unless the Mac worked on
   assert.deepEqual(await names(w.f.local), []);
 });
 
+test('a star on a repeating task reaches the Mac from Windows', async context => {
+  const w = await windowsFixture(context);
+  const today = (await json<TaskView>(w.f.local('/api/tasks'))).today;
+  assert.equal((await w.f.local('/api/recurrences', { title: 'Lift', plannedDate: today, frequency: 'daily', category: 'task', mode: 'minutes', unit: 'count', plan: { rate: 10, target: 3 } })).status, 201);
+  assert.equal((await w.pair()).phase, 'connected');
+  const { due } = await json<TaskView>(w.local('/api/tasks'));
+  assert.equal((await w.local('/api/focus', { day: today, taskIds: [due[0]!.id] })).status, 200);
+  const status = await w.sync();
+  assert.deepEqual([status.phase, status.held?.length ?? 0], ['connected', 0]);
+  assert.deepEqual((await json<TaskView>(w.f.local('/api/tasks'))).focus.today, [due[0]!.id]);
+});
+
 test('Today keeps one order on both computers, and the later one counts', async context => {
   const w = await windowsFixture(context);
   const tasks: Task[] = [];

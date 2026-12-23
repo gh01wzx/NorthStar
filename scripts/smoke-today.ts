@@ -1,5 +1,5 @@
 import { _electron as electron } from 'playwright-core';
-import type { ElectronApplication, Page } from 'playwright-core';
+import type { ElectronApplication, Page, Request } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -94,7 +94,8 @@ async function launch() {
   await waitForPersonalReady(page);
   assert.deepEqual(await page.evaluate(() => ({ requireType: typeof (globalThis as Record<string, unknown>).require,
     processType: typeof (globalThis as Record<string, unknown>).process })), { requireType: 'undefined', processType: 'undefined' });
-  assert.equal(await application.evaluate(({ app }) => app.getPath('userData')), profile);
+  // A test profile keeps what the browser part writes inside itself.
+  assert.equal(await application.evaluate(({ app }) => app.getPath('userData')), join(profile, 'browser'));
   return page;
 }
 
@@ -177,23 +178,25 @@ try {
     mark('stale-read-cannot-undo-completion');
     const beforeCompletion = await page.evaluate(async () => (await fetch('/api/tasks')).json()) as TaskView;
     let releaseRead = () => {};
-    let signalRead = () => {};
-    const readStarted = new Promise<void>(resolveRead => { signalRead = resolveRead; });
+    let signalRead = (_request: Request) => {};
+    const readStarted = new Promise<Request>(resolveRead => { signalRead = resolveRead; });
     const readReleased = new Promise<void>(resolveRead => { releaseRead = resolveRead; });
+    // Only the read that began before the completion gets the old list. A later one is answered as usual.
+    let held = false;
     await page.route('**/api/tasks', async route => {
-      if (route.request().method() !== 'GET') return route.continue();
-      signalRead();
+      if (held || route.request().method() !== 'GET') return route.continue();
+      held = true;
+      signalRead(route.request());
       await readReleased;
       await route.fulfill({ contentType: 'application/json', body: JSON.stringify(beforeCompletion) });
     });
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     try {
       await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-      await Promise.race([readStarted, new Promise<never>((_, reject) => {
+      const heldRead = await Promise.race([readStarted, new Promise<never>((_, reject) => {
         refreshTimer = setTimeout(() => reject(new Error('Refresh did not start.')), 10_000);
       })]);
-      const staleResponse = page.waitForResponse(response => response.url().endsWith('/api/tasks')
-        && response.request().method() === 'GET');
+      const staleResponse = page.waitForResponse(response => response.request() === heldRead);
       await page.getByRole('checkbox', { name: 'Complete Finish a small task' }).click();
       await page.getByRole('status').filter({ hasText: 'Task completed.' }).waitFor();
       releaseRead();
@@ -208,6 +211,8 @@ try {
       await page.unroute('**/api/tasks');
     }
     await add('An optional task');
+    // Cancel sits in the card's details.
+    await page.getByRole('article', { name: 'An optional task', exact: true }).locator('.day-card-summary').click();
     await page.getByRole('button', { name: 'Cancel An optional task' }).click();
     await page.getByRole('status').filter({ hasText: 'Task cancelled.' }).waitFor();
     await add('Follow up on yesterday', shift(-1));
@@ -234,7 +239,7 @@ try {
     await page.getByText('Done today · 1 count', { exact: true }).waitFor();
     await add('Weekly review', today, 'weekly');
     // Cancelling a repeating task skips only this occurrence. It sits in the card's details.
-    await page.getByRole('article', { name: 'Weekly review', exact: true }).locator('.habit-summary').click();
+    await page.getByRole('article', { name: 'Weekly review', exact: true }).locator('.day-card-summary').click();
     await page.getByRole('article', { name: 'Weekly review', exact: true }).getByRole('button', { name: 'Cancel', exact: true }).click();
     await page.getByRole('status').filter({ hasText: 'Task cancelled.' }).waitFor();
     await add('Daily unfinished', today, 'daily');

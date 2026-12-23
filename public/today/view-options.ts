@@ -17,6 +17,9 @@ export const whenText = (plan: Pick<HabitPlan, 'time' | 'place'> | undefined) =>
 export const habitAmount = ({ unit, amount, target }: Pick<HabitStep, 'unit' | 'amount' | 'target'>) =>
   t(unit === 'count' ? (target === null ? '{0} times' : '{0} of {1} times') : target === null ? '{0} min' : '{0} of {1} min', amount, target ?? 0);
 
+// The project a card of Today belongs to, or the step it carries and how far that is.
+export interface TaskStep { name: string; amount?: string; open(): void }
+
 export type Tab = 'due' | 'upcoming' | 'history';
 // Mirrors the server rule: a repeating occurrence can be reopened only during its period.
 export function canReopen(task: Task, view: TaskView): boolean {

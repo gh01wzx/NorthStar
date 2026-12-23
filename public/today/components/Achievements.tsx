@@ -20,7 +20,7 @@ export function useDayReview(revision: unknown): DayReview | null {
   return review;
 }
 
-// In the side panel, every day: the best true thing about today, in one line.
+// At the end of Today, every day: the best true thing about today, in one line.
 export function DayLine({ review, onOpen }: { review: DayReview | null; onOpen(): void }) {
   if (!review) return null;
   return <button type="button" className="day-line" onClick={onOpen}><SparkIcon /><span>{highlightText(review.highlight)}</span></button>;
