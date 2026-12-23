@@ -4,7 +4,7 @@ import type { Persona } from './personas.ts';
 export const TICKET_STATUSES = ['backlog', 'in_progress', 'review', 'done'] as const;
 export type TicketStatus = typeof TICKET_STATUSES[number];
 export type ExecutionMode = 'manual' | 'codex';
-export interface CodingLink {
+interface CodingLink {
   repository: { id: number; fullName: string; private: boolean } | null;
   issueNumber: number | null;
 }

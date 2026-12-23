@@ -1,5 +1,5 @@
 import { t } from '../../workspace/locale.ts';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import type { ScoringRule } from '../../../src/shared/personal.ts';
 import { isHabit, FOCUS_LIMIT } from '../../../src/shared/tasks.ts';
@@ -10,6 +10,7 @@ import { dateText } from '../view-options.ts';
 import { ListItem } from './Animated.tsx';
 import { CalendarIcon, CloseIcon, MoonIcon, PlayIcon, StarIcon } from './Icons.tsx';
 import { DayAchievements } from './Achievements.tsx';
+import { ModalSheet } from './ModalSheet.tsx';
 import type { DayReview } from '../../../src/shared/insights.ts';
 
 // Close the day appears from this local time until the day is closed.
@@ -48,17 +49,7 @@ export function EveningPrompt({ busy, onOpen, onDismiss }: { busy: boolean; onOp
 // A one-minute evening routine: settle what is still open and decide tomorrow's first moves,
 // so unfinished things stop circling in your head overnight.
 export function CloseDaySheet(props: CloseDayProps) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    if (props.open && !element.open) element.showModal();
-    else if (!props.open && element.open) element.close();
-  }, [props.open]);
-  return <dialog ref={dialog} className="sheet close-day" aria-labelledby="close-day-title"
-    onCancel={event => { event.preventDefault(); if (!props.busy) props.onClose(); }}>
-    {props.open && <CloseDayBody {...props} />}
-  </dialog>;
+  return <ModalSheet open={props.open} busy={props.busy} labelledBy="close-day-title" onClose={props.onClose}><CloseDayBody {...props} /></ModalSheet>;
 }
 
 function CloseDayBody({ view, rules, minutes, busy, insightFor, day, onCancel, onMove, onFocus, onStartTwoMinutes, onFinish, onClose }: CloseDayProps) {

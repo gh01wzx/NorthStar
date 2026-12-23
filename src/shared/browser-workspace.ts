@@ -40,7 +40,7 @@ export function upgradeReplicaImage(image: ReplicaImage, version: number): Repli
   if (version <= 46) result = { ...result, today_order: [] };
   return result;
 }
-export interface ChangeGuard { table: string; key: string; before: Cell[] | null }
+interface ChangeGuard { table: string; key: string; before: Cell[] | null }
 // Whether replaying a change touched a record that changed since the device saved it: the first
 // record whose state before differs from what the device saw. A timed observation uses the plan the
 // Mac has for when it was recorded, so its task and its new points records are not compared.

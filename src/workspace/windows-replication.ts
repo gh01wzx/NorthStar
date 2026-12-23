@@ -20,7 +20,7 @@ const idPattern = /^[a-f0-9-]{36}$/;
 // A Windows PC that asked for news within this time counts as connected.
 const ONLINE_MS = 20_000;
 const ASK_MS = 45_000;
-export type ReplicaRequest = 'use-mac' | 'send-windows';
+type ReplicaRequest = 'use-mac' | 'send-windows';
 
 export function createReplicaHost(store: Store, authority: string, timeZone: string) {
   const repository = store.replica();
@@ -142,7 +142,7 @@ export function createReplicaHost(store: Store, authority: string, timeZone: str
 type Saved = { version: number; authority: string; timeZone: string; digest: string; syncedAt: number;
   replay?: true; older?: true; push?: { id: string; authority: string; sent: string[] } };
 // merge: the usual sync. mac: load the Mac copy. windows: send this copy to replace the Mac's.
-export type ReplicaSyncMode = 'merge' | 'mac' | 'windows';
+type ReplicaSyncMode = 'merge' | 'mac' | 'windows';
 type Reply = { status: number; body: unknown };
 type HostReply = { authority: string; timeZone: string; digest: string; image?: ReplicaImage };
 const turnedDown = [400, 404, 409, 412, 413];

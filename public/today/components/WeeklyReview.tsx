@@ -1,5 +1,5 @@
 import { t } from '../../workspace/locale.ts';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import type { Outcome } from '../../../src/shared/personal.ts';
 import { addDays } from '../../../src/shared/calendar.ts';
@@ -8,6 +8,7 @@ import type { HabitReview, Progress } from '../../../src/shared/habits.ts';
 import { readReviewChanges, writeReviewChanges } from '../local-state.ts';
 import { ListItem } from './Animated.tsx';
 import { WeekAchievements } from './Achievements.tsx';
+import { ModalSheet } from './ModalSheet.tsx';
 import { ChevronIcon, CloseIcon, PencilIcon, SparkIcon } from './Icons.tsx';
 
 const outcomeText: Record<Outcome, string> = { done: 'done', started: 'showed up', missed: 'missed', rest: 'rest day' };
@@ -54,17 +55,7 @@ interface ReviewProps {
 // Once a week: one sentence, up to three good moments and one suggestion. Every suggestion is one
 // tap, so tuning a habit takes less effort than thinking about it.
 export function WeeklyReview(props: ReviewProps) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    if (props.open && !element.open) element.showModal();
-    else if (!props.open && element.open) element.close();
-  }, [props.open]);
-  return <dialog ref={dialog} className="sheet weekly-review" aria-labelledby="review-title"
-    onCancel={event => { event.preventDefault(); if (!props.busy) props.onClose(); }}>
-    {props.open && <ReviewBody {...props} />}
-  </dialog>;
+  return <ModalSheet open={props.open} busy={props.busy} labelledBy="review-title" onClose={props.onClose}><ReviewBody {...props} /></ModalSheet>;
 }
 
 function advice(review: HabitReview): string {

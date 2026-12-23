@@ -17,7 +17,7 @@ export function commandParts(command: string): string[] {
   return [...command.matchAll(/"([^"]*)"|[^\s"]+/g)].map(match => match[1] ?? match[0]);
 }
 
-export interface WindowsLoginEntry { command: string; enabled: boolean }
+interface WindowsLoginEntry { command: string; enabled: boolean }
 
 // The reading script prints its answer as Base64 of UTF-8 JSON, so a path in any language survives the console.
 export function parseWindowsLoginEntry(output: string): WindowsLoginEntry | null {

@@ -29,7 +29,7 @@ export function DayLine({ review, onOpen }: { review: DayReview | null; onOpen()
 // Closing the day: the same line, and what one habit adds up to so far.
 export function DayAchievements({ review }: { review: DayReview | null }) {
   if (!review) return null;
-  return <section className="sheet-preview achievements" aria-label={t("What you did today")}>
+  return <section className="sheet-preview" aria-label={t("What you did today")}>
     <p className="achievement-lead"><SparkIcon />{highlightText(review.highlight)}</p>
     {review.soFar && <p className="achievement-note">{highlightText(review.soFar)}</p>}
   </section>;
@@ -86,7 +86,7 @@ export function WeekAchievements({ lead }: { lead: string }) {
     return () => { active = false; window.removeEventListener(deviceRefresh, refresh); void save(); };
   }, []);
   const lines = review ? moments(review) : [];
-  return <section className="sheet-preview achievements" aria-label={t("Last seven days")}>
+  return <section className="sheet-preview" aria-label={t("Last seven days")}>
     <p className="achievement-lead"><SparkIcon />{lead}</p>
     {lines.map(line => <p key={line} className="achievement-note">{line}</p>)}
     {review && review.activeDays === 0 && <p className="achievement-note">{t("A quiet week. Nothing you built before it is lost.")}</p>}

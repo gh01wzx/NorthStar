@@ -8,7 +8,7 @@ import { inOrder, without } from './stages.ts';
 // The way there, in the order it is done in. Until the start these are only words; then they become the
 // stages and steps of the project. A stage may belong to another one: it is a part of what that one makes,
 // and comes before it. Paths saved before that have no `parent`.
-export interface PlanStep { id: string; title: string }
+interface PlanStep { id: string; title: string }
 export interface PlanStage { id: string; title: string; steps: PlanStep[]; parent?: string | null }
 // Because I did this, that happens, and so I see a number.
 export interface Guess { id: string; act: string; effect: string; sign: string }
@@ -20,7 +20,7 @@ export interface Lack { id: string; text: string; stepId: string | null }
 // Someone the project needs: what they have to do, and why the owner guesses they would want to.
 // Like the guesses, it is judged at the end.
 export interface Other { id: string; who: string; act: string; why: string }
-export const LIVES = ['yes', 'no'] as const;
+const LIVES = ['yes', 'no'] as const;
 export type Life = typeof LIVES[number];
 // What earlier forms of the questions asked and this one does not, to be read only.
 export interface Way { text: string; chosen: boolean; why: string }
@@ -72,7 +72,7 @@ const isTexts = (value: unknown) => Array.isArray(value) && value.length <= LIST
 const isId = (value: unknown) => isText(value, 100);
 const inRange = (value: unknown, from: number, to: number) => value === null || typeof value === 'number' && Number.isFinite(value) && value >= from && value <= to;
 const oneOf = (value: unknown, choices: readonly string[]) => choices.includes(value as string);
-export const isDay = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + 'T12:00:00Z')) && addDays(value, 0) === value;
+const isDay = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + 'T12:00:00Z')) && addDays(value, 0) === value;
 const isGuess = (item: Fields) => isId(item.id) && ['act', 'effect', 'sign'].every(key => isText(item[key], 500));
 const isOther = (item: Fields) => isId(item.id) && ['who', 'act', 'why'].every(key => isText(item[key], 500));
 const isWay = (item: Fields) => isText(item.text, 500) && isText(item.why, 500) && typeof item.chosen === 'boolean';
@@ -155,7 +155,7 @@ export function guardsOf(answers: Answers, log: LogEntry[] = []): Guard[] {
 }
 // How a guess came out, as it was judged last. Guesses are judged in the review: before, there is nothing to see.
 // A guess about someone the project needed is judged the same way, under its own id.
-export interface Verdict { guess: string; seen: string; holds: boolean }
+interface Verdict { guess: string; seen: string; holds: boolean }
 export const verdictsOf = (log: LogEntry[]): Record<string, Verdict> =>
   Object.fromEntries(log.flatMap(entry => entry.kind === 'review' ? (entry.data.verdicts ?? []).map(verdict => [verdict.guess, verdict]) : []));
 
@@ -173,9 +173,9 @@ export interface Gate { happened: string; guards: { text: string; kept: Kept; tr
   // Asked by an earlier form.
   surprise?: string }
 // The last three of each were asked by an earlier form.
-export const MET = ['done', 'part', 'not', 'over', 'even', 'under'] as const;
+const MET = ['done', 'part', 'not', 'over', 'even', 'under'] as const;
 export type Met = typeof MET[number];
-export const CAUSES = ['direction', 'effort', 'luck', 'unclear'] as const;
+const CAUSES = ['direction', 'effort', 'luck', 'unclear'] as const;
 export type Cause = typeof CAUSES[number];
 export const HELPED = ['yes', 'part', 'no'] as const;
 export type Helped = typeof HELPED[number];

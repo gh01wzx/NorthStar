@@ -2,7 +2,7 @@ import type { DataCare } from './care.ts';
 
 const ROUTES = ['backup', 'choose-folder', 'clear-folder', 'export', 'preferences', 'reveal-data', 'data-choose', 'data-default', 'data-move',
   'import-choose', 'import', 'import-cancel', 'remove-keys'] as const;
-export type CareRoute = 'status' | typeof ROUTES[number];
+type CareRoute = 'status' | typeof ROUTES[number];
 
 export function matchCareRoute(method: string | undefined, path: string): CareRoute | undefined {
   if (method === 'GET' && path === '/api/care') return 'status';

@@ -49,8 +49,8 @@ function splitChildren(row: Row): string {
 }
 
 export class ReplicaConflict extends Error {}
-export interface JournalFailure { reason: string; current?: unknown }
-export interface JournalEntry { change: BrowserChange; failure?: JournalFailure }
+interface JournalFailure { reason: string; current?: unknown }
+interface JournalEntry { change: BrowserChange; failure?: JournalFailure }
 
 export function createReplicaRepository(db: WorkspaceDatabase) {
   const tables = names.map(name => {

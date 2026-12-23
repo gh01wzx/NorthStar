@@ -1,5 +1,5 @@
 import { WorkspaceConflict } from '../../src/client/request.ts';
-import { deviceRefresh } from '../workspace/device-connection.ts';
+import { useRefresh } from '../workspace/useRefresh.ts';
 import { t } from '../workspace/locale.ts';
 import { isHabit } from '../../src/shared/tasks.ts';
 import { useEffect, useRef, useState } from 'react';
@@ -49,21 +49,9 @@ export function useTodayController() {
   }
   useEffect(() => {
     mounted.current = true;
-    const visible = () => {
-      if (!document.hidden) void refresh();
-    };
-    void refresh();
-    const timer = setInterval(visible, 30_000);
-    window.addEventListener('focus', visible);
-    window.addEventListener(deviceRefresh, visible);
-    document.addEventListener('visibilitychange', visible);
-    return () => {
-      mounted.current = false;
-      clearInterval(timer);
-      window.removeEventListener('focus', visible); window.removeEventListener(deviceRefresh, visible);
-      document.removeEventListener('visibilitychange', visible);
-    };
+    return () => { mounted.current = false; };
   }, []);
+  useRefresh(refresh);
 
   // Returns an error message, or an empty string after saving. An inline change reports its
   // error to the window that started it instead of the page.

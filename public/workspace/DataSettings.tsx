@@ -32,7 +32,7 @@ export function useCare(enabled = true) {
   }
   return { status, busy, message, error, run, setBusy, setError };
 }
-export type Care = ReturnType<typeof useCare>;
+type Care = ReturnType<typeof useCare>;
 
 function Feedback({ care }: { care: Care }) {
   return <>

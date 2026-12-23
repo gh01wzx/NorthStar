@@ -1,4 +1,5 @@
-import { deviceRefresh, remoteWorkspace } from '../workspace/device-connection.ts';
+import { remoteWorkspace } from '../workspace/device-connection.ts';
+import { useRefresh } from '../workspace/useRefresh.ts';
 import { t } from '../workspace/locale.ts';
 import { useEffect, useRef, useState } from 'react';
 import { createActionClient } from '../../src/client/actions.ts';
@@ -35,13 +36,9 @@ export function ProjectHome({ onWorkspaceChange, onPage, onProject, onNewProject
   }
   useEffect(() => {
     mounted.current = true;
-    const visible = () => { if (!document.hidden) void refresh(); };
-    const timer = setInterval(visible, 30_000);
-    void refresh();
-    window.addEventListener('focus', visible);
-    window.addEventListener(deviceRefresh, visible);
-    return () => { mounted.current = false; clearInterval(timer); window.removeEventListener('focus', visible); window.removeEventListener(deviceRefresh, visible); };
+    return () => { mounted.current = false; };
   }, []);
+  useRefresh(refresh);
   const rows = (views ?? []).map(view => ({ view, project: view.projects[0]!, place: placeOf(view), end: endOf(view) }));
   const archived = rows.filter(row => row.project.archivedAt), kept = rows.filter(row => !row.project.archivedAt);
   const done = kept.filter(row => row.end === 'closed'), open = kept.filter(row => row.end !== 'closed');

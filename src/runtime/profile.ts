@@ -220,7 +220,7 @@ export function separateBrowserData(profileDirectory: string, browser: string): 
   renameSync(stage, browser);
 }
 
-export interface LaunchProfile {
+interface LaunchProfile {
   directory: string;
   workspaceLabel: string | null;
 }

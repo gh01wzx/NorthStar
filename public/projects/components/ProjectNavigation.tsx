@@ -15,7 +15,7 @@ interface ProjectNavigationProps {
 }
 
 export function ProjectNavigation({ projects, selectedId, page, busy, onOverview, onPage, onProject, onNewProject }: ProjectNavigationProps) {
-  return <div className="project-navigation">
+  return <div>
     <nav aria-label={t("Project views")}>
       {([['overview', 'All projects', onOverview], ['personas', 'Personas', () => onPage('personas')], ['life', 'Ideal life', () => onPage('life')]] as const).map(([key, label, open]) =>
         <button key={key} className={`nav-item ${page === key ? 'active' : ''}`} aria-current={page === key ? 'page' : undefined} disabled={busy} onClick={open}>{t(label)}</button>)}

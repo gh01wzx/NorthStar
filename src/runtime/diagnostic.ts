@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { basename, join, resolve, sep } from 'node:path';
 
 export const RUNTIME_MARKER = 'FOCUSFLOW_RUNTIME_OK';
-export interface RuntimeDiagnostic { status: 'verified' | 'failed'; reason: string; exitCode: string | null }
+interface RuntimeDiagnostic { status: 'verified' | 'failed'; reason: string; exitCode: string | null }
 /** One owned, data-free attempt. Raw process output is never returned. */
 export function diagnoseRuntime(executable: string, args: string[], timeoutMs = 15000, testProfile?: string): Promise<RuntimeDiagnostic> {
   return new Promise(resolve => {

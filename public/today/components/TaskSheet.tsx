@@ -18,7 +18,7 @@ type Kind = 'once' | 'repeat' | 'checkoff';
 // "After I" field, for example when stacking a new habit after a steady one.
 export type SheetRequest = { mode: 'create'; id: string; guided?: boolean; title?: string; cue?: string }
   | { mode: 'edit'; id: string; task: Task | undefined; series: RecurrenceRule | undefined; effective: string; rule: ScoringRule | undefined };
-export interface PlanUpdate extends HabitPlan { category: 'task' | 'habit'; mode: 'minutes' | 'complete'; unit?: 'minutes' | 'count'; rate: number; target: number; schedule?: { frequency: Frequency; weekdays: Weekday[] | null; date: string; previous: string; flexible?: boolean }; title?: string; start?: number | null; maintain?: number | null; goalId?: string | null; timesPerWeek?: number | null; stopAtGoal?: boolean }
+interface PlanUpdate extends HabitPlan { category: 'task' | 'habit'; mode: 'minutes' | 'complete'; unit?: 'minutes' | 'count'; rate: number; target: number; schedule?: { frequency: Frequency; weekdays: Weekday[] | null; date: string; previous: string; flexible?: boolean }; title?: string; start?: number | null; maintain?: number | null; goalId?: string | null; timesPerWeek?: number | null; stopAtGoal?: boolean }
 
 interface SheetProps {
   request: SheetRequest | null;

@@ -8,7 +8,7 @@ import { inOrder, moved, ownersFor, without } from '../shared/stages.ts';
 export type ProjectTransaction = <T>(operation: (now: Date) => T) => T;
 
 // What belongs to the book of a project, kept apart from its stages and steps.
-export type BookView = Pick<ProjectView, 'book' | 'log' | 'effort' | 'activeOn'>;
+type BookView = Pick<ProjectView, 'book' | 'log' | 'effort' | 'activeOn'>;
 const noBook: BookView = { book: null, log: [], effort: { total: 0, week: 0, weeks: [] } };
 export function createProjectService(repository: ProjectRepository, transaction: ProjectTransaction, nextId: () => string,
   books: (projectId: string, now: Date) => BookView = () => noBook) {

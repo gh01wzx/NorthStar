@@ -29,7 +29,7 @@ export function CheckCard({ task, today, busy, rule, insight, star, votes, link,
     setChecking(true);
     if (!await onResolve('completed')) setChecking(false);
   }
-  return <DayCard task={task} busy={busy || checking} className={`check-card ${habit ? 'habit' : ''} ${checking ? 'checking' : ''}`} star={star} link={link}
+  return <DayCard task={task} busy={busy || checking} className={checking ? 'checking' : ''} star={star} link={link}
     earns={rule?.mode === 'complete' && rule.rate > 0 ? { text: '+' + points(rule.rate), title: t("Points when done") } : undefined}
     ring={<label className={`step-ring check-ring ${checking ? 'done' : ''}`}>
       <input type="checkbox" aria-label={t(habit ? 'Check in {0}' : 'Complete {0}', task.title)} checked={checking} disabled={busy || checking} onChange={() => void check()} />

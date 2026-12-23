@@ -37,7 +37,7 @@ export function useGoals() {
     reload: () => run(readGoals),
   };
 }
-export type GoalsController = ReturnType<typeof useGoals>;
+type GoalsController = ReturnType<typeof useGoals>;
 
 const quarterName = (quarter: string) => t('Q{1} {0}', quarter.slice(0, 4), quarter.slice(6));
 

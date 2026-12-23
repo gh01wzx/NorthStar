@@ -15,8 +15,8 @@ interface TaskRowProps {
   // A duration habit is recorded with Log minutes on its day, not with a checkbox.
   completable?: boolean;
   rule?: ScoringRule | undefined;
-  onResolve(id: string, status: TaskResolution): Promise<boolean>;
-  onReopen?(id: string): void;
+  onResolve(status: TaskResolution): Promise<boolean>;
+  onReopen?(): void;
   onEdit?(task: Task): void;
   // Votes cast so far for the identity in this habit's plan.
   votes?: number;
@@ -46,7 +46,7 @@ export function TaskRow({ task, today, busy, completable = true, rule, onResolve
           disabled={busy || checking}
           onChange={async () => {
             setChecking(true);
-            if (!await onResolve(task.id, 'completed')) setChecking(false);
+            if (!await onResolve('completed')) setChecking(false);
           }}
         />
       ) : <span className="check placeholder" aria-hidden="true" />
@@ -73,11 +73,11 @@ export function TaskRow({ task, today, busy, completable = true, rule, onResolve
         onClick={() => onEdit(task)}><PencilIcon /></button>}
       {/* Skipping a repeating occurrence is a planned rest day; it never breaks the habit chain. */}
       {pending && habit && <button className="icon-button" disabled={busy || checking} aria-label={t("Rest today {0}", task.title)}
-        title={t("Rest today")} onClick={() => void onResolve(task.id, 'cancelled')}><MoonIcon /></button>}
+        title={t("Rest today")} onClick={() => void onResolve('cancelled')}><MoonIcon /></button>}
       {pending && !habit && <button className="icon-button" disabled={busy || checking} aria-label={t("Cancel {0}", task.title)}
-        title={t("Cancel")} onClick={() => void onResolve(task.id, 'cancelled')}><CloseIcon /></button>}
+        title={t("Cancel")} onClick={() => void onResolve('cancelled')}><CloseIcon /></button>}
       {!pending && onReopen && <button type="button" className="icon-button" disabled={busy} aria-label={t("Reopen {0}", task.title)} title={t("Reopen")}
-        onClick={() => onReopen(task.id)}><UndoIcon /></button>}
+        onClick={onReopen}><UndoIcon /></button>}
     </div>
   );
 }

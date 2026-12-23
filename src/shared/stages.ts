@@ -1,6 +1,6 @@
 // How stages belong to each other. What a stage is made of comes before it; a stage that belongs to no other
 // is a part of the project itself. Together they are all of it.
-export interface Nested { id: string; parent?: string | null }
+interface Nested { id: string; parent?: string | null }
 
 // The stage another one belongs to. One that is gone, or a circle, counts as none.
 export function parentOf<Stage extends Nested>(stages: readonly Stage[], stage: Stage): Stage | null {

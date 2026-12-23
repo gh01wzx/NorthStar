@@ -278,11 +278,11 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   // A row of a list to look through.
   function row(task: Task) {
     const rule = ruleFor(task);
-    return <ListItem key={task.id} className="row-item"><TaskRow task={task} today={view!.today} busy={saving || !!task.recurrenceId && !data}
+    return <ListItem key={task.id}><TaskRow task={task} today={view!.today} busy={saving || !!task.recurrenceId && !data}
       completable={rule?.mode !== 'minutes'} rule={rule} votes={votesFor(rule)} ticket={ticketOf(task)} note={view!.notes[task.id]}
       {...(data ? { onEdit: edit } : {})}
-      {...(tab === 'history' && canReopen(task, view!) ? { onReopen: (id: string) => void state.reopen(id) } : {})}
-      onResolve={(_id, status) => resolve(task, status)} /></ListItem>;
+      {...(tab === 'history' && canReopen(task, view!) ? { onReopen: () => void state.reopen(task.id) } : {})}
+      onResolve={status => resolve(task, status)} /></ListItem>;
   }
   // The focus keeps its own order. A habit or repeating task keeps its place from day to day.
   function arrange(ids: string[], focus: boolean) {
@@ -318,7 +318,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
           </button>
         </nav>
     }>
-      <main className="today-main">
+      <main>
         <header className="page-header">
           <div>
             <p className="eyebrow">
@@ -428,9 +428,9 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
             const key = 'due:done-' + category;
             return completed.length > 0 && <FoldCard key={key} title={t(category === 'habit' ? "Habits completed today" : "Tasks completed today")}
               count={completed.length} folded={isFolded(key, true)} reduced={reduced} onToggle={() => toggleCard(key, true)}>
-              <ul className="task-list">{completed.map(task => <li key={task.id} className="row-item">
+              <ul className="task-list">{completed.map(task => <li key={task.id}>
                 <TaskRow task={task} today={view.today} busy={saving} ticket={ticketOf(task)} note={view.notes[task.id]} onResolve={async () => false} {...(data ? { onEdit: edit } : {})}
-                  {...(canReopen(task, view) ? { onReopen: (id: string) => void state.reopen(id) } : {})} />
+                  {...(canReopen(task, view) ? { onReopen: () => void state.reopen(task.id) } : {})} />
               </li>)}</ul>
             </FoldCard>;
           })}

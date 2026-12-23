@@ -127,7 +127,7 @@ const TARGET_STEPS = [2, 5, 10, 15, 20, 30, 45, 60, 90, 120];
 // A timed or counted habit climbs three tiers each day: check in (a couple of minutes, easy
 // even on a busy day), maintain (enough to keep the habit alive) and goal. Showing up is the
 // check-in, so the day's habit ring closes there and the goal earns a small bonus.
-export interface Tiers { start: number; maintain: number; goal: number }
+interface Tiers { start: number; maintain: number; goal: number }
 export type TierLevel = 0 | 1 | 2 | 3;
 const GOAL_BONUS = 0.2;
 export function tiersOf(rule: Pick<ScoringRule, 'target' | 'unit' | 'start' | 'maintain'>): Tiers {
@@ -178,7 +178,7 @@ export const extraRounds = (amount: number, target: number) => Math.max(0, round
 // What a habit card leads with. Before anything is logged today: its way in alone, so starting takes no
 // decision. Under the goal: the steps toward it. Once a round is done: the way in again, with the rounds
 // done so far and how far the next one has come. A habit without rounds keeps its steps at the goal.
-export type HabitFace = { face: 'way-in' | 'steps'; rounds: 0; part: 0 } | { face: 'again'; rounds: number; part: number };
+type HabitFace = { face: 'way-in' | 'steps'; rounds: 0; part: 0 } | { face: 'again'; rounds: number; part: number };
 export function habitFace(amount: number, target: number, rounds: boolean): HabitFace {
   if (amount <= 0) return { face: 'way-in', rounds: 0, part: 0 };
   const goal = Math.max(1, target);
@@ -194,7 +194,7 @@ export function nextAim(amount: number, target: number, rounds: boolean): number
 }
 // The chain bonus: each day in a habit's chain adds a tenth to what it earns that day, up to half
 // after five days. Any amount counts as a day, and the chain forgives one miss (see runsOf).
-export const CHAIN_BONUS_DAYS = 5;
+const CHAIN_BONUS_DAYS = 5;
 const chainTenths = (chain: number) => Math.min(Math.max(0, chain), CHAIN_BONUS_DAYS);
 export const chainMultiplier = (chain: number) => 1 + chainTenths(chain) / 10;
 export const chainBonus = (points: number, chain: number) => Math.round(points * chainTenths(chain) / 10);

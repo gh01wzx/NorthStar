@@ -32,7 +32,7 @@ export interface DesktopHooks {
   dataLocation?: { defaultDirectory: string; choose(): Promise<string | null>; save(directory: string | null): void; restart(): void };
 }
 
-export interface CareStore {
+interface CareStore {
   snapshot(name?: string): Promise<Snapshot>;
   backupDirectory: string;
   exportTables(): Record<string, unknown[]>;

@@ -66,7 +66,7 @@ const assets = new Map([
   ['/fonts/inter-latin.woff2', ['today/fonts/inter-latin-wght-normal.woff2', 'font/woff2']],
   ['/fonts/inter-latin-ext.woff2', ['today/fonts/inter-latin-ext-wght-normal.woff2', 'font/woff2']],
 ]);
-export type ShutdownStage = 'transport:begin' | 'transport:stopped' | 'backup:end' | 'ai-folder:end' | 'publications:end' | 'replica:end'
+type ShutdownStage = 'transport:begin' | 'transport:stopped' | 'backup:end' | 'ai-folder:end' | 'publications:end' | 'replica:end'
   | 'github:begin' | 'github:end' | 'handlers:draining' | 'database:begin' | 'database:end' | 'workspace:closed';
 
 export async function startWorkspaceServer(options: {

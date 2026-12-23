@@ -4,7 +4,7 @@ import { TaskInputError } from './validation.ts';
 import type { createSomedayRepository } from './someday-repository.ts';
 
 // What ties an idea to a step of a project.
-export interface StepLinks {
+interface StepLinks {
   labels(): Record<string, TaskTicket>;
   link(itemId: string, ticketId: string): void;
   ticketOf(itemId: string): string | undefined;
@@ -53,4 +53,3 @@ export function createSomeday(repository: ReturnType<typeof createSomedayReposit
     },
   };
 }
-export type Someday = ReturnType<typeof createSomeday>;

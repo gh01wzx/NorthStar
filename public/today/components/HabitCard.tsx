@@ -166,7 +166,7 @@ export function HabitCard({ task, rule, insight, state, logged, week, step, star
     badge && <Fragment key="badge">{badge}</Fragment>,
   ].filter(Boolean);
 
-  return <DayCard task={task} busy={busy} star={star} link={step} className={`habit-card ${level === 3 ? 'met' : ''}`}
+  return <DayCard task={task} busy={busy} star={star} link={step} className={level === 3 ? 'met' : ''}
     ring={<StepRing fill={entry ? 0 : (total - stepFrom) / Math.max(1, stepGoal - stepFrom)} done={finished}
       label={entry ? '' : total + '/' + stepGoal} title={entry ? t('Not started today') : t(counted ? '{0} / {1} counts' : '{0} / {1} min', total, stepGoal)} />}
     badges={badges.length > 0 && <span className="day-card-badges">{badges}</span>}

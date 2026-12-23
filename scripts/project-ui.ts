@@ -39,7 +39,7 @@ export async function questions(page: Page, label: string) {
   return { card, heading, next, finish: () => card.locator('.actions .primary').click(), pick: (name: string) => card.locator('.chip').filter({ hasText: name }).first().click() };
 }
 // The stages in the order they are done in. A stage may already have its steps.
-export async function fillPath(card: Locator, stages: { title: string; steps?: string[] }[]) {
+async function fillPath(card: Locator, stages: { title: string; steps?: string[] }[]) {
   const stage = (index: number) => card.getByRole('textbox', { name: 'Stage ' + index, exact: true });
   for (const [index, { title }] of stages.entries()) {
     if (index) await card.getByRole('button', { name: 'Another stage', exact: true }).click();

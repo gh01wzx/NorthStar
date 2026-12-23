@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 export const CANDIDATE_COMMANDS = ['npm run check:language','npm run typecheck','npm run package:windows','npm test'] as const;
 export const INSTALLED_SCENARIOS = ['today','review','product-recovery','manual-project'] as const;
-export interface CandidateManifest {
+interface CandidateManifest {
   format: 'focusflow-candidate-1'; version: string; commit: string; tree: string; schemaVersion: number;
   installer: { fileName: string; bytes: number; sha256: string };
   commands: string[]; installed: 'not-verified' | 'verified-ci'; reports: { scenario: string; sha256: string }[];

@@ -7,7 +7,7 @@ import { closesIssue, parseLinkedIssue, parseLinkedPull } from '../shared/linked
 
 export type RepositoryRequest = <T>(projectId: string, expected: GitHubRepository | null,
   operation: (repository: GitHubRepository, request: (suffix: string, method?: string, body?: unknown) => Promise<unknown>, defaultBranch?: string) => Promise<T>) => Promise<T>;
-export function parseRemoteIssue(value: unknown): RemoteIssue {
+function parseRemoteIssue(value: unknown): RemoteIssue {
   const item = value && typeof value === 'object' ? value as Record<string, unknown> : {};
   if (!Number.isSafeInteger(item.number) || Number(item.number) < 1 || typeof item.title !== 'string' || item.title.length > 1000
     || !(item.body === null || typeof item.body === 'string' && item.body.length <= 1000000) || item.pull_request) throw new Error('GitHub Issue response is invalid.');

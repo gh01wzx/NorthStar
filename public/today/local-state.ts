@@ -17,7 +17,7 @@ function write(key: string, value: unknown): void {
 }
 
 // Read a running timer left by a build that used browser storage.
-export interface Timer { taskId: string; startedAt: number }
+interface Timer { taskId: string; startedAt: number }
 export function readTimer(): Timer | null {
   const value = read(TIMER_KEY) as Partial<Timer> | null;
   return value && typeof value.taskId === 'string' && Number.isFinite(value.startedAt) ? value as Timer : null;

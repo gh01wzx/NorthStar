@@ -161,7 +161,7 @@ function RunningCard({ task, timer, rules, progress, busy, onCancel, onStop, usu
     if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) return;
     if (await onStop(minutes)) setConfirm(null);
   }
-  return <section className="now-card glass running" aria-label={t("Next")}>
+  return <section className="now-card glass" aria-label={t("Next")}>
     <p className="eyebrow">{t('In progress')} · {t('started at {0}', startClock)}</p>
     <h2 className="now-title"><span className="sr-only">{t("Next:")} </span>{task.title}</h2>
     {start && <p className="cue"><WayIn text={start} /></p>}

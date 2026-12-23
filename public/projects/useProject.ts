@@ -1,4 +1,4 @@
-import { deviceRefresh } from '../workspace/device-connection.ts';
+import { useRefresh } from '../workspace/useRefresh.ts';
 import { useEffect, useRef, useState } from 'react';
 import { createProjectClient } from '../../src/client/projects.ts';
 import type { ProjectView } from '../../src/shared/projects.ts';
@@ -47,19 +47,9 @@ export function useProject(id: string) {
   }
   useEffect(() => {
     mounted.current = true;
-    const visible = () => { if (!document.hidden) void refresh(); };
-    void refresh();
-    const timer = setInterval(visible, 30_000);
-    window.addEventListener('focus', visible);
-    window.addEventListener(deviceRefresh, visible);
-    document.addEventListener('visibilitychange', visible);
-    return () => {
-      mounted.current = false; ++generation.current;
-      clearInterval(timer);
-      window.removeEventListener('focus', visible); window.removeEventListener(deviceRefresh, visible);
-      document.removeEventListener('visibilitychange', visible);
-    };
+    return () => { mounted.current = false; ++generation.current; };
   }, [id]);
+  useRefresh(refresh, id);
   // Saves something and shows the project as it is now. Returns whether it was saved.
   async function run(operation: () => Promise<ProjectView>, success = ''): Promise<boolean> {
     if (busyRef.current) return false;

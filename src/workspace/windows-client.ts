@@ -25,7 +25,7 @@ function certificate(base64: string) {
 
 // Only the public certificate is read before trust is established. All later requests use the
 // selected authority as their sole trust anchor, plus Node's HTTPS address check.
-export function macRequest(address: string, path: string, input: unknown, root?: string, token?: string, extra: Record<string, string> = {},
+function macRequest(address: string, path: string, input: unknown, root?: string, token?: string, extra: Record<string, string> = {},
   port = DEVICE_PORT, signal?: AbortSignal): Promise<Reply> {
   if (!privateAddress(address) || (!root && (path !== '/api/windows-pair/certificate' || input !== undefined || token))) {
     throw new Error('INVALID_MAC_REQUEST');

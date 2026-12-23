@@ -38,7 +38,7 @@ export function useSomeday(onPlanned: (title: string, date: string) => void) {
     },
   };
 }
-export type SomedayController = ReturnType<typeof useSomeday>;
+type SomedayController = ReturnType<typeof useSomeday>;
 
 // Captures an idea without a date, which keeps it off Today.
 export function SomedayAdd({ state, disabled }: { state: SomedayController; disabled: boolean }) {
@@ -63,7 +63,7 @@ export function SomedayList({ state, today, disabled, onProject }: { state: Some
   const [picking, setPicking] = useState<{ id: string; date: string } | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const busy = disabled || state.busy;
-  return <ul className="task-list">{state.items.map(item => <li key={item.id} className="row-item">
+  return <ul className="task-list">{state.items.map(item => <li key={item.id}>
         <div className="task someday-row">
           <div className="task-content">
             <span className="task-title">{item.title}</span>
