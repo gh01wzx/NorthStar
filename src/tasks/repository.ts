@@ -55,8 +55,9 @@ export function createTaskRepository(db: WorkspaceDatabase) {
   return {
     listPendingTasks: () => pendingTasks.all().map(parseTask),
     listRecentHistory: (limit: number) => recentHistory.all(limit).map(parseTask),
+    // What was done or cancelled. A missed occurrence is an empty square in the review, not an entry to read.
     historyPage({ from, to, after, id }: HistoryRange) {
-      return db.prepare(taskColumns + ` WHERE t.status!='pending' AND t.planned_date BETWEEN ? AND ?
+      return db.prepare(taskColumns + ` WHERE t.status IN ('completed','cancelled') AND t.planned_date BETWEEN ? AND ?
         AND (t.planned_date,t.id)<(?,?) ORDER BY t.planned_date DESC,t.id DESC LIMIT ?`)
         .all(from, to, after, id, HISTORY_PAGE + 1).map(parseTask);
     },

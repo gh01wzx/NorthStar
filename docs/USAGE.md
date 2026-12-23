@@ -85,7 +85,7 @@ Choose **All**, **Week**, **Month** or **Year**, and use the arrows for earlier 
 - **Data** is what was counted, today included: one sentence, up to three numbers and a row per habit. Click a habit for its numbers.
 - **Analysis** compares periods that are over. A week is never judged; seven days are too few. A rise or fall is named only when it is more than normal ups and downs. Patterns show only after several months, and never claim a cause.
 - **Showed up** counts any day that reached check-in. A day below the goal is not a missed day.
-- Lines at the bottom open more: repeating tasks, **Past tasks**, **Points and corrections**, **Graduated and stopped habits** and the notes you and your AI app wrote.
+- Lines at the bottom open more: repeating tasks, **Past tasks** (done or cancelled; missed days are only counted), **Points and corrections**, **Graduated and stopped habits** and the notes you and your AI app wrote.
 
 Changing a plan never changes past days. Each day is judged by the plan it had.
 

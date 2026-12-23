@@ -485,7 +485,7 @@ main:has(> .today-page) { max-width: 800px; }
 .check.mark { cursor: default; }
 .check.mark .icon { width: 14px; height: 14px; stroke-width: 2.6; }
 .check.mark.completed { border-color: var(--green); background: var(--green); }
-.check.mark.cancelled, .check.mark.missed { border-color: transparent; background: var(--fill-strong); color: var(--muted); font-weight: 700; }
+.check.mark.cancelled { border-color: transparent; background: var(--fill-strong); color: var(--muted); font-weight: 700; }
 .task[data-category="task"] .check { border-radius: var(--radius-xs); }
 .task[data-category="habit"] .check { border-color: #df758f; }
 .task[data-category="habit"] .check:checked, .task[data-category="habit"] .check.completed { background: #dd476f; border-color: #dd476f; }
@@ -502,7 +502,7 @@ main:has(> .today-page) { max-width: 800px; }
 .sheet-group textarea { width: 100%; min-height: 76px; resize: vertical; line-height: 1.5; font-weight: 400; }
 .resolved .task-title { color: var(--text-secondary); }
 .state { padding: 1px 8px; border-radius: 999px; background: var(--green-soft); color: var(--green-text); font-size: 12px; font-weight: 600; }
-.state.cancelled, .state.missed { background: var(--fill); color: var(--text-secondary); }
+.state.cancelled { background: var(--fill); color: var(--text-secondary); }
 .points-badge {
   flex: none; align-self: center; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text);
   font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums;

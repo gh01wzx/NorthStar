@@ -32,8 +32,7 @@ export function TaskRow({ task, today, busy, completable = true, rule, onResolve
   const habit = isHabit(task);
   const pending = task.status === 'pending';
   const late = pending && !task.frequency && task.plannedDate < today;
-  const statusLabel = task.status === 'completed' ? 'Completed' : task.status === 'missed' ? 'Missed'
-    : habit ? 'Rest day' : 'Cancelled';
+  const statusLabel = task.status === 'completed' ? 'Completed' : habit ? 'Rest day' : 'Cancelled';
   const where = whenText(rule), start = startText(rule);
 
   return (

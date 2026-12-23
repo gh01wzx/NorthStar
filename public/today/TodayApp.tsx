@@ -153,7 +153,6 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
     { key: 'habits', title: 'Habits', items: rows.filter(isHabit) },
     { key: 'tasks', title: focusOpen.length ? 'Other tasks' : 'Tasks', items: rows.filter(task => !isHabit(task) && !focusOpen.includes(task)) },
   ];
-  // What was done or cancelled. A missed day is an empty square in the review, not an entry to read.
   // The swipeable timer cards: today's timed habits, with those past their goal last for another round.
   const timers = (view && data ? nextUp(view.due, rules, amounts, minute) : []).filter(task => { const rule = ruleFor(task); return rule?.mode === 'minutes' && rule.unit !== 'count'; });
   const anchors = useMemo(() => [...new Set((data?.rules ?? []).map(rule => rule.cue).filter(Boolean))], [data]);

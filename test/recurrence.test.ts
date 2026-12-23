@@ -59,6 +59,23 @@ test('daily rollover and closed-app catch-up record missed periods without overd
   } finally { store.close(); }
 });
 
+test('past tasks list what was done or cancelled, and a missed occurrence is only counted', async t => {
+  const { path } = await fixture(t);
+  let now = new Date(2026, 8, 1);
+  const store = await openWorkspaceStore(path, () => now);
+  try {
+    store.tasks.addRecurrence({ title: 'Daily walk', plannedDate: '2026-09-01', frequency: 'daily' });
+    store.tasks.resolve(store.tasks.view().due[0]!.id, 'completed');
+    now = new Date(2026, 8, 2);
+    store.tasks.resolve(store.tasks.view().due[0]!.id, 'cancelled');
+    // More missed days than a page holds do not push the older entries off it.
+    now = new Date(2026, 10, 4);
+    assert.ok(store.tasks.view().history.some(task => task.status === 'missed'));
+    const past = store.taskHistory({ from: '2026-01-01', to: '2026-12-31', after: '9999-12-31', id: '' });
+    assert.deepEqual(past.map(task => [task.plannedDate, task.status]), [['2026-09-02', 'cancelled'], ['2026-09-01', 'completed']]);
+  } finally { store.close(); }
+});
+
 test('completion and cancellation affect one occurrence and survive restart', async t => {
   const { path } = await fixture(t);
   let now = new Date(2026, 10, 4);
