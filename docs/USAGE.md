@@ -50,7 +50,7 @@ Then the card shows the way in again, with the rounds done so far, such as **1 r
 
 Choose **Record** to log an amount. Up to three amounts save with one tap: for a count the first is always one, the last is all that is left. Click a habit for its details, **Edit plan** and **Rest today**.
 
-- **Chain:** any logged amount counts. One miss is forgiven; two in a row break the chain. **Rest today** and **Pause habits** never break it. Each day in the chain adds a tenth to what the habit earns that day, rounds and goal bonus included: ×1.1 on the first day, ×1.2 on the second, up to ×1.5 from the fifth. The card shows the chain and today's multiplier.
+- **Chain:** any logged amount counts. One miss is forgiven; two in a row break the chain. **Rest today** and **Pause habits** never break it. The card shows how long the chain is. It earns no extra points.
 - **Some days a week:** each seven-day period needs that many days with a check-in. This kind has no **Rest today**.
 - **Identity:** every day a habit is done is one vote for its identity.
 - **Pause:** for sickness or travel, choose **Pause habits** at the end of Today and pick an end date, up to 90 days ahead. Repeating tasks continue. **Resume now** ends the pause.
@@ -99,7 +99,7 @@ From the editor you can delete one task, one occurrence or a whole repeating pla
 
 The card at the top left of Today shows your points, the last seven days, your balance and a pinned reward. In **Rewards**, add your own rewards with a price and redeem them. **Archive** removes a reward and keeps its history. **Reviews > All > Points and corrections** fixes a logged amount.
 
-The goal bonus, round bonuses and chain bonus are listed as entries of their own. Round and chain bonuses follow what was logged: correct or undo the log, and they are worked out again.
+The goal bonus and round bonuses are listed as entries of their own. Round bonuses follow what was logged: correct or undo the log, and they are worked out again. Entries named **Chain bonus** are from earlier versions, which paid more for days in a row. Those points stay, unless you undo everything the habit earned that day.
 
 ### Settings
 

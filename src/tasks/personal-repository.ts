@@ -155,14 +155,15 @@ export function createPersonalRepository(db: WorkspaceDatabase) {
           AND NOT EXISTS (SELECT 1 FROM personal_entries x WHERE x.reference=e.id AND x.kind='reverse')`)
         .all(subject, day, day) as unknown as ActivityEntry[];
     },
-    // Round or chain credits still standing for an occurrence, on one day or on any, newest first.
+    // Round credits still standing for an occurrence, on one day or on any, newest first. The same
+    // for the chain credits of earlier versions.
     bonusCredits(subject: string, day: string | null, bonus: Exclude<Bonus, 'goal'>) {
       return db.prepare(`SELECT ${entryColumns} FROM personal_entries e
         WHERE e.subject=? AND e.kind='earn' AND e.bonus=? AND (? IS NULL OR e.day=?)
           AND NOT EXISTS (SELECT 1 FROM personal_entries x WHERE x.reference=e.id AND x.kind='reverse')
         ORDER BY e.rowid DESC`).all(subject, bonus, day, day) as unknown as ActivityEntry[];
     },
-    // What an occurrence earned on a day before its chain bonus, corrections and undos included.
+    // What an occurrence earned on a day apart from an old chain bonus, corrections and undos included.
     pointsOn(subject: string, day: string) {
       return Number(db.prepare(`SELECT COALESCE(SUM(amount),0) AS points FROM personal_entries
         WHERE subject=? AND day=? AND kind IN ('earn','edit','reverse') AND COALESCE(bonus,'')<>'chain'`).get(subject, day)?.points ?? 0);
@@ -204,7 +205,6 @@ export function createPersonalRepository(db: WorkspaceDatabase) {
     outcomesBefore(day: string): { habit: string; outcomes: { day: string; outcome: Outcome }[] }[] {
       return currentHabits.all().map(({ id }) => ({ habit: String(id), outcomes: habitOutcomes(String(id), day) }));
     },
-    habitOutcomes,
     votes() {
       const result: Record<string, number> = Object.create(null);
       for (const row of identityVotes.all()) {

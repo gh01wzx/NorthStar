@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { points } from '../../../src/shared/personal.ts';
 import type { ScoringRule } from '../../../src/shared/personal.ts';
 import type { Task } from '../../../src/shared/tasks.ts';
-import { chainMultiplier, habitFace, hasRounds, identityKey, nextAim, nextTier, quickAmounts, roundsOf, tierLevel, tiersOf } from '../../../src/shared/habits.ts';
+import { habitFace, hasRounds, identityKey, nextAim, nextTier, quickAmounts, roundsOf, tierLevel, tiersOf } from '../../../src/shared/habits.ts';
 import type { HabitInsight, Mark, TierLevel } from '../../../src/shared/habits.ts';
 import type { PersonalController } from '../usePersonal.ts';
 import { afterCue, cueText } from '../view-options.ts';
@@ -38,15 +38,6 @@ export function VoteCount({ votes }: { votes: number }) {
 // The short line shown when a step is finished, before the next step appears.
 const cheers: Record<1 | 2 | 3, string> = { 1: 'Checked in. Showing up is what counts.', 2: 'Maintained. The habit stays alive.', 3: 'Goal reached. Well done.' };
 const CHEER_MS = 1600;
-
-// The chain badge: how long the chain is and what it multiplies today's points by. Before anything
-// is logged today, it shows what the next log would earn. A habit without points shows the chain alone.
-function ChainBadge({ insight, started, points }: { insight: HabitInsight; started: boolean; points: boolean }) {
-  const today = started ? insight.chain : insight.chain + 1;
-  if (!points) return <span className="streak">{t("Chain {0}", insight.chain)}</span>;
-  return <span className="streak" title={t("Each day in the chain adds a tenth to that day's points, up to ×1.5. One miss is forgiven; two in a row start again.")}>
-    {t('Chain {0} · ×{1}', insight.chain, chainMultiplier(today).toFixed(1))}</span>;
-}
 
 // The current step as a ring: it fills toward this step only and closes with a check when the step is done.
 function StepRing({ fill, label, done, title }: { fill: number; label: string; done: boolean; title: string }) {
@@ -154,7 +145,7 @@ export function HabitCard({ task, rule, insight, state, logged, week, step, star
   const quick = quickAmounts(total, aim, suggested, counted);
   // The way in stands alone: the chain and the week's count wait in the details, except a week already done.
   const badge = week ? (!plain || weekDone) && <span className="consistency">{t("{0} of {1} days this week", Math.min(week.done, week.times), week.times)}</span>
-    : !plain && habit && insight.chain > (rule.rate > 0 ? 0 : 1) ? <ChainBadge insight={insight} started={total > 0} points={rule.rate > 0} /> : null;
+    : !plain && habit && insight.chain > 1 ? <span className="streak" title={t("One miss is forgiven. Two misses in a row end the chain.")}>{t("Chain {0}", insight.chain)}</span> : null;
   const where = cueText(rule);
   const busy = state.busy || !state.data;
 

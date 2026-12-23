@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chainBonus, chainMultiplier, doneToday, extraRounds, fullDaysBefore, goalBonus, habitFace, habitInsight, nextAim, nextTier, nextUp, quickAmounts, outcomeOf, reviewHabits, roundsOf, runsOf, tierLevel, tiersOf } from '../src/shared/habits.ts';
+import { doneToday, extraRounds, fullDaysBefore, goalBonus, habitFace, habitInsight, nextAim, nextTier, nextUp, quickAmounts, outcomeOf, reviewHabits, roundsOf, runsOf, tierLevel, tiersOf } from '../src/shared/habits.ts';
 import { addDays } from '../src/shared/calendar.ts';
 import type { Outcome, ScoringRule, Track } from '../src/shared/personal.ts';
 import type { RecurrenceRule, Task, TaskStatus } from '../src/shared/tasks.ts';
@@ -17,13 +17,11 @@ test('habit tiers climb from check-in to maintain to goal, with defaults for old
   assert.equal(goalBonus({ target: 30, rate: 100 }), 600);
 });
 
-test('rounds follow the goal amount without a limit, and the chain adds a tenth a day up to half', () => {
+test('rounds follow the goal amount without a limit', () => {
   assert.deepEqual(roundsOf(0, 10), { done: 0, next: 10, remaining: 10 });
   assert.deepEqual(roundsOf(25, 10), { done: 2, next: 30, remaining: 5 });
   assert.deepEqual([9, 10, 19, 20, 35, 100].map(amount => extraRounds(amount, 10)), [0, 0, 0, 1, 2, 9]);
   assert.deepEqual([nextAim(5, 10, true), nextAim(10, 10, true), nextAim(25, 10, true), nextAim(25, 10, false)], [10, 20, 30, 10]);
-  assert.deepEqual([0, 1, 2, 5, 9].map(chainMultiplier), [1, 1.1, 1.2, 1.5, 1.5]);
-  assert.deepEqual([chainBonus(1200, 0), chainBonus(1200, 1), chainBonus(1200, 3), chainBonus(1200, 8), chainBonus(15, 1)], [0, 120, 360, 600, 2]);
 });
 
 const occurrence = (day: string, status: TaskStatus, id = 'task-' + day): Task => ({

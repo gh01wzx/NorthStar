@@ -192,12 +192,6 @@ export const hasRounds = (task: Task, rule: Pick<ScoringRule, 'stopAtGoal'>) => 
 export function nextAim(amount: number, target: number, rounds: boolean): number {
   return rounds && amount >= target ? roundsOf(amount, target).next : target;
 }
-// The chain bonus: each day in a habit's chain adds a tenth to what it earns that day, up to half
-// after five days. Any amount counts as a day, and the chain forgives one miss (see runsOf).
-const CHAIN_BONUS_DAYS = 5;
-const chainTenths = (chain: number) => Math.min(Math.max(0, chain), CHAIN_BONUS_DAYS);
-export const chainMultiplier = (chain: number) => 1 + chainTenths(chain) / 10;
-export const chainBonus = (points: number, chain: number) => Math.round(points * chainTenths(chain) / 10);
 const STEADY = 0.85, HARD = 0.5;
 
 // A grow suggestion from rounds says on how many days the habit went past its goal.

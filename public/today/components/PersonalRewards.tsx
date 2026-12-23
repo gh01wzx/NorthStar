@@ -88,7 +88,7 @@ export function ActivityHistory({ state, page }: { state: PersonalController; pa
     {!page.length && <p className="list-note">{t("No points activity yet.")}</p>}
     {!!page.length && <ul className="reward-list glass">{page.map(entry => {
       const undone = !!entry.reversed;
-      // Rounds and the chain bonus follow their activity, so only the activity can be corrected or undone.
+      // Rounds and an old chain bonus follow their activity, so only the activity can be corrected or undone.
       const original = entry.kind === 'redeem' || entry.kind === 'earn' && entry.bonus !== 'round' && entry.bonus !== 'chain';
       return <li key={entry.id} className="reward-row">
         <div className="reward-info"><strong>{entry.title}</strong><p>{[entry.day,

@@ -31,8 +31,9 @@ export interface ScoringRule extends HabitPlan {
   stopAtGoal?: boolean;
 }
 
-// Points a habit earns on top of what is logged: reaching the goal, each round past it, and the
-// chain. They follow the activity: a correction or an undo recounts them.
+// Points a habit earns on top of what is logged: reaching the goal, and each round past it. They
+// follow the activity: a correction or an undo recounts them. Only entries of earlier versions,
+// which also paid for days in a row, are named 'chain'.
 export type Bonus = 'goal' | 'round' | 'chain';
 
 // Scoring and plan details sent when a task or habit is created.

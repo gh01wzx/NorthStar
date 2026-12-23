@@ -813,8 +813,6 @@ export const chinese: Record<string, string> = {
   "Keep going to {0}": "继续，做到 {0}",
   "Go for the goal: {0}": "冲刺目标：{0}",
   "Chain {0}": "连续 {0} 次",
-  "Chain {0} · ×{1}": "连续 {0} 次 · ×{1}",
-  "Each day in the chain adds a tenth to that day's points, up to ×1.5. One miss is forgiven; two in a row start again.": "连续的每一天让当天积分多一成，最高 ×1.5。漏一次没关系，连漏两次就从头开始。",
   "Round {0} done. Bonus earned.": "第 {0} 轮完成，奖励到手。",
   "Round bonus": "加轮奖励",
   "Chain bonus": "连续奖励",

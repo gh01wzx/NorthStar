@@ -39,50 +39,46 @@ async function habitStore(t: TestContext, plan: Record<string, unknown> = {}) {
     const id = randomUUID(), task = store.tasks.view().due.find(item => item.recurrenceId === habit.id)!;
     return { id, ...store.personal.mutate('log', { id, subject: task.id, day: localDay(now), minutes }) };
   };
-  return { store, habit, log, setDay(day: number) { now = new Date(2026, 10, day, 9); } };
+  return { path, store, habit, log, setDay(day: number) { now = new Date(2026, 10, day, 9); } };
 }
 
 test('each goal amount past the goal is a round with the goal bonus, and corrections recount the rounds', async t => {
   const { store, log } = await habitStore(t);
-  // 10 minutes reach the goal: 10 points, the goal bonus of 2, and the first chain day adds a tenth.
-  assert.equal(log(10).award, 1320);
+  // 10 minutes reach the goal: 10 points and the goal bonus of 2.
+  assert.equal(log(10).award, 1200);
   assert.deepEqual(standing(store.personal.view().entries, 'round'), []);
-  // 20 minutes finish round two: 10 points, a round bonus of 2, and the chain bonus on both.
+  // 20 minutes finish round two: 10 points and a round bonus of 2.
   const second = log(10);
-  assert.equal(second.award, 1320);
+  assert.equal(second.award, 1200);
   assert.deepEqual(standing(store.personal.view().entries, 'round'), [200]);
-  assert.equal(store.personal.view().balance, 2640);
+  assert.equal(store.personal.view().balance, 2400);
   // 25 minutes: no new round yet.
-  assert.equal(log(5).award, 550);
-  // Correcting the second log to one minute leaves 16 minutes: the round goes, and the chain bonus
-  // follows the 18 points left.
+  assert.equal(log(5).award, 500);
+  // Correcting the second log to one minute leaves 16 minutes, and the round goes.
   store.personal.mutate('edit', { id: randomUUID(), subject: second.id, minutes: 1 });
   let entries = store.personal.view().entries;
   assert.deepEqual(standing(entries, 'round'), []);
-  assert.equal(standing(entries, 'chain').reduce((sum, value) => sum + value, 0), 180);
-  assert.equal(store.personal.view().balance, 1980);
-  // Rounds and the chain bonus follow their activity, so they cannot be undone alone.
+  assert.equal(store.personal.view().balance, 1800);
+  // Rounds follow their activity, so they cannot be undone alone.
   log(15);
   entries = store.personal.view().entries;
-  for (const bonus of ['round', 'chain'] as const) {
-    const credit = entries.find(item => item.kind === 'earn' && item.bonus === bonus)!;
-    assert.throws(() => store.personal.mutate('reverse', { id: randomUUID(), subject: credit.id }), /follows its activity/);
-  }
-  // The goal bonus can still be undone, as before. The rounds stay, and the chain bonus follows.
+  const round = entries.find(item => item.kind === 'earn' && item.bonus === 'round')!;
+  assert.throws(() => store.personal.mutate('reverse', { id: randomUUID(), subject: round.id }), /follows its activity/);
+  // The goal bonus can still be undone, as before. The rounds stay.
   assert.deepEqual(standing(entries, 'round'), [200, 200]);
   const goal = entries.find(item => item.kind === 'earn' && item.bonus === 'goal')!;
   const before = store.personal.view().balance;
   store.personal.mutate('reverse', { id: randomUUID(), subject: goal.id });
   entries = store.personal.view().entries;
   assert.deepEqual(standing(entries, 'round'), [200, 200]);
-  assert.equal(store.personal.view().balance, before - 200 - 20);
+  assert.equal(store.personal.view().balance, before - 200);
 });
 
 test('a habit that stops at its goal has no rounds, and turning the switch off counts them', async t => {
   const { store, habit, log } = await habitStore(t, { stopAtGoal: true });
   assert.equal(store.personal.view().rules.find(rule => rule.subject === habit.id)?.stopAtGoal, true);
-  // 30 minutes: 30 points and the goal bonus, plus a tenth, and no rounds.
-  assert.equal(log(30).award, 3520);
+  // 30 minutes: 30 points and the goal bonus, and no rounds.
+  assert.equal(log(30).award, 3200);
   assert.deepEqual(standing(store.personal.view().entries, 'round'), []);
   store.personal.mutate('rule', { subject: habit.id, mode: 'minutes', unit: 'minutes', rate: 100, target: 10, ...emptyPlan, stopAtGoal: false });
   assert.equal(store.personal.view().rules.find(rule => rule.subject === habit.id)?.stopAtGoal, false);
@@ -95,31 +91,50 @@ test('a habit that stops at its goal has no rounds, and turning the switch off c
     /stops at its goal/);
 });
 
-test('the chain bonus grows a tenth a day up to half, forgives one miss and restarts after two', async t => {
+test('days in a row are counted and never add points', async t => {
   const { store, habit, log, setDay } = await habitStore(t);
-  // Two minutes a day earn 2 points; the chain bonus is a tenth of that for each day in the chain.
-  const bonus = (day: number) => { setDay(day); return log(2).award - 200; };
-  assert.deepEqual([2, 3, 4, 5, 6, 7].map(bonus), [20, 40, 60, 80, 100, 100]);
-  // November 8 is missed and forgiven; November 10 and 11 are two misses in a row.
-  assert.equal(bonus(9), 100);
-  assert.equal(bonus(12), 20);
-  // A rest day neither counts nor breaks the chain.
-  setDay(13);
-  store.tasks.resolve(store.tasks.view().due.find(item => item.recurrenceId === habit.id)!.id, 'cancelled');
-  assert.equal(bonus(14), 40);
-});
-
-test('a checked-off habit earns the chain bonus and reopening returns it', async t => {
-  const { path, own } = await fixture(t);
-  const store = own(await openWorkspaceStore(path, () => new Date(2026, 10, 2, 9)));
-  store.tasks.addRecurrence({ title: 'Stretch', plannedDate: '2026-11-02', frequency: 'daily', category: 'habit' });
+  // The same two minutes earn the same two points on every day of the chain.
+  assert.deepEqual([2, 3, 4, 5, 6, 7].map(day => { setDay(day); return log(2).award; }), Array(6).fill(200));
+  setDay(8);
+  const view = store.personal.view();
+  assert.equal(view.tracks[habit.id]?.chain, 6);
+  assert.equal(view.balance, 1200);
+  assert.equal(view.entries.some(item => item.bonus === 'chain'), false);
+  // A habit without an amount earns its own points and no more, also after a reopen.
+  store.tasks.addRecurrence({ title: 'Stretch', plannedDate: '2026-11-08', frequency: 'daily', category: 'habit' });
   const task = store.tasks.view().due.find(item => item.title === 'Stretch')!;
   store.tasks.resolve(task.id, 'completed');
-  assert.deepEqual(standing(store.personal.view().entries, 'chain'), [50]);
-  assert.equal(store.personal.view().balance, 550);
+  assert.equal(store.personal.view().balance, 1700);
   store.tasks.reopen(task.id);
+  assert.equal(store.personal.view().balance, 1200);
+});
+
+test('a chain bonus from an earlier version stays until its day has nothing left', async t => {
+  const { path, store, log, setDay } = await habitStore(t);
+  const first = log(3), second = log(4), subject = store.personal.view().entries[0]!.subject;
+  // What the earlier version saved beside those seven minutes: a tenth of their points.
+  const old = new DatabaseSync(path);
+  try {
+    old.prepare(`INSERT INTO personal_entries(id,kind,subject,title,day,logged_at,time_zone,offset_minutes,minutes,rate,amount,bonus)
+      VALUES (?,'earn',?,'Read','2026-11-02','2026-11-02T09:00:00Z','UTC',0,0,0,70,'chain')`).run(randomUUID(), subject);
+  } finally { old.close(); }
+  assert.equal(store.personal.view().balance, 770);
+  // More on that day, a correction and the next day leave it as it is.
+  assert.equal(log(1).award, 100);
+  const third = store.personal.view().entries.find(item => item.kind === 'earn' && item.minutes === 1)!;
+  store.personal.mutate('edit', { id: randomUUID(), subject: second.id, minutes: 2 });
+  assert.deepEqual(standing(store.personal.view().entries, 'chain'), [70]);
+  assert.equal(store.personal.view().balance, 670);
+  setDay(3);
+  assert.equal(log(2).award, 200);
+  const credit = store.personal.view().entries.find(item => item.bonus === 'chain')!;
+  assert.throws(() => store.personal.mutate('reverse', { id: randomUUID(), subject: credit.id }), /follows its activity/);
+  // It goes with the last thing logged on its day, and only once.
+  for (const id of [first.id, second.id]) store.personal.mutate('reverse', { id: randomUUID(), subject: id });
+  assert.deepEqual(standing(store.personal.view().entries, 'chain'), [70]);
+  store.personal.mutate('reverse', { id: randomUUID(), subject: third.id });
   assert.deepEqual(standing(store.personal.view().entries, 'chain'), []);
-  assert.equal(store.personal.view().balance, 0);
+  assert.equal(store.personal.view().balance, 200);
 });
 
 test('schema 44 names the goal bonuses already saved, and their undos', async t => {
