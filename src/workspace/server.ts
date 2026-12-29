@@ -25,7 +25,7 @@ import { createLinkedWorkService, LinkedWorkError } from '../sync/service.ts';
 import { matchLinkedWorkRoute, dispatchLinkedWorkRoute } from '../sync/routes.ts';
 import { readBuildInfo } from '../runtime/build-info.ts';
 import { createErrorLog } from '../runtime/error-log.ts';
-import { SQLITE_FULL, sqliteCode } from '../database/sqlite-codes.ts';
+import { heldByOther, HELD_MESSAGE, SQLITE_FULL, sqliteCode } from '../database/sqlite-codes.ts';
 import { pruneSnapshots } from '../database/backup.ts';
 import type { GitHubService } from '../github/service.ts';
 import { matchGitHubRoute, dispatchGitHubRoute } from '../github/routes.ts';
@@ -610,6 +610,7 @@ export async function startWorkspaceServer(options: {
         : error instanceof TaskInputError || error instanceof ProjectInputError || error instanceof PublicationError || error instanceof LinkedWorkError || error instanceof GitFailure || error instanceof CareInputError ? 400 : 500;
       sendJson(response, status, {
         error: known ? error.message : diskFull ? 'Could not save local data. Check disk space and try again.'
+          : heldByOther(error) ? HELD_MESSAGE
           : 'Something went wrong. Try again, and restart NorthStar if it keeps happening.',
         ...(error instanceof BookDraftConflict ? { current: error.current } : {}),
         ...(error instanceof WriteBusy ? { retry: true } : {}),

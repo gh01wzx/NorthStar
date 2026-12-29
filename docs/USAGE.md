@@ -119,7 +119,7 @@ All your data is one file, `tracker.db`. **Settings > Data** can:
 
 On a Mac, keep iCloud from syncing Documents (**Desktop & Documents Folders** off), because iCloud can move files off the disk.
 
-To restore a backup by hand, see [Backup and recovery](DEVELOPMENT.md#backup-and-recovery).
+If the data file is damaged, NorthStar changes nothing and its message names the newest good backup. To restore a backup by hand, see [Backup and recovery](DEVELOPMENT.md#backup-and-recovery).
 
 ### Ask AI
 

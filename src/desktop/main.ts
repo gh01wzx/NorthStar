@@ -12,6 +12,7 @@ import { APP_ID, browserDirectory, DataMoveError, documentsDirectory, localDataD
   separateBrowserData } from '../runtime/profile.ts';
 import { DataLocationError, dataLocationReady, readDataLocation, saveDataLocation } from '../runtime/location.ts';
 import { applyPendingImport } from '../database/data-file.ts';
+import { UnreadableDataError, unreadableText } from '../database/unreadable-data.ts';
 import type { CredentialCrypto } from '../github/vault.ts';
 import { createGitHubVault } from '../github/vault.ts';
 import { createGitHubService } from '../github/service.ts';
@@ -339,6 +340,8 @@ async function startDesktop(): Promise<void> {
       ? ['This data belongs to a newer app version. Open that version, or restore a verified backup to a separate location before using an older version.']
       : error instanceof MigrationError
       ? ['The database upgrade failed and was rolled back. Keep the data directory and its backups. Use a compatible previous version or follow the recovery guide.']
+      : error instanceof UnreadableDataError
+      ? unreadableText(error)
       : error instanceof DataLocationError
       ? ['NorthStar stopped because it could not read its saved data location in {0}. Keep this file and both data folders. Restore the saved location before opening NorthStar again.', error.path]
       : error instanceof StartupFailure && error.code === 'WINDOW_LOAD_FAILED'
