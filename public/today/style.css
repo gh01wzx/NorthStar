@@ -249,6 +249,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; transition: background-color .18s var(--ease), border-color .18s, color .18s, box-shadow .18s, transform .12s var(--ease); }
 button:active:not(:disabled) { transform: scale(.97); }
 button:disabled, input:disabled, select:disabled, textarea:disabled { opacity: .5; cursor: default; }
+/* While something is saved the controls wait, but each one keeps the look it had: how faint it is
+   changes only once that is over. When it takes a while, the button that was pressed shows it. */
+[data-saving] :is(button, input, select, textarea):disabled, [data-saving] .segmented label {
+  transition: opacity 0s 3600s, background-color .18s var(--ease), border-color .18s, color .18s, box-shadow .18s, transform .12s var(--ease);
+}
+[data-saving] button[data-pressed]:disabled { cursor: progress; animation: working .6s var(--ease) .4s infinite alternate forwards; }
+@keyframes working { to { filter: opacity(.45); } }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 a { color: var(--accent-text); text-decoration: none; }
 a:hover { text-decoration: underline; text-underline-offset: 3px; }

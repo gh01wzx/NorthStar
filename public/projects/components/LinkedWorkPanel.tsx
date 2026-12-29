@@ -24,7 +24,7 @@ export function LinkedWorkPanel({ ticketId, disabled, onLock, onChanged }: {
     finally { owned.current = false; if (mounted.current) { setBusy(false); onLock(editing); } }
   }
   const decision = { token: state?.token, confirm: confirmed };
-  return <section className="linked-work">
+  return <section className="linked-work" data-saving={busy || undefined}>
     <button type="button" className="secondary-button" disabled={disabled || busy || editing} onClick={() => {
       setOpen(current => !current); if (!open) void run();
     }}>{open ? t('Hide linked work') : t('Compare linked work')}</button>

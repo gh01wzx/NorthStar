@@ -81,7 +81,7 @@ export function WindowsConnection() {
     setChoosing(false);
     setMessage(action === 'use-mac' ? 'Synced. Windows now has the Mac data.' : 'Synced. The Mac now has the Windows data.');
   });
-  return <section className="settings-section">
+  return <section className="settings-section" data-saving={busy || undefined}>
       <h3>{t('Device sharing')}</h3>
       {!pairing ? <>
         <p>{t(linked ? windowsStatusMessage(status) : savedCopy ? 'Using the saved Windows copy.' : 'No Mac connected.')}</p>

@@ -118,7 +118,7 @@ function SettingsBody() {
           document.getElementById('settings-tab-' + next.key)?.focus();
         }}>{t(item.label)}</button>)}
     </div>
-    <div className="settings-pane" id="settings-pane" role="tabpanel" aria-labelledby={'settings-tab-' + section}>
+    <div className="settings-pane" data-saving={care.busy || undefined} id="settings-pane" role="tabpanel" aria-labelledby={'settings-tab-' + section}>
       {section === 'general' ? context.readError ? readError : <GeneralSettings settings={context.settings} save={context.save} />
         : section === 'reminders' ? <ReminderSettings care={care} /> : section === 'devices' ? windows ? <WindowsConnection /> : browser ? <BrowserDevices /> : <DeviceSettings />
           : <><DataSettings care={care} /><AiFolderSettings /></>}

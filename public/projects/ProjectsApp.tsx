@@ -37,7 +37,7 @@ function OneProject({ destination, onWorkspaceChange, onProject, onHome, onPage,
   const state = useProject(destination.projectId);
   const [locked, setLocked] = useState(false);
   const busy = state.busy || locked;
-  return <WorkspaceShell workspace="projects" busy={busy} onWorkspaceChange={onWorkspaceChange} navigation={
+  return <WorkspaceShell workspace="projects" busy={busy} saving={state.busy} onWorkspaceChange={onWorkspaceChange} navigation={
     <ProjectNavigation projects={state.view?.projects ?? (state.error ? [] : undefined)} selectedId={destination.projectId} busy={busy} onOverview={onHome} onPage={onPage} onProject={onProject} onNewProject={onNewProject} />
   }>
     {state.view?.selectedProjectId === destination.projectId
@@ -51,7 +51,7 @@ function NewProject({ onClose, onMade }: { onClose(): void; onMade(id: string): 
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  return <ProjectDialog title={t("New project")} locked={busy} onClose={onClose}>
+  return <div data-saving={busy || undefined}><ProjectDialog title={t("New project")} locked={busy} onClose={onClose}>
     <form className="step-form" onSubmit={async event => {
       event.preventDefault(); setBusy(true); setError('');
       try { onMade((await projectClient.addProject({ title, description: '' })).selectedProjectId!); }
@@ -62,5 +62,5 @@ function NewProject({ onClose, onMade }: { onClose(): void; onMade(id: string): 
       {error && <p role="alert" className="error">{t(error)}</p>}
       <div className="actions"><button className="primary" disabled={busy || !title.trim()}>{t("Think it through")}</button></div>
     </form>
-  </ProjectDialog>;
+  </ProjectDialog></div>;
 }

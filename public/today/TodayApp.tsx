@@ -297,7 +297,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   }
 
   return (
-    <WorkspaceShell workspace="personal" busy={saving} onWorkspaceChange={onWorkspaceChange} navigation={
+    <WorkspaceShell workspace="personal" busy={saving} saving={saving || timing.busy || goals.busy || someday.busy} onWorkspaceChange={onWorkspaceChange} navigation={
         <nav aria-label={t("Personal views")}>
           {(['due', 'upcoming', 'history'] as const).map(key => (
             <button

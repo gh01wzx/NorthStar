@@ -10,6 +10,7 @@ import { ProjectsApp } from '../projects/ProjectsApp.tsx';
 import { InterfaceContext } from './interface-context.ts';
 import { Loading } from './Loading.tsx';
 import { reduceMotion } from './motion.ts';
+import './pressed.ts';
 import { turnPage } from './turn-page.ts';
 import type { Destination, Workspace } from './WorkspaceShell.tsx';
 

@@ -19,7 +19,7 @@ export function AiFolderSettings() {
     finally { setBusy(false); }
   }
   const update = () => run(updateAiFolder, t('AI files updated.'));
-  return <section className="settings-section" aria-labelledby="settings-ai-folder">
+  return <section className="settings-section" data-saving={busy || undefined} aria-labelledby="settings-ai-folder">
     <h3 id="settings-ai-folder">{t("Files for AI analysis")}</h3>
     <p className="group-note">{t("Writes your records, the monthly reports and fixed instructions to a folder that Claude Code, Codex, the ChatGPT app or DeepSeek Harness can read. NorthStar itself sends nothing; the AI you open there sends what it reads to its own provider.")}</p>
     {status?.folder && <p className="care-path">{status.folder}</p>}

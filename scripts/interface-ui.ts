@@ -383,6 +383,31 @@ async function exerciseLoading(page: Page): Promise<void> {
   assert.equal(await page.locator('.loading').count(), 0);
 }
 
+// While something is saved every control waits, and looks as it did. Only the one that was pressed
+// shows that it works, when that takes a while.
+async function exerciseSaving(page: Page): Promise<void> {
+  const sent = await slowly(page, '**/api/tasks', 'POST', 900, async () => {
+    await page.getByLabel('Quick add', { exact: true }).getByRole('textbox').fill('One slow task');
+    const add = page.getByLabel('Quick add', { exact: true }).getByRole('button', { name: 'Add', exact: true });
+    const state = () => page.evaluate(() => {
+      const buttons = [...document.querySelectorAll<HTMLButtonElement>('.shell button')];
+      return { off: buttons.filter(button => button.disabled).length, faded: buttons.filter(button => button.disabled && Number(getComputedStyle(button).opacity) < 1).length,
+        working: buttons.filter(button => button.getAnimations().some(animation => (animation as CSSAnimation).animationName === 'working' && Number(animation.currentTime) > 0)).map(button => button.textContent) };
+    });
+    const before = await state();
+    await add.dblclick();
+    await page.waitForTimeout(150);
+    const during = await state();
+    assert.ok(during.off > before.off + 5, 'The other buttons wait: ' + JSON.stringify({ before, during }));
+    assert.equal(during.faded, before.faded, 'No button fades because something is saved.');
+    await page.waitForTimeout(450);
+    assert.deepEqual((await state()).working, ['Add']);
+    await page.locator('.day-list').getByText('One slow task').first().waitFor();
+    assert.deepEqual(await state(), before);
+  });
+  assert.equal(sent, 1, 'A second click is not a second task.');
+}
+
 // Without motion every change shows its result at once, by the system or by the setting, and at once
 // after the setting is changed.
 async function exerciseStill(page: Page): Promise<void> {
@@ -417,6 +442,8 @@ async function exerciseStill(page: Page): Promise<void> {
     assert.deepEqual(await page.evaluate(() => [...(window as unknown as { moving: Set<string> }).moving]), [], by + ': these still move.');
     assert.equal(await page.evaluate(() => { const probe = document.createElement('div'); probe.className = 'now-track'; document.body.append(probe); const value = getComputedStyle(probe).scrollBehavior; probe.remove(); return value; }), 'auto', by);
   };
+  // What moved before may finish.
+  await page.waitForFunction(() => document.getAnimations().length === 0);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   try { await walk('The system'); } finally { await page.emulateMedia({ reducedMotion: 'no-preference' }); }
   await reload(page);
@@ -450,7 +477,7 @@ export async function exerciseInterface(browser: Browser, directory: string): Pr
     await page.goto(server.origin, { waitUntil: 'domcontentloaded' });
     await page.locator('.day-list > li').first().waitFor();
     const failures: string[] = [];
-    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, appearance: exerciseAppearance, fonts: exerciseFonts, 'finish a task': exerciseFinish, closing: exerciseClosing, turning: exerciseTurning, loading: exerciseLoading, still: exerciseStill, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
+    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, appearance: exerciseAppearance, fonts: exerciseFonts, 'finish a task': exerciseFinish, closing: exerciseClosing, turning: exerciseTurning, loading: exerciseLoading, saving: exerciseSaving, still: exerciseStill, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
       try { await check(page); }
       catch (error) {
         failures.push(name + ': ' + (error instanceof Error ? error.message : String(error)));

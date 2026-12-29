@@ -105,13 +105,13 @@ function Details({ project, part, onRepository }: { project: Project; part: 'con
   return <>
     {latest && <NoteConflict latest={part === 'context' ? [latest.requirements, latest.decisions].join('\n\n') : latest.references}
       onMerge={() => { setDraft({ ...draft, revision: latest.revision }); setLatest(undefined); setStatus(''); }} />}
-    {part === 'context' ? <form className="settings-section" onSubmit={event => { event.preventDefault(); void save(); }}>
+    {part === 'context' ? <form className="settings-section" data-saving={busy || undefined} onSubmit={event => { event.preventDefault(); void save(); }}>
       <p className="group-note">{t("Every note to your AI app includes this, so write it once here. Your habits are never part of a note.")}</p>
       <label>{t("What matters in this project")}<textarea rows={5} value={draft.requirements} maxLength={12000} disabled={busy} onChange={event => setDraft({ ...draft, requirements: event.target.value })} /></label>
       <label>{t("What is already decided")}<textarea rows={4} value={draft.decisions} maxLength={6000} disabled={busy} onChange={event => setDraft({ ...draft, decisions: event.target.value })} /></label>
       <div className="actions"><button className="primary" disabled={busy || !!latest}>{t("Save")}</button></div>
     </form> : <>
-      <form className="settings-section" onSubmit={event => { event.preventDefault(); void save(); }}>
+      <form className="settings-section" data-saving={busy || undefined} onSubmit={event => { event.preventDefault(); void save(); }}>
         <label>{t("Project folder")}<input value={draft.sourcePath} maxLength={2000} disabled={busy} onChange={event => setDraft({ ...draft, sourcePath: event.target.value })} /></label>
         <label>{t("Relevant files and commands")}<textarea rows={3} value={draft.references} maxLength={2000} disabled={busy} onChange={event => setDraft({ ...draft, references: event.target.value })} /></label>
         <div className="actions">

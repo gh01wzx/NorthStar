@@ -57,7 +57,7 @@ export function GitHubConnection({ projectId, onRepository }: { projectId: strin
   }, [status, busy, projectId]);
   const [setup, setSetup] = useState(false), [token, setToken] = useState(false);
   const settings = setup || !!status && (!status.connected || !!status.userCode);
-  return <section className="settings-section github-connection" aria-label={t("GitHub connection")}>
+  return <section className="settings-section github-connection" data-saving={busy || undefined} aria-label={t("GitHub connection")}>
       <h3>{t("GitHub connection")}</h3>
       <p className="github-hint">{t("Link this project to its code repository. Connecting creates no Issues, branches or pull requests.")}</p>
       {error && <div className="error" role="alert">{t(error)}
