@@ -46,6 +46,15 @@ The packages are not signed. They use the same everyday data as the source launc
 
 The top of `public/today/style.css` names every text size, weight, line height, color, space, corner and shadow. Both style sheets use those names and write no such value of their own. To change the look, change a variable; to add one, first see whether a present one fits. `test/style.test.ts` checks this, the contrast of text, and that no variable is left unused. A new color also needs a value in the block for the dark theme, unless it looks right in both.
 
+## Motion
+
+- A window opens inside `DialogPlace`, or is a `ModalSheet`, so that it fades out with its content (`public/today/components/ModalSheet.tsx`).
+- A change of page goes through `turnPage` (`public/workspace/turn-page.ts`). What a page shows while it reads is `Loading`; the page before stays until that is gone.
+- `still()` in `public/workspace/motion.ts` says whether motion is off. The style sheet and the animation library follow it on their own; only scripts that count or scroll ask it.
+- A part that switches its controls off while it saves has `data-saving`, so that they do not fade.
+
+`scripts/interface-ui.ts` checks each of these in a browser.
+
 ## Icons
 
 The app icons all show the same faceted star; change them together.

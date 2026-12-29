@@ -24,10 +24,10 @@ These choices follow what people tend to like across cultures. The effects are s
 - **Name and icon.** The app is NorthStar. Its icon is a faceted indigo four-point star on light glass, with no text.
 - **Colors.** Blue and violet are the brand. Avoid dark yellow, olive and brown. Warnings use a clean red-orange. Light and dark themes change colors only, never sizes or places.
 - **Window.** The page reaches the top edge, under the system window buttons. Scrollbars are thin and rounded. Soft gradient washes mark the sidebar, panels and window headers, in moderation.
-- **Natural motion.** Animations ease like real objects and respect reduced motion.
+- **Natural motion.** Animations are short and ease like real objects. What opens with one closes with one, and one page fades into the next. With reduced motion, from the system or from Settings, every change shows its result at once.
 - **Buttons.** One colored button for the main action, white buttons for the rest, round icons at the end of a row. Red only confirms a deletion. Page buttons sit top right; card and window buttons bottom right, main one last; delete bottom left; add is the last line of a list; edit is at the end of a row. The button of a single message stands under it, in the middle.
 - **In the middle or at the edge.** What the app says stands in the middle: window titles, questions, messages, empty lists, and the answers when they are looked over. What the owner fills in or looks through keeps one left edge: fields, lists, tables. Pages of Personal have one middle axis with the title on it; page titles in Projects stay top left.
-- **Saving is quiet.** Saving a draft or a new order never greys out the page or takes the cursor away.
+- **Saving is quiet.** Saving never greys out the page or takes the cursor away. Controls that wait keep their look; when it takes a while, the button that was pressed shows it.
 - **Good endings.** Finishing something gets a small, quiet moment. The day and the week end with a short review.
 
 ## Personal
