@@ -2,9 +2,9 @@ import { jsonOptions, requestJson } from './request.ts';
 import type { ProjectSettings, RepositoryContext } from '../shared/project-settings.ts';
 
 export async function repositoryContext(id: string): Promise<RepositoryContext> {
-  const response = await fetch('/api/projects/' + id + '/context/references');
-  const result = await response.json() as RepositoryContext & { error?: string };
-  if (!response.ok || !Array.isArray(result.files)) throw new Error(result.error ?? 'Could not read repository references.');
+  const failure = 'Could not read repository references.';
+  const result = await requestJson(fetch, '/api/projects/' + id + '/context/references', {}, failure) as RepositoryContext | null;
+  if (!Array.isArray(result?.files)) throw new Error(failure);
   return result;
 }
 

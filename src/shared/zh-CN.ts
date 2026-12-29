@@ -1910,6 +1910,7 @@ export const chinese: Record<string, string> = {
   "Invalid Windows sync receipt.": "Windows 同步回执无效。",
   " → {0}": " → {0}",
   "Windows": "Windows",
+  "NorthStar did not answer. Try again, and restart NorthStar if it keeps happening.": "NorthStar 没有响应。请重试；如果一直这样，请重启 NorthStar。",
   "Something went wrong. Try again, and restart NorthStar if it keeps happening.": "出了点问题。请重试；如果一直这样，请重启 NorthStar。",
   "Could not save local data. Check disk space and try again.": "无法保存本地数据。请检查磁盘空间后重试。",
   "This page could not be shown. Your saved data is not affected.": "这个页面无法显示。已保存的数据不受影响。",

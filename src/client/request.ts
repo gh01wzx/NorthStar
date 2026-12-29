@@ -7,10 +7,20 @@ export class WorkspaceConflict extends Error {
   constructor(message: string, current: unknown) { super(message); this.current = current; }
 }
 
+// The browser reports a request without an answer as a TypeError with its own words, such as "Failed to fetch".
+// It stays a TypeError, with words a person can use.
+async function send(transport: typeof fetch, path: string, init: RequestInit): Promise<Response> {
+  try { return await sender(transport, path, init); }
+  catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    throw new TypeError('NorthStar did not answer. Try again, and restart NorthStar if it keeps happening.', { cause: error });
+  }
+}
+
 // Transport and error handling shared by local clients. Each client still validates its own data.
 export async function requestJson(transport: typeof fetch, path: string, init: RequestInit, failure: string,
   unreadable?: string | null): Promise<unknown> {
-  const response = await sender(transport, path, init);
+  const response = await send(transport, path, init);
   let payload: unknown;
   try { payload = await response.json(); }
   catch (error) {
