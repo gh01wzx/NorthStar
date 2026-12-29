@@ -16,12 +16,23 @@ function deviceDisplay(value: InterfaceSettings): InterfaceSettings {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(preferenceKey) ?? 'null');
     if (!saved || typeof saved !== 'object') return value;
-    const { sound, volume, size, reducedMotion } = saved as Partial<InterfaceSettings>;
-    return { ...value, sound: sound ?? value.sound, volume: volume ?? value.volume, size: size ?? value.size, reducedMotion: reducedMotion ?? value.reducedMotion };
+    const { sound, volume, size, appearance, reducedMotion } = saved as Partial<InterfaceSettings>;
+    return { ...value, sound: sound ?? value.sound, volume: volume ?? value.volume, size: size ?? value.size, appearance: appearance ?? value.appearance, reducedMotion: reducedMotion ?? value.reducedMotion };
   } catch { return value; }
 }
 
+// The page draws the theme itself, so every device can have its own. The desktop window takes the color of its
+// title bar buttons from the theme color of the page.
+const darkSystem = window.matchMedia('(prefers-color-scheme: dark)');
+function applyTheme(appearance: InterfaceSettings['appearance']) {
+  const root = document.documentElement;
+  root.dataset.theme = appearance === 'system' ? darkSystem.matches ? 'dark' : 'light' : appearance;
+  document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!.content = getComputedStyle(root).getPropertyValue('--page').trim();
+}
+applyTheme('system');
+
 function apply(settings: InterfaceSettings) {
+  applyTheme(settings.appearance);
   document.documentElement.dataset.motion = settings.reducedMotion ? 'reduced' : 'system';
   document.documentElement.lang = settings.language;
   document.documentElement.dataset.size = settings.size;
@@ -66,6 +77,11 @@ function Workspace() {
     window.addEventListener(deviceRefresh, refresh);
     return () => { active = false; window.removeEventListener(deviceRefresh, refresh); };
   }, []);
+  useEffect(() => {
+    const follow = () => { applyTheme(settings.appearance); };
+    darkSystem.addEventListener('change', follow);
+    return () => { darkSystem.removeEventListener('change', follow); };
+  }, [settings.appearance]);
   async function reload() {
     const value = deviceDisplay(await interfaceSettings());
     apply(value);
@@ -80,8 +96,8 @@ function Workspace() {
       return;
     }
     if (next.language !== settings.language || next.start !== settings.start) await interfaceSettings(next);
-    const { size, sound, volume, reducedMotion } = next;
-    try { localStorage.setItem(preferenceKey, JSON.stringify({ size, sound, volume, reducedMotion })); } catch { /* This device keeps the setting until it closes. */ }
+    const { size, appearance, sound, volume, reducedMotion } = next;
+    try { localStorage.setItem(preferenceKey, JSON.stringify({ size, appearance, sound, volume, reducedMotion })); } catch { /* This device keeps the setting until it closes. */ }
     apply(next); setSettings(next);
   }
   function change(next: Workspace, place?: Destination) { setDestination(place); setWorkspace(next); }

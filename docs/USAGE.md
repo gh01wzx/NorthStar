@@ -103,7 +103,7 @@ The goal bonus and round bonuses are listed as entries of their own. Round bonus
 
 ### Settings
 
-- **General:** language (English or Simplified Chinese), the workspace to start in, interface size, sound and motion.
+- **General:** language (English or Simplified Chinese), the workspace to start in, interface size, appearance (light, dark or the same as the system), sound and motion.
 - **Start and reminders:** **Start NorthStar quietly when I sign in to this computer** starts it without a window. On a Mac this saves a file in `~/Library/LaunchAgents`; after moving the checkout, turn it on again. **Remind me of habits at their planned time** shows a note at a habit's time and at 8 PM for habits still open. Reminders need NorthStar running.
 - **Data:** see below.
 

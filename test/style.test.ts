@@ -32,6 +32,9 @@ const files = ['public/today/style.css', 'public/projects/style.css'];
 const rules = (await Promise.all(files.map(async file => declarations(file, await text(file))))).flat();
 const isVariable = (rule: Rule) => rule.property.startsWith('--');
 const variables = new Map(rules.filter(rule => rule.selector === ':root' && isVariable(rule)).map(rule => [rule.property, rule.value]));
+const darkValues = new Map(rules.filter(rule => rule.selector === ':root[data-theme=dark]' && isVariable(rule)).map(rule => [rule.property, rule.value]));
+const themes = { light: variables, dark: new Map([...variables, ...darkValues]) };
+type Theme = keyof typeof themes;
 const used = rules.filter(rule => !isVariable(rule));
 const named = (prefix: string) => [...variables.keys()].filter(name => name.startsWith(prefix));
 const lines = (wrong: Rule[]) => wrong.map(rule => `${rule.file}: ${rule.selector} { ${rule.property}: ${rule.value} }`);
@@ -70,6 +73,15 @@ test('colors are written once, as variables', () => {
   assert.deepEqual(drawn, [], 'Colors written in components.');
 });
 
+test('the dark theme changes every color that is not the same in both', () => {
+  const literal = /#[0-9a-f]{3,8}\b|\brgba?\(/i;
+  // White text and marks, the strong colors beneath them, the faint washes over glass, and the star with its light tile.
+  const same = ['--on-color', '--on-color-soft', '--green-strong', '--green-light', '--green-solid', '--orange-light', '--orange-solid', '--pink-strong', '--pink-light',
+    '--wash-cool', '--wash-fresh', '--wash-dusk', '--wash-warm', '--wash-top', '--wash-window', '--tile-fresh', '--mark', '--mark-shade'];
+  assert.deepEqual([...variables].filter(([name, value]) => literal.test(value) && !darkValues.has(name)).map(([name]) => name).sort(), same.sort());
+  assert.deepEqual([...darkValues.keys()].filter(name => !literal.test(variables.get(name) ?? '')), [], 'The dark theme changes colors only.');
+});
+
 test('the window, the phone and the page share one background color', async () => {
   const page = variables.get('--page');
   assert.match(page ?? '', /^#[0-9a-f]{6}$/);
@@ -80,10 +92,10 @@ test('the window, the phone and the page share one background color', async () =
 });
 
 type Color = [number, number, number, number];
-function color(name: string): Color {
-  const value = variables.get(name) ?? '';
+function color(name: string, theme: Theme): Color {
+  const value = themes[theme].get(name) ?? '';
   const inner = /^var\((--[a-z-]+)\)$/.exec(value);
-  if (inner) return color(inner[1]!);
+  if (inner) return color(inner[1]!, theme);
   if (/^#[0-9a-f]{6}$/i.test(value)) return [1, 3, 5].map(at => parseInt(value.slice(at, at + 2), 16)).concat(1) as Color;
   if (/^#fff$/i.test(value)) return [255, 255, 255, 1];
   const parts = /^rgba\(([^)]+)\)$/.exec(value)?.[1]?.split(',').map(Number);
@@ -99,25 +111,28 @@ function contrast(a: Color, b: Color): number {
   return (high + .05) / (low + .05);
 }
 
-test('text stands out from what is behind it', () => {
-  const page = color('--page'), glass = over(color('--glass'), page), white = color('--surface');
+for (const theme of Object.keys(themes) as Theme[]) test(`text stands out from what is behind it in the ${theme} theme`, () => {
+  const of = (name: string) => color(name, theme);
+  const page = of('--page'), glass = over(of('--glass'), page), surface = of('--surface');
   const weak: string[] = [];
   const check = (front: string, back: Color, where: string, least = 4.5) => {
-    const ratio = contrast(color(front), back);
+    const ratio = contrast(of(front), back);
     if (ratio < least) weak.push(`${front} on ${where}: ${ratio.toFixed(2)}`);
   };
   for (const name of ['--text', '--text-secondary', '--muted']) {
-    for (const [where, back] of Object.entries({ page, glass, white, 'a badge on the page': over(color('--fill'), page), 'a switch': over(color('--fill-strong'), page) })) check(name, back, where);
+    for (const [where, back] of Object.entries({ page, glass, surface, 'a badge on the page': over(of('--fill'), page), 'a switch': over(of('--fill-strong'), page) })) check(name, back, where);
   }
-  for (const [where, back] of Object.entries({ glass, 'a field': over(color('--surface-raised'), page) })) check('--hint', back, where);
+  check('--text', of('--surface-chosen'), 'the chosen side of a switch');
+  for (const [where, back] of Object.entries({ glass, 'a field': over(of('--surface-raised'), page) })) check('--hint', back, where);
   for (const name of ['accent', 'green', 'orange', 'red', 'sky', 'pink']) {
-    const soft = color(`--${name}-soft`);
+    const soft = of(`--${name}-soft`);
     for (const [where, back] of Object.entries({ page, glass, 'its soft color on the page': over(soft, page), 'its soft color on glass': over(soft, glass) })) check(`--${name}-text`, back, where);
   }
-  for (const name of ['--accent', '--accent-hover', '--accent-raised', '--green-text', '--orange-text']) check('--on-color', color(name), name);
-  check('--on-color', over(color('--on-color-soft'), color('--accent')), 'a count in the chosen page');
+  for (const name of ['--accent', '--accent-hover', '--accent-raised', '--green-solid', '--orange-solid']) check('--on-color', of(name), name);
+  check('--on-color', over(of('--on-color-soft'), of('--accent')), 'a count in the chosen page');
   // Marks such as a check are shapes, which need 3:1.
-  for (const name of ['--green-strong', '--pink-strong']) check('--on-color', color(name), name, 3);
+  for (const name of ['--green-strong', '--pink-strong']) check('--on-color', of(name), name, 3);
+  for (const [where, back] of Object.entries({ page, glass })) check('--accent', back, where, 3);
   assert.deepEqual(weak, []);
   none(used.filter(rule => rule.selector.includes('::placeholder') && rule.property === 'color' && rule.value !== 'var(--hint)'), 'the hint of a field');
 });

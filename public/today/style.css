@@ -1,6 +1,7 @@
 /* NorthStar visual system: calm, solid glass surfaces over a soft color field.
    Personal and Projects share these tokens, controls and type scale. */
 :root {
+  color-scheme: light;
   /* Text: seven sizes, three weights and four line heights. Heavy is for the largest size only. */
   --size-caption: 12px;
   --size-small: 13px;
@@ -44,13 +45,16 @@
   /* What stands on a strong color: white text or marks, and a darker patch for a count. */
   --on-color: #fff;
   --on-color-soft: rgba(0, 0, 0, .16);
-  /* Strong green and strong pink carry a white mark; the plain ones fill dots, bars and rings. */
+  /* Strong green and strong pink carry a white mark, solid green and solid orange white text; the plain ones
+     fill dots, bars and rings. The most of something in a chart is the green furthest from the background. */
   --green: #34c759;
   --green-strong: #1f9d45;
   --green-light: #7ee2a0;
+  --green-most: #1f9d45;
   --green-soft: rgba(52, 199, 89, .14);
   --green-line: rgba(52, 199, 89, .35);
   --green-text: #186a2d;
+  --green-solid: #186a2d;
   /* Light blue marks a habit done for the day or a round finished. */
   --sky: #0ea5e9;
   --sky-soft: rgba(56, 189, 248, .16);
@@ -61,6 +65,7 @@
   --orange-soft: rgba(249, 115, 22, .12);
   --orange-line: rgba(249, 115, 22, .35);
   --orange-text: #ab3a08;
+  --orange-solid: #ab3a08;
   --red: #ff3b30;
   --red-soft: rgba(255, 59, 48, .1);
   --red-line: rgba(255, 59, 48, .3);
@@ -71,8 +76,10 @@
   --pink-light: #ff8aa8;
   --pink-soft: rgba(255, 45, 85, .12);
   --pink-text: #b4234a;
-  /* Surfaces, from solid to clear: a card in hand, a field or button, a group inside a card. */
+  /* Surfaces, from solid to clear: a card in hand, a field or button, a group inside a card. The chosen side of
+     a switch is always the brighter one. */
   --surface: #fff;
+  --surface-chosen: #fff;
   --surface-raised: rgba(255, 255, 255, .9);
   --surface-subtle: rgba(255, 255, 255, .7);
   /* Solid glass: mostly opaque white with a strong blur, a light top edge and a soft shadow. */
@@ -140,6 +147,69 @@
   text-rendering: optimizeLegibility;
 }
 :root:lang(en) { --label-tracking: .05em; --label-case: uppercase; }
+/* The dark theme. The page sets data-theme from the setting and the system (WorkspaceApp.tsx). It changes colors
+   only, and every color above that is not the same in both themes has its dark value here. */
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --page: #14151c;
+  --text: #f5f5f7;
+  --text-secondary: #d3d3da;
+  --muted: #a6a6b0;
+  --hint: #a0a0aa;
+  --fill: rgba(235, 235, 245, .1);
+  --fill-strong: rgba(125, 125, 140, .28);
+  --separator: rgba(235, 235, 245, .1);
+  --separator-strong: rgba(235, 235, 245, .18);
+  --outline: rgba(235, 235, 245, .46);
+  --scrollbar: rgba(235, 235, 245, .24);
+  --scrollbar-hover: rgba(235, 235, 245, .4);
+  --accent: #6462ea;
+  --accent-hover: #5654dc;
+  --accent-raised: #6765ec;
+  --accent-light: #9d9bff;
+  --accent-soft: rgba(125, 122, 255, .2);
+  --accent-line: rgba(140, 138, 255, .42);
+  --accent-text: #bab8ff;
+  --green: #30d158;
+  --green-most: #30d158;
+  --green-soft: rgba(48, 209, 88, .16);
+  --green-line: rgba(48, 209, 88, .38);
+  --green-text: #74e296;
+  --sky: #38bdf8;
+  --sky-soft: rgba(56, 189, 248, .18);
+  --sky-text: #82d6fc;
+  --orange: #ff9f0a;
+  --orange-soft: rgba(255, 142, 60, .17);
+  --orange-line: rgba(255, 142, 60, .42);
+  --orange-text: #ffb685;
+  --red: #ff453a;
+  --red-soft: rgba(255, 69, 58, .18);
+  --red-line: rgba(255, 69, 58, .42);
+  --red-text: #ff9a93;
+  --pink: #ff4569;
+  --pink-soft: rgba(255, 69, 105, .2);
+  --pink-text: #ff9db2;
+  --surface: #30323e;
+  --surface-chosen: #585a6c;
+  --surface-raised: rgba(56, 58, 72, .9);
+  --surface-subtle: rgba(255, 255, 255, .05);
+  --glass: rgba(36, 38, 49, .74);
+  --glass-strong: rgba(32, 34, 44, .92);
+  --glass-border: rgba(255, 255, 255, .07);
+  --backdrop: rgba(0, 0, 0, .5);
+  --page-glow:
+    radial-gradient(60vw 60vw at -12% -18%, rgba(129, 140, 248, .2), transparent 62%),
+    radial-gradient(50vw 50vw at 112% -6%, rgba(56, 189, 248, .12), transparent 60%),
+    radial-gradient(56vw 56vw at 96% 112%, rgba(244, 114, 182, .11), transparent 62%),
+    radial-gradient(44vw 44vw at 18% 108%, rgba(52, 211, 153, .09), transparent 60%);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .4);
+  --shadow-md: 0 12px 32px -14px rgba(0, 0, 0, .6), 0 2px 6px rgba(0, 0, 0, .24);
+  --shadow-lg: 0 32px 80px -20px rgba(0, 0, 0, .75), 0 10px 28px rgba(0, 0, 0, .36);
+  --edge: inset 0 1px 0 rgba(255, 255, 255, .06), 0 0 0 .5px rgba(0, 0, 0, .5);
+  --focus-ring: 0 0 0 4px rgba(125, 122, 255, .34);
+}
+/* Before the page knows its theme, it is an empty sheet in the color of the system. */
+:root:not([data-theme]) { color-scheme: light dark; --page: Canvas; --page-glow: none; }
 * { box-sizing: border-box; }
 /* The scroll bar always has its place, so a long page and a short one start at the same left edge. */
 html { scrollbar-gutter: stable; }
@@ -229,6 +299,8 @@ h4 { font-size: var(--size-body); font-weight: var(--weight-strong); margin: var
   outline: none; border-color: var(--accent); box-shadow: var(--focus-ring);
 }
 input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(--accent); }
+/* Beside a darker color the browser would draw the empty part of the slider white. */
+:root[data-theme=dark] input[type=range] { accent-color: var(--accent-light); }
 /* Dropdowns open as a list in the app's own style instead of the system menu. They stay native
    selects, so the keyboard, screen readers and form handling work as before. */
 @supports (appearance: base-select) {
@@ -273,7 +345,7 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 }
 .segmented label, .workspace-nav button { flex: 1 1 0; min-width: 0; }
 :is(.segments, .workspace-nav) button:hover:not(:disabled), .segmented label:hover { color: var(--text); }
-.segments button[aria-pressed=true], .segmented label.selected, .workspace-nav button[aria-current=page] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+.segments button[aria-pressed=true], .segmented label.selected, .workspace-nav button[aria-current=page] { background: var(--surface-chosen); color: var(--text); box-shadow: var(--shadow-sm); }
 .segments.modes { margin-left: auto; }
 .review-card { display: grid; gap: var(--space-12); min-width: 0; padding: var(--space-20); }
 .review-card p { margin: 0; }
@@ -314,7 +386,7 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 .against [data-key=now] b, .against [data-key=recent] b { background: var(--accent); }
 .bars { display: flex; align-items: stretch; gap: 3px; width: 335px; height: 91px; }
 .bars span { flex: 1 1 0; display: grid; grid-template: minmax(0, 1fr) 15px / minmax(0, 1fr); align-items: end; justify-items: center; min-width: 0; }
-.bars i { width: 100%; max-width: 26px; min-height: 4px; border-radius: var(--radius-xs); background: var(--green-strong); }
+.bars i { width: 100%; max-width: 26px; min-height: 4px; border-radius: var(--radius-xs); background: var(--green-most); }
 .bars i[data-empty] { background: var(--fill-strong); }
 .bars small { color: var(--muted); font-size: var(--size-caption); line-height: var(--line-tight); white-space: nowrap; }
 .review-more { padding: 0 var(--space-20); }
@@ -671,10 +743,10 @@ main:has(> .today-page) { max-width: 800px; }
 .points-today .balance { font-size: var(--size-caption); font-variant-numeric: tabular-nums; }
 .award {
   position: absolute; top: -10px; right: 0; padding: var(--space-4) var(--space-8); border-radius: 999px; pointer-events: none;
-  background: var(--green-text); color: var(--on-color); font-size: var(--size-small); font-weight: var(--weight-strong);
+  background: var(--green-solid); color: var(--on-color); font-size: var(--size-small); font-weight: var(--weight-strong);
   box-shadow: var(--shadow-sm);
 }
-.award.target { background: var(--orange-text); }
+.award.target { background: var(--orange-solid); }
 .week-bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: var(--space-6); height: 66px; margin: 0; padding: 0; list-style: none; }
 .week-bars li { display: grid; grid-template-rows: 1fr auto; justify-items: center; gap: var(--space-4); min-height: 0; }
 .week-bars .bar { display: flex; align-items: flex-end; width: 100%; max-width: 20px; height: 100%; overflow: hidden; border-radius: var(--radius-xs); background: var(--fill); }
@@ -708,7 +780,7 @@ main:has(> .today-page) { max-width: 800px; }
 .heatmap i[data-mark=low], .heatmap-legend i[data-mark=low] { background: color-mix(in srgb, var(--green) 25%, transparent); }
 .heatmap i[data-mark=check], .heatmap-legend i[data-mark=check] { background: color-mix(in srgb, var(--green) 50%, transparent); }
 .heatmap i[data-mark=maintain], .heatmap-legend i[data-mark=maintain] { background: color-mix(in srgb, var(--green) 75%, transparent); }
-.heatmap i[data-mark=goal], .heatmap-legend i[data-mark=goal] { background: var(--green-strong); }
+.heatmap i[data-mark=goal], .heatmap-legend i[data-mark=goal] { background: var(--green-most); }
 .heatmap i[data-mark=rest], .heatmap-legend i[data-mark=rest] { background: var(--accent-line); }
 .heatmap-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 18px 12px; color: var(--muted); font-size: var(--size-caption); }
 .heatmap-legend span { display: inline-flex; align-items: center; gap: 5px; }

@@ -106,8 +106,10 @@ export function dispatchWorkspace(store: Workspace, method: string | undefined, 
       case 'interface': {
         const current = store.interfaceSettings();
         if (read) return ok(current);
-        if (!isInterface(input)) throw new ProjectInputError('Invalid interface settings.');
-        store.saveInterface(sharedClient ? { ...current, language: input.language, start: input.start } : input);
+        // A page from before the dark theme sends no appearance.
+        const next = { appearance: current.appearance, ...fields(input) };
+        if (!isInterface(next)) throw new ProjectInputError('Invalid interface settings.');
+        store.saveInterface(sharedClient ? { ...current, language: next.language, start: next.start } : next);
         return ok(store.interfaceSettings());
       }
       case 'settings': {

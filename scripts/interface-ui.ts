@@ -174,6 +174,36 @@ async function exercisePageButtons(page: Page): Promise<void> {
   assert.deepEqual(wrong, []);
 }
 
+// The page is light or dark by its setting, or as the system is, also when the system changes while it is open.
+async function exerciseAppearance(page: Page): Promise<void> {
+  const theme = () => page.evaluate(() => {
+    const root = document.documentElement, body = getComputedStyle(document.body).backgroundColor.match(/\d+/g)!.map(Number);
+    const bar = document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!.content;
+    return { name: root.dataset.theme, controls: getComputedStyle(root).colorScheme, dark: body.every(part => part < 128), same: bar === '#' + body.map(part => part.toString(16).padStart(2, '0')).join('') };
+  });
+  const expected = (name: 'light' | 'dark') => ({ name, controls: name, dark: name === 'dark', same: true });
+  try {
+    for (const system of ['dark', 'light'] as const) {
+      await page.emulateMedia({ colorScheme: system });
+      for (const appearance of ['system', 'light', 'dark'] as const) {
+        await change(page, { appearance });
+        assert.deepEqual(await theme(), expected(appearance === 'system' ? system : appearance), `${appearance} on a ${system} system`);
+      }
+    }
+    // Chosen in Settings, it shows at once.
+    await page.locator('#workspace-settings').click();
+    await page.locator('#settings-appearance').selectOption('system');
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+    await closeDialog(page);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+    assert.deepEqual(await theme(), expected('dark'), 'The system turned dark.');
+  } finally {
+    await page.emulateMedia({ colorScheme: null });
+    await change(page, { appearance: 'system' });
+  }
+}
+
 // Every window has one shape and timing, and so has every switch.
 async function exerciseOneLook(page: Page): Promise<void> {
   const look = (selector: string, names: string[]) => page.locator(selector).first().evaluate((element, names) => {
@@ -246,7 +276,7 @@ export async function exerciseInterface(browser: Browser, directory: string): Pr
     await page.goto(server.origin, { waitUntil: 'domcontentloaded' });
     await page.locator('.day-list > li').first().waitFor();
     const failures: string[] = [];
-    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, fonts: exerciseFonts, 'finish a task': exerciseFinish, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
+    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, appearance: exerciseAppearance, fonts: exerciseFonts, 'finish a task': exerciseFinish, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
       try { await check(page); }
       catch (error) {
         failures.push(name + ': ' + (error instanceof Error ? error.message : String(error)));

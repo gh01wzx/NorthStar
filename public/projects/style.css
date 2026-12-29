@@ -168,7 +168,7 @@ nav[aria-label="Project list"] .nav-item { overflow-wrap: anywhere; }
 .step-node[data-state="done"] { border-color: transparent; background: var(--green-soft); color: var(--green-text); }
 .step-node[data-state="now"] { border-color: var(--accent); color: var(--accent-text); }
 .step-node[aria-pressed="true"] { border-color: transparent; background: var(--accent); color: var(--on-color); }
-.step-node[data-state="done"][aria-pressed="true"] { background: var(--green-text); }
+.step-node[data-state="done"][aria-pressed="true"] { background: var(--green-solid); }
 /* A dot below says that how to begin, or when it is done, is written already. */
 .step-node[data-prepared="true"]::after { content: ""; position: absolute; bottom: -8px; left: 50%; width: 4px; height: 4px; margin-left: calc(-1 * var(--space-2)); border-radius: 50%; background: var(--accent); }
 .step-node.add { border-style: dashed; background: transparent; }
