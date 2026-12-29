@@ -212,7 +212,7 @@ function SheetForm({ request, today, busy, reward, anchors, identities, habits, 
         : flexible ? t('{0} days a week, from ', times) + formattedDate
         : legacyWeekly ? t('Every 7 days from the first date (existing schedule)') + ' ' + formattedDate
         : (weekdays.length ? WEEKDAYS.filter(day => weekdays.includes(day.value)).map(day => t(day.label)).join(', ') : t('Choose weekdays')) + t(' from ') + formattedDate;
-  const scoreText = counted ? points(Math.round(Number(minutePoints) * 100)) + t(unit === 'count' ? ' pt/count' : ' pt/min') : '+' + points(Math.round(Number(donePoints) * 100)) + t(' points');
+  const scoreText = counted ? points(Math.round(Number(minutePoints) * 100)) + t(unit === 'count' ? ' pt/count' : ' pt/min') : '+' + t('{0} points', points(Math.round(Number(donePoints) * 100)));
   const choices = [...new Set([...anchors, ...['wake up', 'pour my morning coffee', 'sit down at my desk', 'finish lunch',
     'get home', 'finish dinner', 'get into bed'].map(item => t(item))].map(item => item.trim()).filter(Boolean))].slice(0, 8);
   const easy = <section className="sheet-group" aria-labelledby="law-easy">
@@ -426,7 +426,7 @@ function SheetForm({ request, today, busy, reward, anchors, identities, habits, 
         ? <button type="submit" className="primary" disabled={saving || (step === 0 && basicsMissing) || (step === 2 && starterMissing)}>
           {step === 0 || step === 2 ? t('Next') : t('Next (or skip)')}</button>
         : <button type="submit" className="primary" disabled={historyOnly ? saving || busy || note.trim() === savedNote : blocked}>
-          {historyOnly ? t('Save') : saving ? t('Saving...') : editing ? t('Save plan') : category === 'habit' ? t('Add habit') : t('Add task')}</button>}
+          {historyOnly ? t('Save') : saving ? t('Saving…') : editing ? t('Save plan') : category === 'habit' ? t('Add habit') : t('Add task')}</button>}
       </>}
     </footer>
   </form>;

@@ -33,7 +33,7 @@ export function BrowserDevices() {
       : status.offline ? 'The Mac is unreachable.' : status.error ? status.error : status.opening ? 'Connecting to the Mac.' : 'Connected to your Mac.')}</p>
     {status.replica && <>
       {status.replica.ready && <p>{t(status.prepared ? 'A working copy is saved on this device.' : 'Preparing this browser for offline use.')}</p>}
-      {status.replica.pending > 0 && <p>{t('{0} changes are saved on this device and awaiting the Mac.', status.replica.pending)}</p>}
+      {status.replica.pending > 0 && <p>{t(status.replica.pending === 1 ? '{0} change is saved on this device and awaiting the Mac.' : '{0} changes are saved on this device and awaiting the Mac.', status.replica.pending)}</p>}
       {status.replica.lastSync > 0 && <p>{t('Last confirmed sync {0}', momentText(status.replica.lastSync))}</p>}
       <div className="actions">
         {!!status.replica.authority && <button type="button" className="secondary-button" onClick={() => run(exportBrowserWorkspace)}>{t('Save a recovery copy')}</button>}
@@ -41,7 +41,7 @@ export function BrowserDevices() {
       </div>
       {status.replica.archives?.map(archive => <details key={archive.id}>
         <summary>{t('Previous workspace from {0}', momentText(archive.savedAt))}</summary>
-        <p>{t('{0} changes are saved on this device and awaiting the Mac.', archive.pending)}</p>
+        <p>{t(archive.pending === 1 ? '{0} change is saved on this device and awaiting the Mac.' : '{0} changes are saved on this device and awaiting the Mac.', archive.pending)}</p>
         <div className="actions">
           <button type="button" className="secondary-button" onClick={() => run(() => exportBrowserWorkspace(false, archive.id))}>{t('Save a recovery copy')}</button>
           <button type="button" className="secondary-button" onClick={() => run(() => exportBrowserWorkspace(true, archive.id))}>{t('Export this working copy')}</button>

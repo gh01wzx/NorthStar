@@ -19,7 +19,7 @@ export function reviewText(language: () => string) {
   const weekdayText = (weekday: number) => writeDay(language(), addDays('1970-01-04', weekday), { weekday: 'long' });
   function amountText(unit: Unit, value: number): string {
     const whole = Math.round(value);
-    if (unit !== 'minutes') return t(whole === 1 ? '{0} count' : '{0} counts', whole.toLocaleString(language()));
+    if (unit !== 'minutes') return t('{0} counts', whole.toLocaleString(language()));
     if (whole < 60) return t('{0} min', whole);
     return whole % 60 ? t('{0} h {1} min', Math.floor(whole / 60).toLocaleString(language()), whole % 60) : t('{0} h', (whole / 60).toLocaleString(language()));
   }
@@ -36,7 +36,7 @@ export function reviewText(language: () => string) {
       case 'full': return t('Every habit got some time today, all {0}.', highlight.value);
       case 'total': return highlight.unit === 'check' ? t('{0}: done {1} times so far.', highlight.title, highlight.value) : t('{0}: {1} so far.', highlight.title, amountText(highlight.unit, highlight.value));
       case 'tasks': return t(highlight.value === 1 ? 'You finished one task today.' : 'You finished {0} tasks today.', highlight.value);
-      case 'kept': return highlight.value ? t('Your {0} active days are still yours. A quiet day takes nothing away.', highlight.value) : t('Every total starts with the first two minutes.');
+      case 'kept': return highlight.value ? t(highlight.value === 1 ? 'Your {0} active day is still yours. A quiet day takes nothing away.' : 'Your {0} active days are still yours. A quiet day takes nothing away.', highlight.value) : t('Every total starts with the first two minutes.');
     }
   }
 
@@ -108,8 +108,8 @@ export function reviewText(language: () => string) {
     if (scope !== 'week') return t(changes[change]);
     const more = (now.shown ?? 0) - (before!.shown ?? 0);
     if (!running) return more > 0 ? t("{0} more than the week before.", more) : more < 0 ? t("{0} fewer than the week before.", -more) : t('As often as the week before.');
-    return more > 0 ? t(more === 1 ? '{0} time more than on the same days last week.' : '{0} times more than on the same days last week.', more)
-      : more < 0 ? t(more === -1 ? '{0} time fewer than on the same days last week.' : '{0} times fewer than on the same days last week.', -more)
+    return more > 0 ? t('{0} times more than on the same days last week.', more)
+      : more < 0 ? t('{0} times fewer than on the same days last week.', -more)
         : t('As often as on the same days last week.');
   }
   // Plain sentences below a habit, and only what the records are sure of.

@@ -39,7 +39,7 @@ function progressText(task: Task, rule: ScoringRule, logged: number): string {
   const face = habitFace(logged, rule.target, hasRounds(task, rule));
   if (face.face === 'way-in') return '';
   if (face.face === 'steps') return ' · ' + t('{0} / {1} min', logged, rule.target);
-  return ' · ' + t(face.rounds === 1 ? '{0} round done' : '{0} rounds done', face.rounds)
+  return ' · ' + t('{0} rounds done', face.rounds)
     + (face.part > 0 ? ' · ' + t('Round {0}: {1} / {2} min', face.rounds + 1, face.part, rule.target) : '');
 }
 

@@ -71,7 +71,7 @@ function DataFile({ care, status }: { care: Care; status: CareStatus }) {
     <h3 id="settings-data-file">{t("Data file")}</h3>
     <p className="group-note">{t(status.defaultData ? "Your tasks, habits and settings are one file in the default folder:" : "Your tasks, habits and settings are one file in:")}</p>
     <p className="care-path">{status.dataFile}</p>
-    {restarting ? <p role="status" className="care-message">{t("Restarting NorthStar...")}</p>
+    {restarting ? <p role="status" className="care-message">{t("Restarting NorthStar…")}</p>
       : move ? <div className="care-confirm" role="group" aria-label={t("Use this folder")}>
         <p className="care-path">{move.directory}</p>
         <p>{move.existing ? t("This folder already has NorthStar data, last changed {0}.", momentText(move.existing))

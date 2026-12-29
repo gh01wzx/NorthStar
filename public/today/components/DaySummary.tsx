@@ -49,7 +49,7 @@ export function DaySummary({ state, habits, tasks }: { state: PersonalController
       <div className="points-today">
         {/* The counting number is visual only; screen readers hear the exact total once. */}
         <p aria-live="polite"><strong aria-hidden="true"><AnimatedNumber value={data.earned} format={points} step={100} /></strong>
-          <span className="sr-only">{points(data.earned)}</span> {t("points today")}</p>
+          <span className="sr-only">{points(data.earned)}</span> {t(data.earned === 100 ? 'point today' : 'points today')}</p>
         <p className="balance">{t("{0} available", points(data.balance))}</p>
         {/* A new award floats up once. Reopening the page shows it already faded, so it never replays. */}
         <AnimatePresence initial={false}>
@@ -66,7 +66,7 @@ export function DaySummary({ state, habits, tasks }: { state: PersonalController
         return <li key={day} className={day === data.day ? 'today' : ''}>
           <span className="bar"><motion.span initial={false} animate={{ scaleY: Math.max(0, value) / highest }} transition={spring} /></span>
           <span className="day" aria-hidden="true">{dayIn(day, { weekday: 'narrow' })}</span>
-          <span className="sr-only">{dayIn(day, { weekday: 'long' })}: {points(value)} {t("points")}</span>
+          <span className="sr-only">{dayIn(day, { weekday: 'long' })}: {t('{0} points', points(value))}</span>
         </li>;
       })}
     </ol>

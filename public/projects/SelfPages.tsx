@@ -61,7 +61,7 @@ function PersonaCard({ persona, busy, run }: { persona: Persona; busy: boolean; 
   const [away, setAway] = useState(false);
   const active = persona.traits.filter(trait => !trait.retiredAt), retired = persona.traits.filter(trait => trait.retiredAt);
   return <section className="persona-card glass" aria-label={persona.name}>
-    {name === null ? <header className="card-top"><h2>{persona.name}<span>{t(active.length === 1 ? '{0} line' : '{0} lines', active.length)}</span></h2>
+    {name === null ? <header className="card-top"><h2>{persona.name}<span>{t('{0} lines', active.length)}</span></h2>
       <div className="card-tools"><button type="button" className="icon-button" disabled={busy} aria-label={t('Edit {0}', persona.name)} title={t('Edit')} onClick={() => setName(persona.name)}><PencilIcon /></button>
         {!persona.traits.length && <button type="button" className="icon-button" disabled={busy} aria-label={t('Delete {0}', persona.name)} title={t('Delete')} onClick={() => void run(() => client.removePersona(persona.id))}><CloseIcon /></button>}</div></header>
       : <LineForm value={name} max={60} label={t('Name of the persona')} busy={busy} onCancel={() => setName(null)} onSave={text => run(() => client.renamePersona(persona.id, text)).then(saved => { if (saved) setName(null); })} />}

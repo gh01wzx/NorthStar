@@ -32,7 +32,7 @@ export function HabitTrack({ insight, nudge = true }: { insight: HabitInsight; n
 
 // "· 23 votes" after an identity: every day done or started so far, across habits with that identity.
 export function VoteCount({ votes }: { votes: number }) {
-  return votes > 0 ? <span className="votes">{' · ' + t(votes === 1 ? '{0} vote' : '{0} votes', votes)}</span> : null;
+  return votes > 0 ? <span className="votes">{' · ' + t('{0} votes', votes)}</span> : null;
 }
 
 // The short line shown when a step is finished, before the next step appears.
@@ -75,7 +75,7 @@ export function HabitCard({ task, rule, insight, state, logged, week, step, star
   const votes = rule.identity ? state.data?.votes[identityKey(rule.identity)] ?? 0 : 0;
   const counted = rule.unit === 'count';
   const habit = task.category !== 'task';
-  const amount = (value: number) => t(!counted ? '{0} min' : value === 1 ? '{0} count' : '{0} counts', value);
+  const amount = (value: number) => t(counted ? '{0} counts' : '{0} min', value);
   const tiers = tiersOf(rule);
   const level: TierLevel = habit ? tierLevel(total, tiers) : total >= rule.target ? 3 : 0;
   const weekDone = !!week && week.done >= week.times;
@@ -153,7 +153,7 @@ export function HabitCard({ task, rule, insight, state, logged, week, step, star
     habit && !plain && <span key="pips" className="step-pips" aria-hidden="true">{[0, 1, 2].map(index =>
       <i key={index} className={level > index || (cheer !== null && cheer > index) ? 'done' : level === index ? 'current' : ''} />)}</span>,
     roundsDone > 0 && <span key="rounds" className="rounds" title={t("Each goal amount is one round and earns the goal bonus.")}>
-      {t(roundsDone === 1 ? '{0} round done' : '{0} rounds done', roundsDone)}</span>,
+      {t('{0} rounds done', roundsDone)}</span>,
     badge && <Fragment key="badge">{badge}</Fragment>,
   ].filter(Boolean);
 
