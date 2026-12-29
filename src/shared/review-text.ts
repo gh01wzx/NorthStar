@@ -1,5 +1,5 @@
 import { translate } from './translate.ts';
-import { addDays } from './calendar.ts';
+import { addDays, writeDay } from './calendar.ts';
 import type { Against, AnalysisRow, Scope } from './periods.ts';
 import type { Change, Compared, Finding, Highlight, MonthReview, Row, Unit } from './insights.ts';
 import { usualTime } from './insights.ts';
@@ -13,10 +13,10 @@ export function reviewText(language: () => string) {
   const t = (source: string, ...values: (string | number)[]) => translate(language(), source, ...values);
   const percent = (value: number) => Math.round(value * 100) + '%';
   const clockText = (minutes: number) => String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(Math.round(minutes) % 60).padStart(2, '0');
-  const dayText = (day: string) => new Intl.DateTimeFormat(language(), { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(day + 'T12:00:00Z'));
-  const monthText = (month: string) => new Intl.DateTimeFormat(language(), { year: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(month + '-15T12:00:00Z'));
+  const dayText = (day: string) => writeDay(language(), day, { month: 'short', day: 'numeric' });
+  const monthText = (month: string) => writeDay(language(), month + '-15', { year: 'numeric', month: 'long' });
   // 4 January 1970 was a Sunday.
-  const weekdayText = (weekday: number) => new Intl.DateTimeFormat(language(), { weekday: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(1970, 0, 4 + weekday, 12)));
+  const weekdayText = (weekday: number) => writeDay(language(), addDays('1970-01-04', weekday), { weekday: 'long' });
   function amountText(unit: Unit, value: number): string {
     const whole = Math.round(value);
     if (unit !== 'minutes') return t(whole === 1 ? '{0} count' : '{0} counts', whole.toLocaleString(language()));
@@ -76,7 +76,7 @@ export function reviewText(language: () => string) {
     return Array.from({ length: count }, (_, index) => {
       if (scope === 'year') return { name: monthText(value + '-' + String(index + 1).padStart(2, '0')), tick: String(index + 1) };
       const day = addDays(scope === 'week' ? value : value + '-01', index);
-      return { name: dayText(day), tick: scope === 'week' ? new Intl.DateTimeFormat(language(), { weekday: 'narrow', timeZone: 'UTC' }).format(new Date(day + 'T12:00:00Z'))
+      return { name: dayText(day), tick: scope === 'week' ? writeDay(language(), day, { weekday: 'narrow' })
         : index % 7 === 0 ? String(index + 1) : '' };
     });
   }

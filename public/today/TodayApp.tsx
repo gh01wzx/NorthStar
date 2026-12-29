@@ -18,7 +18,7 @@ import type { HabitReview } from '../../src/shared/habits.ts';
 import { WorkspaceShell } from '../workspace/WorkspaceShell.tsx';
 import type { WorkspaceProps } from '../workspace/WorkspaceShell.tsx';
 import { useTodayController } from './useTodayController.ts';
-import { canReopen, dateText, habitAmount, labels, tabText } from './view-options.ts';
+import { canReopen, dateText, dayIn, habitAmount, labels, tabText } from './view-options.ts';
 import type { TaskStep } from './view-options.ts';
 import { TaskRow } from './components/TaskRow.tsx';
 import { SortableList } from './components/SortableList.tsx';
@@ -327,9 +327,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
         <header className="page-header">
           <div>
             <p className="eyebrow">
-              {view ? new Intl.DateTimeFormat(document.documentElement.lang, {
-                weekday: 'long', month: 'long', day: 'numeric',
-              }).format(new Date(view.today + 'T12:00:00')) : t('Personal tasks')}
+              {view ? dayIn(view.today, { weekday: 'long', month: 'long', day: 'numeric' }) : t('Personal tasks')}
             </p>
             <h1>{rewards ? t('Rewards') : panel === 'goals' ? t('Goals') : t(labels[tab])}</h1>
           </div>
