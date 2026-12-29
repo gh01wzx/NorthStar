@@ -63,8 +63,6 @@ const assets = new Map([
   ['/browser-sql.wasm', ['today/browser-sql.wasm', 'application/wasm']],
   ['/style.css', ['today/style.css', 'text/css; charset=utf-8']],
   ['/projects.css', ['projects/style.css', 'text/css; charset=utf-8']],
-  ['/fonts/inter-latin.woff2', ['today/fonts/inter-latin-wght-normal.woff2', 'font/woff2']],
-  ['/fonts/inter-latin-ext.woff2', ['today/fonts/inter-latin-ext-wght-normal.woff2', 'font/woff2']],
 ]);
 type ShutdownStage = 'transport:begin' | 'transport:stopped' | 'backup:end' | 'ai-folder:end' | 'publications:end' | 'replica:end'
   | 'github:begin' | 'github:end' | 'handlers:draining' | 'database:begin' | 'database:end' | 'workspace:closed';
@@ -469,11 +467,11 @@ export async function startWorkspaceServer(options: {
         const [name, type] = asset;
         if (resource === '/browser-workspace.js') response.setHeader('Content-Security-Policy',
           "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; object-src 'none'");
-        if (type!.startsWith('font/') || type === 'image/png' || type === 'application/wasm') {
-          // Fonts are binary and change only with a dependency update.
-          const font = await readFile(new URL(`../../public/${name}`, import.meta.url));
+        if (type === 'image/png' || type === 'application/wasm') {
+          // These are binary and seldom change.
+          const content = await readFile(new URL(`../../public/${name}`, import.meta.url));
           response.writeHead(200, { 'Content-Type': type!, 'Cache-Control': 'max-age=86400' });
-          response.end(font);
+          response.end(content);
           return;
         }
         let content = await readFile(new URL(`../../public/${name}`, import.meta.url), 'utf8');

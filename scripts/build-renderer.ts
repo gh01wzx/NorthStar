@@ -24,7 +24,7 @@ await build({
 const hash = createHash('sha256');
 for (const file of ['today/app.js', 'today/browser-workspace.js', 'today/browser-sql.js', 'today/browser-sql.wasm',
   'today/browser-shell.html', 'today/manifest.webmanifest', 'today/touch-icon.png', 'today/style.css', 'projects/style.css',
-  'today/fonts/inter-latin-wght-normal.woff2', 'today/fonts/inter-latin-ext-wght-normal.woff2', 'today/offline.html']) {
+  'today/offline.html']) {
   hash.update(await readFile(resolve(project, 'dist/public', file)));
 }
 await build({

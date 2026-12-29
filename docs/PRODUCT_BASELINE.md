@@ -15,8 +15,10 @@ What NorthStar is, and the decisions it keeps. The owner's latest decisions win 
 
 These choices follow what people tend to like across cultures. The effects are small, so clarity always wins.
 
-- **Rounded shapes.** Surfaces share one corner scale. Icons have rounded line ends.
-- **Easy to read.** Clear contrast (at least 4.5:1 for small text), steady alignment, familiar patterns. Card titles are short and in normal case.
+- **One set of styles.** Text sizes, weights, colors, spacing, corners and shadows each come from one short scale. All windows look and move alike, and so do all switches.
+- **System fonts.** San Francisco and PingFang on a Mac, Segoe UI and Microsoft YaHei UI on Windows. The app carries no font. Wide spacing and capitals are for small English labels only.
+- **Rounded shapes.** Surfaces share one corner scale. Icons have rounded line ends, one line width, and one meaning each.
+- **Easy to read.** Clear contrast (at least 4.5:1 for all text), steady alignment, familiar patterns. Card titles are short and in normal case.
 - **Simple first.** A page opens with one sentence and at most three numbers; the rest opens on request. Statistics decide what is worth saying and stay out of sight.
 - **Calm Today.** Today shows only what helps now. Management tools live where they are used, such as the task editor.
 - **Name and icon.** The app is NorthStar. Its icon is a faceted indigo four-point star on light glass, with no text.

@@ -32,8 +32,6 @@ async function verifyOfflineAssets(origin: string) {
     ['/touch-icon.png', 'today/touch-icon.png', 'image/png'],
     ['/style.css', 'today/style.css', 'text/css; charset=utf-8'],
     ['/projects.css', 'projects/style.css', 'text/css; charset=utf-8'],
-    ['/fonts/inter-latin.woff2', 'today/fonts/inter-latin-wght-normal.woff2', 'font/woff2'],
-    ['/fonts/inter-latin-ext.woff2', 'today/fonts/inter-latin-ext-wght-normal.woff2', 'font/woff2'],
     ['/offline.html', 'today/offline.html', 'text/html; charset=utf-8'],
   ] as const;
   assert.deepEqual([...offlineAssets].sort(), contract.map(([url]) => url).sort());

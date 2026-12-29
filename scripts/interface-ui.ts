@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import type { Browser, Page } from 'playwright-core';
+import { emptyAnswers } from '../src/shared/book.ts';
 import { addDays, localDay } from '../src/shared/calendar.ts';
 import type { InterfaceSettings } from '../src/shared/interface.ts';
 import { translate } from '../src/shared/translate.ts';
@@ -151,6 +152,80 @@ async function exerciseNoAnswer(page: Page): Promise<void> {
   await change(page, { language: 'en' });
 }
 
+// The buttons of a page stand in one row at its top right, at every size and in both languages.
+async function exercisePageButtons(page: Page): Promise<void> {
+  const workspace = (index: number) => page.locator('.workspace-nav button').nth(index).click();
+  const wrong: string[] = [];
+  const oneRow = async (name: string, count: number) => {
+    const buttons = page.locator('.page-header .header-actions button');
+    await buttons.nth(count - 1).waitFor();
+    const tops = await buttons.evaluateAll(all => all.map(button => Math.round(button.getBoundingClientRect().top)));
+    if (tops.length !== count || new Set(tops).size !== 1) wrong.push(name + ': ' + tops.join(', '));
+  };
+  for (const language of ['en', 'zh-CN'] as const) for (const size of ['standard', 'large'] as const) {
+    await change(page, { language, size });
+    await oneRow(`Today, ${language}, ${size}`, 2);
+    await workspace(1);
+    await page.locator('.home-card').first().click();
+    await oneRow(`A project, ${language}, ${size}`, 3);
+    await workspace(0);
+  }
+  await change(page, { language: 'en', size: 'standard' });
+  assert.deepEqual(wrong, []);
+}
+
+// Every window has one shape and timing, and so has every switch.
+async function exerciseOneLook(page: Page): Promise<void> {
+  const look = (selector: string, names: string[]) => page.locator(selector).first().evaluate((element, names) => {
+    const style = getComputedStyle(element);
+    return names.map(name => name + ': ' + style.getPropertyValue(name)).join('; ');
+  }, names);
+  const shape = ['border-radius', 'background-color', 'background-image', 'box-shadow', 'border', 'backdrop-filter', 'transition'];
+  const heading = ['font-size', 'font-weight', 'line-height', 'text-align', 'letter-spacing'];
+  const track = ['border-radius', 'background-color', 'padding'], choice = ['border-radius', 'font-size', 'font-weight', 'min-height'], chosen = ['background-color', 'box-shadow', 'color'];
+  const switches = [[await look('.workspace-nav', track), await look('.workspace-nav button', choice), await look('.workspace-nav [aria-current]', chosen)]];
+  const windows: string[][] = [];
+  const window = async () => { await dialog(page).waitFor(); windows.push([await look('dialog[open]', shape), await look('dialog[open] h2', heading)]); };
+  await page.getByRole('button', { name: 'New task', exact: true }).click();
+  await window();
+  switches.push([await look('.segmented', track), await look('.segmented label', choice), await look('.segmented .selected', chosen)]);
+  await closeDialog(page);
+  await page.locator('#workspace-settings').click();
+  await window();
+  await closeDialog(page);
+  await page.locator('nav .nav-item', { hasText: 'Reviews' }).first().click();
+  await page.locator('.segments').first().waitFor();
+  switches.push([await look('.segments', track), await look('.segments button', choice), await look('.segments [aria-pressed=true]', chosen)]);
+  await page.locator('.workspace-nav button').nth(1).click();
+  await page.locator('.new-project-link').click();
+  await window();
+  await closeDialog(page);
+  await page.locator('.workspace-nav button').first().click();
+  await page.locator('nav .nav-item', { hasText: 'Today' }).first().click();
+  assert.deepEqual(windows, windows.map(() => windows[0]), 'All windows look the same.');
+  assert.deepEqual(switches, switches.map(() => switches[0]), 'All switches look the same.');
+  assert.equal(await look('html', ['scrollbar-gutter']), 'scrollbar-gutter: stable', 'A scroll bar does not move the page.');
+}
+
+// Reads which font files draw the text, not which ones the style sheet asks for.
+async function exerciseFonts(page: Page): Promise<void> {
+  const session = await page.context().newCDPSession(page);
+  const fonts = async (selector: string) => {
+    const { root } = await session.send('DOM.getDocument');
+    const { nodeId } = await session.send('DOM.querySelector', { nodeId: root.nodeId, selector });
+    return (await session.send('CSS.getPlatformFontsForNode', { nodeId })).fonts;
+  };
+  try {
+    await session.send('DOM.enable'); await session.send('CSS.enable');
+    const expected = process.platform === 'win32' ? { en: /^Segoe UI/, 'zh-CN': /^Microsoft YaHei/ } : { en: /./, 'zh-CN': /./ };
+    for (const language of ['en', 'zh-CN'] as const) {
+      await change(page, { language });
+      const drawn = await fonts('h1');
+      assert.ok(drawn.length > 0 && drawn.every(font => !font.isCustomFont && expected[language].test(font.familyName)), language + ': ' + JSON.stringify(drawn));
+    }
+  } finally { await session.detach(); await change(page, { language: 'en' }); }
+}
+
 /** Window sizes, page changes, finishing a task and failures, with enough tasks to make the pages long. */
 export async function exerciseInterface(browser: Browser, directory: string): Promise<void> {
   const store = await openWorkspaceStore(join(directory, 'tracker.db'));
@@ -159,6 +234,9 @@ export async function exerciseInterface(browser: Browser, directory: string): Pr
     store.tasks.add({ title: 'Open task ' + i, plannedDate: today });
     store.tasks.add({ title: 'Planned task ' + i, plannedDate: addDays(today, i) });
   }
+  const project = store.projects.addProject({ title: 'A film of twenty minutes', description: '' });
+  store.books.save(project.id, { lock: true, answers: { ...emptyAnswers, want: 'A film that friends watch to the end', deaths: [{ id: 'late', text: 'I never begin' }],
+    path: [{ id: 'cut', title: 'A first cut', steps: [{ id: 'story', title: 'Write the story' }] }] } });
   store.close();
   const server = await startWorkspaceServer({ dataDirectory: directory });
   const context = await browser.newContext({ viewport: FULL });
@@ -168,7 +246,7 @@ export async function exerciseInterface(browser: Browser, directory: string): Pr
     await page.goto(server.origin, { waitUntil: 'domcontentloaded' });
     await page.locator('.day-list > li').first().waitFor();
     const failures: string[] = [];
-    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'finish a task': exerciseFinish, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
+    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, fonts: exerciseFonts, 'finish a task': exerciseFinish, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
       try { await check(page); }
       catch (error) {
         failures.push(name + ': ' + (error instanceof Error ? error.message : String(error)));

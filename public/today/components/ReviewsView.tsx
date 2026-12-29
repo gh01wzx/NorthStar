@@ -13,12 +13,12 @@ import { readReviews, writeReviews } from '../local-state.ts';
 import type { ReviewMode } from '../local-state.ts';
 import { AskAi } from './AskAi.tsx';
 import { Bars, Heatmap, HeatmapLegend, StoppedHabits } from './HabitHistory.tsx';
-import { ChevronIcon, SparkIcon } from './Icons.tsx';
+import { ChartIcon, ChevronIcon } from './Icons.tsx';
 
 // A short prompt on Today in the first week of a month, about the month that ended.
 export function MonthPrompt({ month, busy, onOpen, onDismiss }: { month: string; busy: boolean; onOpen(): void; onDismiss(): void }) {
   return <section className="evening-prompt week-prompt glass" aria-label={t("New month")}>
-    <span className="evening-icon"><SparkIcon /></span>
+    <span className="evening-icon"><ChartIcon /></span>
     <p><strong>{t("New month")}</strong> {t("See what you achieved in {0}.", monthText(month))}</p>
     <div className="actions">
       <button type="button" className="secondary-button" disabled={busy} onClick={onDismiss}>{t("Not this month")}</button>

@@ -8,7 +8,7 @@ import type { AiApp, Answer, Suggestion } from '../../../src/shared/notes.ts';
 import type { ProjectSettings } from '../../../src/shared/project-settings.ts';
 import type { LogEntry } from '../../../src/shared/book.ts';
 import type { ProjectView } from '../../../src/shared/projects.ts';
-import { CloseIcon, SparkIcon } from '../../today/components/Icons.tsx';
+import { CloseIcon, SearchIcon } from '../../today/components/Icons.tsx';
 import { AiAppChoice } from '../../workspace/AiAppChoice.tsx';
 import { helpNote } from '../note-text.ts';
 import type { Help, HelpMode } from '../note-text.ts';
@@ -24,7 +24,7 @@ export function AiHelpButton({ view, state, help, onRows }: { view: ProjectView;
   const [open, setOpen] = useState(false);
   if (remoteWorkspace() || !help.written.trim()) return null;
   return <>
-    <button type="button" className="secondary-button" disabled={state.busy} onClick={() => setOpen(true)}><SparkIcon />{t('Look up, fill gaps')}</button>
+    <button type="button" className="secondary-button" disabled={state.busy} onClick={() => setOpen(true)}><SearchIcon />{t('Look up, fill gaps')}</button>
     {open && <AiHelpWindow view={view} state={state} help={help} onRows={onRows} onClose={() => setOpen(false)} />}
   </>;
 }

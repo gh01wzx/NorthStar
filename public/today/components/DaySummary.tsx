@@ -4,7 +4,7 @@ import { points } from '../../../src/shared/personal.ts';
 import type { Progress } from '../../../src/shared/habits.ts';
 import type { PersonalController } from '../usePersonal.ts';
 import { AnimatedNumber, spring } from './Animated.tsx';
-import { MoonIcon, SparkIcon, StarIcon } from './Icons.tsx';
+import { ChartIcon, GiftIcon, MoonIcon } from './Icons.tsx';
 import { DayLine } from './Achievements.tsx';
 import type { DayReview } from '../../../src/shared/insights.ts';
 import { PauseControl } from './PauseControl.tsx';
@@ -14,7 +14,7 @@ const narrowDay = (day: string) => new Intl.DateTimeFormat(document.documentElem
 const longDay = (day: string) => new Intl.DateTimeFormat(document.documentElement.lang, { weekday: 'long', timeZone: 'UTC' }).format(new Date(day + 'T12:00:00Z'));
 
 // Ring colors run from deep to light along the stroke, like an activity ring.
-const ringColors = { habits: ['#ff2d55', '#ff7a9c'], tasks: ['#1fb35f', '#7ee2a0'] } as const;
+const ringColors = { habits: ['var(--pink)', 'var(--pink-light)'], tasks: ['var(--green-strong)', 'var(--green-light)'] } as const;
 
 // A category's ring with its count under it.
 function ProgressRing({ category, progress }: { category: 'habits' | 'tasks'; progress: Progress }) {
@@ -87,8 +87,8 @@ export function DayEnd({ state, day, onOpenRewards, onCloseDay, onReview }: {
   return <footer className="day-end">
     <DayLine review={day} onOpen={onCloseDay} />
     <button type="button" className="secondary-button" disabled={state.busy} onClick={onCloseDay}><MoonIcon />{t("Close the day")}</button>
-    <button type="button" className="secondary-button" disabled={state.busy} onClick={onReview}><SparkIcon />{t("Weekly review")}</button>
-    <button type="button" className="secondary-button" disabled={state.busy} onClick={onOpenRewards}><StarIcon />{t("Open rewards")}</button>
+    <button type="button" className="secondary-button" disabled={state.busy} onClick={onReview}><ChartIcon />{t("Weekly review")}</button>
+    <button type="button" className="secondary-button" disabled={state.busy} onClick={onOpenRewards}><GiftIcon />{t("Open rewards")}</button>
     <PauseControl state={state} />
   </footer>;
 }
