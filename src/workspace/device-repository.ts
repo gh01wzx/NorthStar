@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { inTransaction } from '../database/connection.ts';
-import { SQLITE_BUSY, SQLITE_LOCKED, sqliteCode } from '../database/sqlite-codes.ts';
+import { heldByOther, HELD_MESSAGE } from '../database/sqlite-codes.ts';
 import { HttpError } from '../http/request.ts';
 import { OPERATION_ID, OPERATION_WINDOW } from '../shared/devices.ts';
 
@@ -14,7 +14,7 @@ class RejectedWrite {
 }
 
 export class WriteBusy extends HttpError {
-  constructor() { super(503, 'The Mac is saving another change. Try again.'); }
+  constructor(message = 'The Mac is saving another change. Try again.') { super(503, message); }
 }
 
 export function createDeviceRepository(db: DatabaseSync) {
@@ -33,8 +33,7 @@ export function createDeviceRepository(db: DatabaseSync) {
       });
     } catch (failure) {
       if (failure instanceof RejectedWrite) return failure.result;
-      const code = sqliteCode(failure);
-      if (code === SQLITE_BUSY || code === SQLITE_LOCKED) throw new WriteBusy();
+      if (heldByOther(failure)) throw new WriteBusy(HELD_MESSAGE);
       throw failure;
     } finally { writing = false; }
   }

@@ -30,10 +30,15 @@ export function sendJson(response: ServerResponse, status: number, body: unknown
   response.end(json);
 }
 
+// The list animation adds one empty style element and fills it from the script. The hash is that of an empty
+// text, so this lets in nothing else: an inline style with content, and every inline script, stay blocked.
+const POLICY = "default-src 'self'; style-src 'self' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='; "
+  + "frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'";
+
 export function secureRequest(request: IncomingMessage, response: ServerResponse, origin: string): void {
   response.setHeader('Cache-Control', 'no-store');
   response.setHeader('X-Content-Type-Options', 'nosniff');
-  response.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'");
+  response.setHeader('Content-Security-Policy', POLICY);
   if (request.headers.host !== new URL(origin).host) throw new HttpError(403, 'Invalid host');
   if (request.headers.origin && request.headers.origin !== origin) throw new HttpError(403, 'Invalid origin');
 }

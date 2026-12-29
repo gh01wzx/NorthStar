@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { dirname, join } from 'node:path';
 import { createSnapshot, schemaVersion } from './backup.ts';
 import type { Snapshot } from './backup.ts';
+import { databasePath } from './location.ts';
 
 interface Migration {
   version: number;
@@ -38,7 +39,7 @@ export async function migrateDatabase(db: DatabaseSync, path: string, migrations
     if (from > 0 && from < target) {
       // The reserved writer lock prevents concurrent writes. A separate reader can
       // back up committed WAL data without backing up an active write transaction.
-      const reader = new DatabaseSync(path, { readOnly: true });
+      const reader = new DatabaseSync(databasePath(path), { readOnly: true });
       try {
         snapshot = await createSnapshot(reader, join(dirname(path), 'backups'), target);
         if (snapshot.schemaVersion !== from) throw new Error('BACKUP_SCHEMA_MISMATCH');

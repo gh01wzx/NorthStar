@@ -3,11 +3,12 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { migrateDatabase, NewerDatabaseError } from './migrate.ts';
 import { schemaVersion } from './backup.ts';
+import { databasePath } from './location.ts';
 import { APPLICATION_ID, SCHEMA_VERSION, MIGRATIONS } from './schema.ts';
 
 export async function openDatabase(path: string): Promise<DatabaseSync> {
   mkdirSync(dirname(path), { recursive: true });
-  const db = new DatabaseSync(path);
+  const db = new DatabaseSync(databasePath(path));
   try {
     const version = schemaVersion(db);
     const applicationId = db.prepare('PRAGMA application_id').get()?.application_id;

@@ -1,4 +1,5 @@
 import { t } from './locale.ts';
+import { SettingsNote } from './SettingsNote.tsx';
 import { useEffect, useState } from 'react';
 import { backupNow, cancelImport, chooseBackupFolder, chooseDataFolder, chooseImport, clearBackupFolder, defaultDataFolder, exportData, importData,
   moveData, readCare, removeSavedKeys, revealData, saveCarePreferences } from '../../src/client/care.ts';
@@ -7,39 +8,37 @@ import type { CareStatus, DataImport, DataMove, DataMoveMode } from '../../src/s
 const when = (iso: string) => new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 const failed = (failure: unknown, fallback: string) => failure instanceof Error ? failure.message : fallback;
 
+type Place = 'start' | 'file' | 'backups' | 'export' | 'keys';
+
 // Backups, export, reminders and the data file all take effect at once. Settings reads them once
-// and shares them between its sections.
+// and shares them between its sections. The note keeps the section it belongs to; a failed first read has none.
 export function useCare(enabled = true) {
   const [status, setStatus] = useState<CareStatus | null>(null);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
+  const [note, setNote] = useState<{ at: Place | null; message?: string; error?: string } | null>(null);
   useEffect(() => {
     if (!enabled) return;
     let active = true;
-    void readCare().then(value => { if (active) setStatus(value); }).catch(() => { if (active) setError('Could not read backup settings.'); });
+    void readCare().then(value => { if (active) setStatus(value); }).catch(() => { if (active) setNote({ at: null, error: 'Could not read backup settings.' }); });
     return () => { active = false; };
   }, [enabled]);
-  async function run<T>(work: () => Promise<T>, done?: (value: T) => string): Promise<T | undefined> {
-    setBusy(true); setError(''); setMessage('');
+  const fail = (at: Place, failure: unknown) => setNote({ at, error: failed(failure, 'Could not finish this action.') });
+  async function run<T>(at: Place, work: () => Promise<T>, done?: (value: T) => string): Promise<T | undefined> {
+    setBusy(true); setNote(null);
     try {
       const value = await work();
       if (value && typeof value === 'object' && 'dataFile' in value) setStatus(value as unknown as CareStatus);
-      if (done) setMessage(done(value));
+      if (done) setNote({ at, message: done(value) });
       return value;
-    } catch (failure) { setError(failed(failure, 'Could not finish this action.')); return undefined; }
+    } catch (failure) { fail(at, failure); return undefined; }
     finally { setBusy(false); }
   }
-  return { status, busy, message, error, run, setBusy, setError };
+  return { status, busy, note, run, fail, setBusy, clearNote: () => setNote(null) };
 }
 type Care = ReturnType<typeof useCare>;
 
-function Feedback({ care }: { care: Care }) {
-  return <>
-    {care.message && <p role="status" className="care-message">{care.message}</p>}
-    {care.error && <p role="alert">{t(care.error)}</p>}
-  </>;
-}
+const Feedback = ({ care, at }: { care: Care; at: Place | null }) =>
+  care.note?.at === at ? <SettingsNote message={care.note.message} error={care.note.error} /> : null;
 
 export function ReminderSettings({ care }: { care: Care }) {
   const { status } = care;
@@ -47,12 +46,13 @@ export function ReminderSettings({ care }: { care: Care }) {
     <section className="settings-section" aria-labelledby="settings-start">
       <h3 id="settings-start">{t("Start and reminders")}</h3>
       {status && status.loginItem !== null && <label className="toggle-row"><input type="checkbox" checked={!!status.loginItem} disabled={care.busy}
-        onChange={event => void care.run(() => saveCarePreferences({ loginItem: event.target.checked }))} />{t("Start NorthStar quietly when I sign in to this computer")}</label>}
+        onChange={event => void care.run('start', () => saveCarePreferences({ loginItem: event.target.checked }))} />{t("Start NorthStar quietly when I sign in to this computer")}</label>}
       <label className="toggle-row"><input type="checkbox" checked={!!status?.reminders} disabled={care.busy || !status}
-        onChange={event => void care.run(() => saveCarePreferences({ reminders: event.target.checked }))} />{t("Remind me of habits at their planned time")}</label>
+        onChange={event => void care.run('start', () => saveCarePreferences({ reminders: event.target.checked }))} />{t("Remind me of habits at their planned time")}</label>
       <p className="group-note">{t("A reminder comes at a habit's planned time until it is checked in, and at 8 PM for habits still open. Paused habits stay quiet.")}</p>
+      <Feedback care={care} at="start" />
     </section>
-    <Feedback care={care} />
+    <Feedback care={care} at={null} />
   </>;
 }
 
@@ -63,9 +63,9 @@ function DataFile({ care, status }: { care: Care; status: CareStatus }) {
   const [incoming, setIncoming] = useState<DataImport | null>(null);
   const [restarting, setRestarting] = useState(false);
   async function apply(work: () => Promise<void>) {
-    care.setBusy(true); care.setError('');
+    care.setBusy(true); care.clearNote();
     try { await work(); setRestarting(true); }
-    catch (failure) { care.setError(failed(failure, 'Could not finish this action.')); care.setBusy(false); }
+    catch (failure) { care.fail('file', failure); care.setBusy(false); }
   }
   const choosing = !!move || !!incoming;
   return <section className="settings-section" aria-labelledby="settings-data-file">
@@ -90,19 +90,20 @@ function DataFile({ care, status }: { care: Care; status: CareStatus }) {
         <p className="care-path">{incoming.file}</p>
         <p>{t("Import the checked copy of this file, last changed {0}? Your current data is kept in the backups folder, then NorthStar restarts.", when(incoming.changedAt))}</p>
         <div className="actions">
-          <button type="button" className="secondary-button" disabled={care.busy} onClick={() => { void care.run(() => cancelImport(incoming)); setIncoming(null); }}>{t("Cancel")}</button>
+          <button type="button" className="secondary-button" disabled={care.busy} onClick={() => { void care.run('file', () => cancelImport(incoming)); setIncoming(null); }}>{t("Cancel")}</button>
           <button type="button" className="primary" disabled={care.busy} onClick={() => void apply(() => importData(incoming))}>{t("Import and restart")}</button>
         </div>
       </div>
       : <div className="actions">
-        {status.canReveal && <button type="button" className="secondary-button" disabled={care.busy} onClick={() => void care.run(revealData)}>{t("Open the folder")}</button>}
+        {status.canReveal && <button type="button" className="secondary-button" disabled={care.busy} onClick={() => void care.run('file', revealData)}>{t("Open the folder")}</button>}
         {status.canMoveData && <button type="button" className="secondary-button" disabled={care.busy}
-          onClick={() => void care.run(chooseDataFolder).then(value => { if (value) setMove(value); })}>{t("Move to another folder")}</button>}
+          onClick={() => void care.run('file', chooseDataFolder).then(value => { if (value) setMove(value); })}>{t("Move to another folder")}</button>}
         {status.canImport && <button type="button" className="secondary-button" disabled={care.busy}
-          onClick={() => void care.run(chooseImport).then(value => { if (value) setIncoming(value); })}>{t("Import a data file")}</button>}
+          onClick={() => void care.run('file', chooseImport).then(value => { if (value) setIncoming(value); })}>{t("Import a data file")}</button>}
         {status.canMoveData && !status.defaultData && <button type="button" className="secondary-button" disabled={care.busy}
-          onClick={() => void care.run(defaultDataFolder).then(value => { if (value) setMove(value); })}>{t("Use the default folder")}</button>}
+          onClick={() => void care.run('file', defaultDataFolder).then(value => { if (value) setMove(value); })}>{t("Use the default folder")}</button>}
       </div>}
+    <Feedback care={care} at="file" />
     {!choosing && !restarting && <p className="group-note">{t("Keep the data file on this computer or a drive that stays connected. For a cloud drive such as OneDrive, choose it as the backup folder instead: syncing a file in use can damage it.")}</p>}
   </section>;
 }
@@ -110,43 +111,46 @@ function DataFile({ care, status }: { care: Care; status: CareStatus }) {
 export function DataSettings({ care }: { care: Care }) {
   const { status } = care;
   const exported = (files: string[]) => files.length ? t('Exported to {0}', files.join(', ')) : '';
-  if (!status) return <Feedback care={care} />;
+  if (!status) return <Feedback care={care} at={null} />;
   return <>
     <DataFile care={care} status={status} />
     <section className="settings-section" aria-labelledby="settings-backups">
       <h3 id="settings-backups">{t("Backups")}</h3>
       <div className="field-stack"><label htmlFor="settings-backup-mode">{t("Back up")}</label><select id="settings-backup-mode" value={status.backupMode} disabled={care.busy}
-        onChange={event => void care.run(() => saveCarePreferences({ backupMode: event.target.value === 'quit' ? 'quit' : 'daily' }))}>
+        onChange={event => void care.run('backups', () => saveCarePreferences({ backupMode: event.target.value === 'quit' ? 'quit' : 'daily' }))}>
         <option value="daily">{t("Once a day")}</option><option value="quit">{t("Each time NorthStar quits")}</option>
       </select></div>
       <p className="group-note">{t("NorthStar keeps the last 30 backups beside your data.")}{' '}
         {status.lastBackup ? t("Last backup: {0}.", when(status.lastBackup)) : t("No backup yet.")}</p>
       <div className="actions">
-        <button type="button" className="secondary-button" disabled={care.busy} onClick={() => void care.run(backupNow, () => t('Backup saved.'))}>{t("Back up now")}</button>
+        <button type="button" className="secondary-button" disabled={care.busy} onClick={() => void care.run('backups', backupNow, () => t('Backup saved.'))}>{t("Back up now")}</button>
       </div>
       <p className="group-note">{status.folder ? t("Each backup is also copied to {0}.", status.folder)
         : t("Choose a folder that a cloud drive syncs, such as OneDrive, to keep a copy off this computer.")}</p>
       {status.canChooseFolder && <div className="actions">
-        <button type="button" className="secondary-button" disabled={care.busy} onClick={() => void care.run(chooseBackupFolder)}>
+        <button type="button" className="secondary-button" disabled={care.busy} onClick={() => void care.run('backups', chooseBackupFolder)}>
           {t(status.folder ? "Change backup folder" : "Choose backup folder")}</button>
-        {status.folder && <button type="button" className="secondary-button" disabled={care.busy} onClick={() => void care.run(clearBackupFolder)}>{t("Stop copying")}</button>}
+        {status.folder && <button type="button" className="secondary-button" disabled={care.busy} onClick={() => void care.run('backups', clearBackupFolder)}>{t("Stop copying")}</button>}
       </div>}
       {status.folderError && <p role="alert">{t(status.folderError)}</p>}
+      <Feedback care={care} at="backups" />
     </section>
     <section className="settings-section" aria-labelledby="settings-export">
       <h3 id="settings-export">{t("Export")}</h3>
       <p className="group-note">{t("A data file is one complete copy you can import again. JSON has everything as text; CSV has tasks and points as tables for a spreadsheet.")}</p>
       <div className="actions">
-        <button type="button" className="secondary-button" disabled={care.busy} onClick={() => void care.run(() => exportData('file'), exported)}>{t("Export a data file")}</button>
-        <button type="button" className="secondary-button" disabled={care.busy} onClick={() => void care.run(() => exportData('json'), exported)}>{t("Export JSON")}</button>
-        <button type="button" className="secondary-button" disabled={care.busy} onClick={() => void care.run(() => exportData('csv'), exported)}>{t("Export CSV")}</button>
+        <button type="button" className="secondary-button" disabled={care.busy} onClick={() => void care.run('export', () => exportData('file'), exported)}>{t("Export a data file")}</button>
+        <button type="button" className="secondary-button" disabled={care.busy} onClick={() => void care.run('export', () => exportData('json'), exported)}>{t("Export JSON")}</button>
+        <button type="button" className="secondary-button" disabled={care.busy} onClick={() => void care.run('export', () => exportData('csv'), exported)}>{t("Export CSV")}</button>
       </div>
+      <Feedback care={care} at="export" />
     </section>
     {status.savedKeys && <section className="settings-section" aria-labelledby="settings-keys">
       <h3 id="settings-keys">{t("Keys from earlier versions")}</h3>
       <p className="group-note">{t("Earlier versions of NorthStar saved AI keys or a Codex sign-in, protected by your operating system. Nothing uses them any more.")}</p>
-      <div className="actions"><button type="button" className="danger-button" disabled={care.busy} onClick={() => void care.run(removeSavedKeys, () => t('Deleted.'))}>{t("Delete them")}</button></div>
+      <div className="actions"><button type="button" className="danger-button" disabled={care.busy} onClick={() => void care.run('keys', removeSavedKeys, () => t('Deleted.'))}>{t("Delete them")}</button></div>
     </section>}
-    <Feedback care={care} />
+    {/* Outside its section, which goes away once the keys are deleted. */}
+    <Feedback care={care} at="keys" />
   </>;
 }

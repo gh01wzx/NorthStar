@@ -22,6 +22,7 @@
     "scripts/weekday-ui.ts",
     "scripts/github-ui.ts",
     "scripts/settings-ui.ts",
+    "scripts/interface-ui.ts",
     "scripts/smoke-install-update.ts",
     "scripts/ticket-work-ui.ts",
     "scripts/manual-project-ui.ts",

@@ -3,7 +3,7 @@ import { useWorkspaceTimer } from './useWorkspaceTimer.ts';
 import { InterfaceContext } from '../workspace/interface-context.ts';
 import { defaultInterface } from '../../src/shared/interface.ts';
 import { t } from '../workspace/locale.ts';
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig } from 'motion/react';
 import { usePersonal } from './usePersonal.ts';
 import { ActivityHistory, RewardShop } from './components/PersonalRewards.tsx';
@@ -58,7 +58,11 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   // The month Reviews opens with, if any, and the last month whose prompt was answered.
   const [reviewMonth, setReviewMonth] = useState('');
   const [reviewedMonth, setReviewedMonth] = useState(readReviewedMonth);
+  // The window keeps its scroll position when its content changes. Each view opens at its top.
+  useLayoutEffect(() => { window.scrollTo(0, 0); }, [tab, panel]);
   const rewards = panel === 'rewards';
+  // Tasks and points load together. When both fail for the same reason, the bar of the tasks speaks for both.
+  const sameError = !panel && !!error && personal.error === error;
   const setRewards = (open: boolean) => setPanel(open ? 'rewards' : null);
   const [sheet, setSheet] = useState<SheetRequest | null>(null);
   const timing = useWorkspaceTimer(!!view, async () => { await Promise.all([refresh(), personal.refresh()]); state.announce('Activity saved.'); });
@@ -335,7 +339,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
               onClick={() => setSheet({ mode: 'create', id: crypto.randomUUID(), guided: true })}><SparkIcon />{t("New habit")}</button>
           </div>}
         </header>
-        {personal.error && <div className="error" role="alert">{t(personal.error)}
+        {personal.error && !sameError && <div className="error" role="alert">{t(personal.error)}
           <button disabled={saving} onClick={() => void personal.refresh()}>{t("Refresh points")}</button>
         </div>}
         {rewards ? <RewardShop state={personal} /> : panel === 'goals' ? <GoalsView state={goals} disabled={saving} />
@@ -343,7 +347,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
           {error && (
             <div className="error" role="alert">
               {t(error)}
-              <button onClick={() => void refresh()} disabled={busy}>{t("Retry")}</button>
+              <button onClick={() => { void refresh(); if (sameError) void personal.refresh(); }} disabled={busy}>{t("Retry")}</button>
             </div>
           )}
           {tab === 'due' && <PauseBanner state={personal} />}

@@ -1,4 +1,5 @@
 import { exerciseSettings, exerciseSettingsKeyboard, exerciseSettingsReplies } from './settings-ui.ts';
+import { exerciseInterface } from './interface-ui.ts';
 import { chromium } from 'playwright-core';
 import type { Browser } from 'playwright-core';
 import assert from 'node:assert/strict';
@@ -220,6 +221,9 @@ try {
   browser = await chromium.launch({ headless: true, chromiumSandbox: true, timeout: 30000 });
   stage = 'browser-recovery';
   await exerciseBrowserRecovery(browser, server.origin, join(root, 'browser-recovery'));
+  stage = 'interface';
+  await exerciseInterface(browser, join(root, 'interface'));
+  console.log('INTERFACE_VERIFIED');
   stage = 'workspace-entry';
   let context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   let page = await context.newPage();
@@ -265,6 +269,7 @@ try {
   await verifyCompletedManualProject(page, completed);
   await writeFile(join(artifacts, 'report.json'), JSON.stringify({
     status: 'verified', commit: process.env.GITHUB_SHA ?? 'unknown',
+    interface: 'Standard and large size in two window sizes, page changes, finishing a task, failed saves in Settings and a service that does not answer.',
     scope: 'Browser project UI: stages, steps, cutting, waiting, ideas, Today, settings and code, failed saves, and a restart of server and browser with disposable data.',
     ai: 'A note was prepared and an answer pasted; no AI app was opened and no model ran.',
     github: 'Simulated account/repository UI, explicit confirmation and late-read protection; no live provider requests.',

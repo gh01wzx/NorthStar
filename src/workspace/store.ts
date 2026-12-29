@@ -5,6 +5,7 @@ import { createSnapshot } from '../database/backup.ts';
 import { exportPointRows, exportTables, exportTaskRows } from '../database/export.ts';
 import { recoverPlanVersions } from '../database/plan-recovery.ts';
 import { openDatabase } from '../database/connection.ts';
+import { explainUnreadable } from '../database/unreadable-data.ts';
 import { createReplicaRepository } from '../database/windows-replica.ts';
 import { createPublicationRepository } from '../publication/repository.ts';
 import { createLinkedWorkRepository } from '../sync/repository.ts';
@@ -16,7 +17,12 @@ export class WorkspaceSwitching extends Error {
   constructor() { super('NorthStar is switching data. Open it again before saving.'); }
 }
 
-export async function openWorkspaceStore(path: string, clock: () => Date = () => new Date(), replica = false) {
+export async function openWorkspaceStore(path: string, clock?: () => Date, replica?: boolean) {
+  try { return await openStore(path, clock, replica); }
+  catch (error) { throw await explainUnreadable(error, path); }
+}
+
+async function openStore(path: string, clock: () => Date = () => new Date(), replica = false) {
   const db = await openDatabase(path);
   try {
     if (!replica) recoverPlanVersions(db, join(dirname(path), 'backups'));

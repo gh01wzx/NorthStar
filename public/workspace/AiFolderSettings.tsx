@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { AiFolderStatus } from '../../src/shared/ai-folder.ts';
 import { chooseAiFolder, clearAiFolder, hideAiTitles, openAiFolder, readAiFolder } from '../../src/client/insights.ts';
 import { updateAiFolder } from './ai-texts.ts';
+import { SettingsNote } from './SettingsNote.tsx';
 
 // Off until a folder is chosen. NorthStar writes the files and never sends them.
 export function AiFolderSettings() {
@@ -32,7 +33,7 @@ export function AiFolderSettings() {
       {status?.folder && <button type="button" className="primary" disabled={busy} onClick={() => void update()}>{t("Update now")}</button>}
     </div>
     {status?.folder && <p className="group-note">{t("Updated once a day while NorthStar is open. In a cloud folder, the files sync too.")}</p>}
-    {message && <p role="status" className="care-message">{message}</p>}
-    {(error || status?.error) && <p role="alert">{t(error || status!.error!)}</p>}
+    <SettingsNote message={message} error={error} />
+    {!error && status?.error && <p role="alert">{t(status.error)}</p>}
   </section>;
 }
