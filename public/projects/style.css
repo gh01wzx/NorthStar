@@ -452,3 +452,8 @@ nav[aria-label="Project list"] .nav-item { overflow-wrap: anywhere; }
   .settings-dialog, .project-dialog, .now-step, .start-card, .home-card, .work-panel, .questions, .book-part, .feeling-line,
   .item, .path-goal, .path-stage, .answer-card { corner-shape: squircle; }
 }
+/* In a contrast theme of the system, as in the Personal stylesheet: what is chosen. */
+@media (forced-colors: active) {
+  .settings-tabs button[aria-selected="true"], .step-node[aria-pressed="true"], .step-node[data-state="done"][aria-pressed="true"], .ticket-status-buttons button[aria-pressed="true"],
+  .prerequisite-option[aria-pressed="true"], .github-confirm[aria-pressed="true"] { forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; }
+}

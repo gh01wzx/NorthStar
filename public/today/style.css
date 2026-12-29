@@ -1117,3 +1117,27 @@ html[data-remote] body {
 .device-address { overflow-wrap: anywhere; }
 
 .device-match { font-size: var(--size-display); font-weight: var(--weight-heavy); font-variant-numeric: tabular-nums; }
+
+/* A contrast theme of the system has few colors and drops the backgrounds and shadows of a page. What is
+   chosen takes the color of a selection there, and amounts and marks the color of text. The pointer changes neither. */
+@media (forced-colors: active) {
+  :focus-visible { outline: 2px solid Highlight !important; }
+  .chip, .weekday-options label, .segments, .segmented, .workspace-nav { border: 1px solid ButtonBorder; }
+  .nav-item.active, .workspace-nav button[aria-current=page], .segments button[aria-pressed=true], .segmented label.selected, .chip.selected,
+  .weekday-options label:has(input:checked), .focus-choice.on { forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; }
+  .nav-item.active :is(.nav-symbol, .count), .focus-choice.on .icon { background: none; color: inherit; }
+  .meter, .week-bars .bar, .bars i, .heatmap i, .heatmap-legend i, .dots i, .step-pips i, .now-dots i, .step-dots li, .whisper-dots i {
+    forced-color-adjust: none; background: Canvas; outline: 1px solid GrayText; outline-offset: -1px;
+  }
+  .meter > span, .reward-progress .meter > span, .reward-info .meter > span, .week-bars .bar > span, .week-bars li.today .bar > span, .bars i:not([data-empty]),
+  .heatmap i[data-mark=goal], .heatmap-legend i[data-mark=goal], .dots i[data-mark=done], .step-pips i.done, .step-dots li.past, .whisper-dots i.on { background: CanvasText; }
+  .heatmap i[data-mark=low], .heatmap-legend i[data-mark=low] { background: color-mix(in srgb, CanvasText 25%, Canvas); }
+  .heatmap i[data-mark=check], .heatmap-legend i[data-mark=check] { background: color-mix(in srgb, CanvasText 50%, Canvas); }
+  .heatmap i[data-mark=maintain], .heatmap-legend i[data-mark=maintain] { background: color-mix(in srgb, CanvasText 75%, Canvas); }
+  .heatmap i[data-mark=rest], .heatmap-legend i[data-mark=rest], .step-pips i.current, .now-dots i.on, .step-dots li.current { background: Highlight; }
+  .dots i[data-mark=started] { background: linear-gradient(90deg, CanvasText 50%, Canvas 50%); }
+  .dots i[data-mark=rest] { background: GrayText; }
+  .dots i[data-mark=missed] { outline: 2px solid CanvasText; outline-offset: -2px; }
+  .dots i[data-mark=open] { outline: 2px dotted Highlight; outline-offset: -2px; }
+  .track { stroke: GrayText !important; }
+}

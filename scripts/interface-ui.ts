@@ -552,6 +552,76 @@ async function exerciseKeyboard(page: Page): Promise<void> {
   assert.equal(await holder(page), 'Record Read');
 }
 
+// The color on the screen, in the middle of an element or close to its left edge.
+async function colorOf(page: Page, target: Locator, at: 'middle' | 'edge'): Promise<string> {
+  await target.scrollIntoViewIfNeeded();
+  const box = (await target.boundingBox())!;
+  const image = await page.screenshot({ clip: { x: box.x + (at === 'middle' ? box.width / 2 : 5), y: box.y + box.height / 2, width: 1, height: 1 } });
+  // A page without rules about its content reads the picture.
+  const reader = await page.context().newPage();
+  try {
+    return await reader.evaluate(async bytes => {
+      const picture = await createImageBitmap(new Blob([new Uint8Array(bytes)])), canvas = new OffscreenCanvas(1, 1).getContext('2d')!;
+      canvas.drawImage(picture, 0, 0);
+      return canvas.getImageData(0, 0, 1, 1).data.join(' ');
+    }, [...image]);
+  } finally { await reader.close(); }
+}
+// With the few colors of a contrast theme, what is chosen still differs from what is not, amounts and
+// marks are drawn, and a field with the keyboard has a frame.
+async function exerciseContrast(page: Page): Promise<void> {
+  const nav = (name: string) => page.locator('nav .nav-item', { hasText: name }).first();
+  const plain: string[] = [];
+  const differ = async (name: string, one: string, other: string, at: 'middle' | 'edge' = 'edge') => {
+    if (await colorOf(page, page.locator(one).first(), at) === await colorOf(page, page.locator(other).first(), at)) plain.push(name);
+  };
+  await page.emulateMedia({ forcedColors: 'active' });
+  try {
+    await differ('the page', '.nav-item.active', '.nav-item:not(.active)');
+    await differ('the workspace', '.workspace-nav [aria-current]', '.workspace-nav button:not([aria-current])');
+    await page.getByRole('button', { name: 'New task', exact: true }).click();
+    await page.waitForTimeout(450);
+    await differ('the kind of task', '.segmented label.selected', '.segmented label:not(.selected)');
+    await differ('the points', '.chip.selected', '.chip:not(.selected)');
+    if (await page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle) !== 'solid') plain.push('the field with the keyboard');
+    await closeDialog(page);
+    await page.locator('#workspace-settings').click();
+    await page.waitForTimeout(450);
+    await differ('the part of Settings', '.settings-tabs [aria-selected=true]', '.settings-tabs [aria-selected=false]');
+    await closeDialog(page);
+    await nav('Reviews').click();
+    await page.locator('.segments').first().waitFor();
+    await page.waitForTimeout(400);
+    // Also while the pointer is on it: its text still stands out.
+    await page.locator('.segments [aria-pressed=true]').first().hover();
+    await page.waitForTimeout(250);
+    const chosen = await page.locator('.segments [aria-pressed=true]').first().evaluate(element => [getComputedStyle(element).backgroundColor, getComputedStyle(element).color]);
+    if (chosen[0] === chosen[1] || chosen[1] !== await page.locator('.nav-item.active').evaluate(element => getComputedStyle(element).color)) plain.push('a choice under the pointer');
+    await differ('the range of a review', '.segments [aria-pressed=true]', '.segments [aria-pressed=false]');
+    // Amounts and marks, drawn beside each other.
+    const marks = { meter: ['<b class="meter"><span></span></b>', '<b class="meter"></b>'], bar: ['<b class="week-bars"><b class="bar"><span></span></b></b>', '<b class="week-bars"><b class="bar"></b></b>'],
+      'chart bar': ['<b class="bars"><i></i></b>', '<b class="bars"><i data-empty></i></b>'], day: ['<b class="heatmap"><i data-mark="goal"></i></b>', '<b class="heatmap"><i></i></b>'],
+      session: ['<b class="dots"><i data-mark="done"></i></b>', '<b class="dots"><i data-mark="missed"></i></b>'], step: ['<b class="step-pips"><i class="done"></i></b>', '<b class="step-pips"><i></i></b>'] };
+    await page.evaluate(marks => {
+      const place = document.createElement('div');
+      place.id = 'marks';
+      place.innerHTML = Object.values(marks).flat().join('');
+      document.querySelector('main')!.prepend(place);
+      const looks = new CSSStyleSheet();
+      looks.replaceSync('#marks { display: flex; gap: 30px } #marks > * { flex: none; width: 40px; height: 40px; margin: 0 } #marks .week-bars { display: block } #marks .bars > i { height: 40px }');
+      document.adoptedStyleSheets.push(looks);
+    }, marks);
+    for (const [index, name] of Object.keys(marks).entries()) {
+      const mark = (at: number) => '#marks > :nth-child(' + (index * 2 + at) + ')' + ({ meter: '', bar: ' > .bar' }[name] ?? ' > i');
+      await differ('a ' + name, mark(1), mark(2), 'middle');
+    }
+  } finally {
+    await page.emulateMedia({ forcedColors: 'none' });
+    await reload(page);
+  }
+  assert.deepEqual(plain, [], 'These do not show in a contrast theme.');
+}
+
 /** Window sizes, page changes, finishing a task and failures, with enough tasks to make the pages long. */
 export async function exerciseInterface(browser: Browser, directory: string): Promise<void> {
   const store = await openWorkspaceStore(join(directory, 'tracker.db'));
@@ -572,7 +642,7 @@ export async function exerciseInterface(browser: Browser, directory: string): Pr
     await page.goto(server.origin, { waitUntil: 'domcontentloaded' });
     await page.locator('.day-list > li').first().waitFor();
     const failures: string[] = [];
-    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, appearance: exerciseAppearance, fonts: exerciseFonts, 'finish a task': exerciseFinish, closing: exerciseClosing, turning: exerciseTurning, loading: exerciseLoading, saving: exerciseSaving, still: exerciseStill, 'one control': exerciseOneControl, keyboard: exerciseKeyboard, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
+    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, appearance: exerciseAppearance, fonts: exerciseFonts, 'finish a task': exerciseFinish, closing: exerciseClosing, turning: exerciseTurning, loading: exerciseLoading, saving: exerciseSaving, still: exerciseStill, 'one control': exerciseOneControl, keyboard: exerciseKeyboard, contrast: exerciseContrast, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
       try { await check(page); }
       catch (error) {
         failures.push(name + ': ' + (error instanceof Error ? error.message : String(error)));
