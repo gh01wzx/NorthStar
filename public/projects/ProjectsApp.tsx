@@ -1,6 +1,7 @@
 import { t } from '../workspace/locale.ts';
 import { Loading } from '../workspace/Loading.tsx';
 import { useLayoutEffect, useState } from 'react';
+import { turnPage } from '../workspace/turn-page.ts';
 import { WorkspaceShell } from '../workspace/WorkspaceShell.tsx';
 import type { Destination, WorkspaceProps } from '../workspace/WorkspaceShell.tsx';
 import { ProjectDialog } from './components/ProjectDialog.tsx';
@@ -19,12 +20,13 @@ export function ProjectsApp({ start, ...props }: WorkspaceProps & { start?: Dest
   const [creating, setCreating] = useState(false);
   // As in Personal, each page opens at its top.
   useLayoutEffect(() => { window.scrollTo(0, 0); }, [page, destination?.projectId]);
-  const open = (projectId: string) => { setPage(null); setDestination({ projectId }); };
-  const home = () => { setPage(null); setDestination(null); };
+  const go = (page: SelfPage | null, destination: Destination | null) => turnPage(() => { setPage(page); setDestination(destination); });
+  const open = (projectId: string) => go(null, { projectId }), home = () => go(null, null);
+  const self = (page: SelfPage) => turnPage(() => setPage(page));
   return <>
-    {page ? <SelfPages key={page} {...props} page={page} onHome={home} onPage={setPage} onProject={open} onNewProject={() => setCreating(true)} />
-      : destination ? <OneProject key={destination.projectId} {...props} destination={destination} onProject={open} onHome={home} onPage={setPage} onNewProject={() => setCreating(true)} />
-      : <ProjectHome {...props} onPage={setPage} onProject={open} onNewProject={() => setCreating(true)} />}
+    {page ? <SelfPages key={page} {...props} page={page} onHome={home} onPage={self} onProject={open} onNewProject={() => setCreating(true)} />
+      : destination ? <OneProject key={destination.projectId} {...props} destination={destination} onProject={open} onHome={home} onPage={self} onNewProject={() => setCreating(true)} />
+      : <ProjectHome {...props} onPage={self} onProject={open} onNewProject={() => setCreating(true)} />}
     <DialogPlace>{creating && <NewProject onClose={() => setCreating(false)} onMade={id => { setCreating(false); open(id); }} />}</DialogPlace>
   </>;
 }

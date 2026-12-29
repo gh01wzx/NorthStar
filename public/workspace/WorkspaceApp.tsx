@@ -10,6 +10,7 @@ import { ProjectsApp } from '../projects/ProjectsApp.tsx';
 import { InterfaceContext } from './interface-context.ts';
 import { Loading } from './Loading.tsx';
 import { reduceMotion } from './motion.ts';
+import { turnPage } from './turn-page.ts';
 import type { Destination, Workspace } from './WorkspaceShell.tsx';
 
 const preferenceKey = 'focusflow-device-display';
@@ -102,7 +103,7 @@ function Workspace() {
     try { localStorage.setItem(preferenceKey, JSON.stringify({ size, appearance, sound, volume, reducedMotion })); } catch { /* This device keeps the setting until it closes. */ }
     apply(next); setSettings(next);
   }
-  function change(next: Workspace, place?: Destination) { setDestination(place); setWorkspace(next); }
+  function change(next: Workspace, place?: Destination) { turnPage(() => { setDestination(place); setWorkspace(next); }); }
   return <InterfaceContext.Provider value={{settings, save, reload, readError}}>
     {workspace === 'personal' ? <TodayApp onWorkspaceChange={change} /> :
       workspace === 'projects' ? <ProjectsApp onWorkspaceChange={change} start={destination} />

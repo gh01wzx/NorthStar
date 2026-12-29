@@ -372,6 +372,8 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 .habit-line:has([aria-expanded=true]) .chevron, [aria-expanded=true] > .chevron { transform: rotate(90deg); }
 .habit-detail { display: grid; gap: var(--space-8); padding: var(--space-2) 0 var(--space-16); }
 .habit-detail .review-note, .review-card > .review-note { margin: 0; }
+/* One page fades into the next. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .16s; }
 /* The outline of a page, after a moment. */
 .loading { display: grid; gap: var(--space-12); }
 .loading i { height: 84px; border-radius: var(--radius-lg); background: var(--fill); animation: appear .2s var(--ease) .2s both; }

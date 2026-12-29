@@ -326,6 +326,42 @@ async function exerciseClosing(page: Page): Promise<void> {
   await page.locator('.day-list > li').first().waitFor();
 }
 
+// The page before stays until the next one has something to show, then one fades into the other.
+async function exerciseTurning(page: Page): Promise<void> {
+  await slowly(page, '**/api/actions', 'GET', 60, async () => {
+    const turned = page.evaluate(() => new Promise<{ blank: number; faded: boolean }>(done => {
+      let blank = 0, faded = false;
+      const start = performance.now(), look = () => {
+        if (document.querySelector('.project-main') && !document.querySelector('.home-card')) blank++;
+        faded ||= document.getAnimations().some(animation => (animation.effect as KeyframeEffect).pseudoElement?.startsWith('::view-transition-new'));
+        if (performance.now() - start < 700) requestAnimationFrame(look); else done({ blank, faded });
+      };
+      look();
+    }));
+    await page.locator('.workspace-nav').getByRole('button', { name: 'Projects', exact: true }).click();
+    assert.deepEqual(await turned, { blank: 0, faded: true });
+  });
+  await page.locator('.workspace-nav').getByRole('button', { name: 'Personal', exact: true }).click();
+  await page.locator('.day-list > li').first().waitFor();
+  // A click while pages turn is not lost, however soon it comes.
+  await page.waitForTimeout(400);
+  const press = async (name: string) => {
+    const box = (await page.locator('nav .nav-item', { hasText: name }).first().boundingBox())!;
+    return () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  };
+  const [today, later, rewards] = [await press('Today'), await press('Later'), await press('Rewards')];
+  for (const gap of [0, 30, 80, 150]) {
+    await later();
+    await page.waitForTimeout(gap);
+    await rewards();
+    await page.getByRole('heading', { level: 1, name: 'Rewards', exact: true }).waitFor({ timeout: 2000 });
+    await page.waitForTimeout(400);
+    await today();
+    await page.locator('.day-list > li').first().waitFor();
+    await page.waitForTimeout(400);
+  }
+}
+
 // What takes longer shows the outline of a page, but not before a moment has passed.
 async function exerciseLoading(page: Page): Promise<void> {
   await page.locator('.workspace-nav').getByRole('button', { name: 'Projects', exact: true }).click();
@@ -414,7 +450,7 @@ export async function exerciseInterface(browser: Browser, directory: string): Pr
     await page.goto(server.origin, { waitUntil: 'domcontentloaded' });
     await page.locator('.day-list > li').first().waitFor();
     const failures: string[] = [];
-    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, appearance: exerciseAppearance, fonts: exerciseFonts, 'finish a task': exerciseFinish, closing: exerciseClosing, loading: exerciseLoading, still: exerciseStill, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
+    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, appearance: exerciseAppearance, fonts: exerciseFonts, 'finish a task': exerciseFinish, closing: exerciseClosing, turning: exerciseTurning, loading: exerciseLoading, still: exerciseStill, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
       try { await check(page); }
       catch (error) {
         failures.push(name + ': ' + (error instanceof Error ? error.message : String(error)));

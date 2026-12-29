@@ -4,6 +4,7 @@ import { InterfaceContext } from '../workspace/interface-context.ts';
 import { defaultInterface } from '../../src/shared/interface.ts';
 import { t } from '../workspace/locale.ts';
 import { Loading } from '../workspace/Loading.tsx';
+import { turnPage } from '../workspace/turn-page.ts';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { usePersonal } from './usePersonal.ts';
@@ -49,7 +50,7 @@ import { reportInterfaceReady } from '../../src/client/build.ts';
 
 export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   const state = useTodayController();
-  const { view, tab, setTab, busy, error, message, undo, refresh } = state;
+  const { view, tab, busy, error, message, undo, refresh } = state;
   const settings = useContext(InterfaceContext)?.settings ?? defaultInterface;
   const personal = usePersonal(view, refresh, settings);
   const goals = useGoals();
@@ -61,10 +62,11 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   const [reviewedMonth, setReviewedMonth] = useState(readReviewedMonth);
   // The window keeps its scroll position when its content changes. Each view opens at its top.
   useLayoutEffect(() => { window.scrollTo(0, 0); }, [tab, panel]);
+  const openTab = (next: typeof tab) => turnPage(() => { setPanel(null); state.setTab(next); });
+  const openPanel = (next: 'rewards' | 'goals') => turnPage(() => setPanel(next));
   const rewards = panel === 'rewards';
   // Tasks and points load together. When both fail for the same reason, the bar of the tasks speaks for both.
   const sameError = !panel && !!error && personal.error === error;
-  const setRewards = (open: boolean) => setPanel(open ? 'rewards' : null);
   const [sheet, setSheet] = useState<SheetRequest | null>(null);
   const timing = useWorkspaceTimer(!!view, async () => { await Promise.all([refresh(), personal.refresh()]); state.announce('Activity saved.'); });
   const [closing, setClosing] = useState(false);
@@ -169,7 +171,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   const monthDue = !!today && Number(today.slice(8)) <= 7 && reviewedMonth !== lastMonth
     && !!view?.recurrences.some(rule => rule.startDate < monthStart(today.slice(0, 7)));
   function openReviews(month: string) {
-    setReviewMonth(month); setPanel(null); setTab('history');
+    turnPage(() => { setReviewMonth(month); setPanel(null); state.setTab('history'); });
     if (month === lastMonth) answerMonth();
   }
   function answerMonth() { setReviewedMonth(lastMonth); writeReviewedMonth(lastMonth); }
@@ -221,7 +223,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   }
   // From Close the day: start the two-minute timer at the top of Today.
   function startNow(task: Task) {
-    setClosing(false); setRewards(false); setTab('due');
+    setClosing(false); openTab('due');
     void timing.start(task.id);
   }
   function closeDay(finished: boolean) {
@@ -303,7 +305,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
               className={`nav-item ${!panel && tab === key ? 'active' : ''}`}
               aria-current={!panel && tab === key ? 'page' : undefined}
               disabled={saving || key === 'history' && !view}
-              onClick={() => { if (key === 'history') openReviews(''); else { setPanel(null); setTab(key); } }}
+              onClick={() => { if (key === 'history') openReviews(''); else openTab(key); }}
             >
               <span className="nav-symbol" aria-hidden="true">{key === 'due' ? <SunIcon /> : key === 'history' ? <ChartIcon /> : <CalendarIcon />}</span>
               {t(labels[key])}
@@ -311,12 +313,12 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
             </button>
           ))}
           <button className={`nav-item ${panel === 'goals' ? 'active' : ''}`} aria-current={panel === 'goals' ? 'page' : undefined}
-            disabled={saving} onClick={() => { setPanel('goals'); void goals.reload(); }}>
+            disabled={saving} onClick={() => { openPanel('goals'); void goals.reload(); }}>
             <span className="nav-symbol" aria-hidden="true"><FlagIcon /></span>{t("Goals")}
             {goals.review.length > 0 && <span className="count due">{goals.review.length}</span>}
           </button>
           <button className={`nav-item ${rewards ? 'active' : ''}`} aria-current={rewards ? 'page' : undefined}
-            disabled={saving} onClick={() => setRewards(true)}>
+            disabled={saving} onClick={() => openPanel('rewards')}>
             <span className="nav-symbol" aria-hidden="true"><GiftIcon /></span>{t("Rewards")}
           </button>
         </nav>
@@ -352,7 +354,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
           {tab === 'due' && <PauseBanner state={personal} />}
           {tab === 'due' && goals.review.length > 0 && <div className="pause-banner glass" role="status">
             <p><strong>{t("A new quarter has begun.")}</strong> {t("{0} goals from last quarter wait for review.", goals.review.length)}</p>
-            <button type="button" className="secondary-button" onClick={() => setPanel('goals')}>{t("Review goals")}</button>
+            <button type="button" className="secondary-button" onClick={() => openPanel('goals')}>{t("Review goals")}</button>
           </div>}
           {tab === 'due' && view && <QuickAdd disabled={saving}
             onAdd={title => state.add({ title, plannedDate: view.today, frequency: 'none' })}
@@ -420,7 +422,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
               <h3>{t(tabText[tab].emptyTitle)}</h3>
               <p>{t(tabText[tab].emptyDescription)}</p>
               {tab === 'due' && view.upcoming.length > 0 && (
-                <button type="button" className="secondary-button" onClick={() => setTab('upcoming')}>
+                <button type="button" className="secondary-button" onClick={() => openTab('upcoming')}>
                   {t("View what is planned")}
                 </button>
               )}
@@ -438,13 +440,13 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
               </li>)}</ul>
             </FoldCard>;
           })}
-          {tab === 'due' && <DayEnd state={personal} day={day} onOpenRewards={() => setRewards(true)}
+          {tab === 'due' && <DayEnd state={personal} day={day} onOpenRewards={() => openPanel('rewards')}
             onCloseDay={() => setClosing(true)} onReview={() => setReviewing(true)} />}
         </div>}
         {/* Before the task window, so the review closes before a window it opens takes focus. */}
         {view && data && <WeeklyReview open={reviewing} today={view.today} reviews={reviews} votes={data.votes} busy={saving}
           onTarget={setTarget} onGraduate={review => state.graduate(review.id, review.title)} onEditPlan={editPlan} onStack={stack}
-          someday={someday.items.length} onOpenLater={() => { setReviewing(false); setPanel(null); setTab('upcoming'); }}
+          someday={someday.items.length} onOpenLater={() => { setReviewing(false); openTab('upcoming'); }}
           onFinish={() => finishReview(true)} onClose={() => setReviewing(false)} />}
         <TaskSheet request={sheet} today={today} busy={saving} goals={goals.linkable} anchors={anchors} identities={data?.identities ?? []} habits={view?.recurrences.filter(isHabit).length ?? 0}
           reward={pinned && data ? { title: pinned.title, remaining: pinned.cost - data.balance } : null}

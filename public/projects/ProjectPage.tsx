@@ -28,6 +28,7 @@ import { ProjectDialog } from './components/ProjectDialog.tsx';
 import { DialogPlace } from '../today/components/ModalSheet.tsx';
 import { Quiet } from './components/Quiet.tsx';
 import { projectClient as client } from './useProject.ts';
+import { turnPage } from '../workspace/turn-page.ts';
 import type { ProjectController } from './useProject.ts';
 
 type Open = { window: 'settings' | 'map' | 'idea' | 'add' } | { window: 'step' | 'cut'; id: string } | null;
@@ -70,7 +71,7 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onPerso
   const close = () => { state.clearError(); setOpen(null); };
   const show = (target: Open) => { state.clear(); setOpen(target); };
   const ask = (target: Asking) => { state.clearError(); setLast(null); setAsking(target); };
-  const read = (value: boolean) => { state.clear(); setReading(value); };
+  const read = (value: boolean) => turnPage(() => { state.clear(); setReading(value); });
   async function finish(ticket: ProjectTicket, edit = () => client.setStatus(ticket.id, 'done')) {
     const saved = await state.run(edit, 'One step further.');
     if (saved) { setLast(ticket); setPicked(null); setTyping(false); }
