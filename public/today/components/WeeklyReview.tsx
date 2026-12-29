@@ -9,7 +9,7 @@ import { readReviewChanges, writeReviewChanges } from '../local-state.ts';
 import { ListItem } from './Animated.tsx';
 import { WeekAchievements } from './Achievements.tsx';
 import { ModalSheet } from './ModalSheet.tsx';
-import { ChevronIcon, CloseIcon, PencilIcon, SparkIcon } from './Icons.tsx';
+import { ChartIcon, ChevronIcon, CloseIcon, PencilIcon, RepeatIcon } from './Icons.tsx';
 
 const outcomeText: Record<Outcome, string> = { done: 'done', started: 'showed up', missed: 'missed', rest: 'rest day' };
 const shortDate = (day: string) => new Intl.DateTimeFormat(document.documentElement.lang, { month: 'short', day: 'numeric', timeZone: 'UTC' })
@@ -24,7 +24,7 @@ export function weekOf(day: string): string {
 // A short prompt on Today at the start of a week. Not this week hides it until next Monday.
 export function WeekPrompt({ busy, onOpen, onDismiss }: { busy: boolean; onOpen(): void; onDismiss(): void }) {
   return <section className="evening-prompt week-prompt glass" aria-label={t("New week")}>
-    <span className="evening-icon"><SparkIcon /></span>
+    <span className="evening-icon"><ChartIcon /></span>
     <p><strong>{t("New week")}</strong> {t("Take a minute to see how your habits went and tune them for the week ahead.")}</p>
     <div className="actions">
       <button type="button" className="secondary-button" disabled={busy} onClick={onDismiss}>{t("Not this week")}</button>
@@ -138,7 +138,7 @@ function ReviewBody({ today, reviews, votes, busy, onTarget, onGraduate, onEditP
         {suggestion.kind === 'ease' && <button className="secondary-button" disabled={busy} aria-label={t("Edit plan for {0}", review.title)}
           onClick={() => onEditPlan(review)}><PencilIcon />{t("Edit plan")}</button>}
         {suggestion.kind === 'stack' && <button type="button" className="secondary-button" disabled={busy} aria-label={t("Stack a new habit after {0}", review.title)}
-          onClick={() => onStack(review)}><SparkIcon />{t("Stack a habit")}</button>}
+          onClick={() => onStack(review)}><RepeatIcon />{t("Stack a habit")}</button>}
         {suggestion.kind === 'graduate' && <button type="button" className="secondary-button" disabled={busy} aria-label={t("Graduate {0}", review.title)}
           onClick={() => setConfirming(review.id)}>{t("Graduate")}</button>}
       </div>}

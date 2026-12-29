@@ -109,6 +109,7 @@ test('text stands out from what is behind it', () => {
   for (const name of ['--text', '--text-secondary', '--muted']) {
     for (const [where, back] of Object.entries({ page, glass, white, 'a badge on the page': over(color('--fill'), page), 'a switch': over(color('--fill-strong'), page) })) check(name, back, where);
   }
+  for (const [where, back] of Object.entries({ glass, 'a field': over(color('--surface-raised'), page) })) check('--hint', back, where);
   for (const name of ['accent', 'green', 'orange', 'red', 'sky', 'pink']) {
     const soft = color(`--${name}-soft`);
     for (const [where, back] of Object.entries({ page, glass, 'its soft color on the page': over(soft, page), 'its soft color on glass': over(soft, glass) })) check(`--${name}-text`, back, where);
@@ -118,7 +119,7 @@ test('text stands out from what is behind it', () => {
   // Marks such as a check are shapes, which need 3:1.
   for (const name of ['--green-strong', '--pink-strong']) check('--on-color', color(name), name, 3);
   assert.deepEqual(weak, []);
-  none(used.filter(rule => rule.selector.includes('::placeholder') && rule.property === 'color' && rule.value !== 'var(--muted)'), 'the hint of a field');
+  none(used.filter(rule => rule.selector.includes('::placeholder') && rule.property === 'color' && rule.value !== 'var(--hint)'), 'the hint of a field');
 });
 
 test('corners, shadows and icons come from their scales', () => {
@@ -136,7 +137,8 @@ test('corners, shadows and icons come from their scales', () => {
   // A shadow is a variable. A ring without blur is a line, in a color that is a variable.
   const shadow = /^(none|var\(--(edge|focus-ring|shadow-(sm|md|lg)|shadow)\)|(inset )?-?\d(px)? -?\d(px)? 0 [\d.]+px var\(--[a-z-]+\)|(inset )?-?\dpx 0 var\(--[a-z-]+\)|0 1px 0 var\(--[a-z-]+\))$/;
   none(used.filter(rule => rule.property === 'box-shadow' && !rule.value.split(/, (?![^(]*\))/).every(part => shadow.test(part))), 'a shadow outside the scale');
-  none(used.filter(rule => rule.property === 'stroke-width' && /\.icon/.test(rule.selector) && rule.value !== 'calc(36 / var(--icon))'), 'an icon with its own line width');
+  none(used.filter(rule => rule.property === 'stroke-width' && /\.icon/.test(rule.selector) && rule.value !== 'calc(var(--icon-line) * 24 / var(--icon))'), 'an icon with its own line width');
+  none(rules.filter(rule => rule.property === '--icon-line' && !['1.5', '2.25'].includes(rule.value)), 'an icon line outside the scale');
   none(rules.filter(rule => rule.property === '--icon' && !['14', '16', '18', '24'].includes(rule.value)), 'an icon size outside the scale');
 });
 

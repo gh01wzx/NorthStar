@@ -54,6 +54,14 @@ export function FlagIcon() {
 export function DashIcon() {
   return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 12h9" /></svg>;
 }
+// A habit: the arrow that goes round, as in its ring on Today.
+export function RepeatIcon() {
+  return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.2 11.3a7.2 7.2 0 1 1-2.9-5.8" /><path d="M19.2 3.4v6.5h-6.5" /></svg>;
+}
+export function SearchIcon() {
+  return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" /><path d="m15 15 5 5" /></svg>;
+}
+// Something worth noticing in what was done.
 export function SparkIcon() {
   return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18" /></svg>;
 }

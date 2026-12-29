@@ -163,7 +163,7 @@ nav[aria-label="Project list"] .nav-item { overflow-wrap: anywhere; }
 .step-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-bottom: 6px; }
 .step-node { position: relative; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1.5px solid var(--separator-strong); border-radius: 50%; background: var(--surface-subtle); color: var(--text-secondary); font-size: var(--size-body); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
 .step-node:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-text); }
-.step-node .icon { width: 17px; height: 17px; stroke-width: 2.4; }
+.step-node .icon { --icon: 16; --icon-line: 2.25; }
 .step-node[data-state="done"] { border-color: transparent; background: var(--green-soft); color: var(--green-text); }
 .step-node[data-state="now"] { border-color: var(--accent); color: var(--accent-text); }
 .step-node[aria-pressed="true"] { border-color: transparent; background: var(--accent); color: var(--on-color); }
@@ -307,7 +307,7 @@ nav[aria-label="Project list"] .nav-item { overflow-wrap: anywhere; }
 .map-stage:hover { background: var(--fill); }
 .map-stage strong { flex: 1; min-width: 0; font-weight: var(--weight-strong); }
 .map-number { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--fill-strong); color: var(--text-secondary); font-size: var(--size-caption); font-weight: var(--weight-strong); }
-.map-number .icon { width: 16px; height: 16px; }
+.map-number .icon { --icon: 16; }
 [data-state="done"] > .map-row .map-number { background: var(--green-soft); color: var(--green-text); }
 [data-state="now"] > .map-row .map-number { background: var(--accent); color: var(--on-color); }
 [data-state="later"] > .map-row strong { color: var(--muted); font-weight: var(--weight-normal); }
@@ -317,7 +317,7 @@ nav[aria-label="Project list"] .nav-item { overflow-wrap: anywhere; }
 .map-steps { gap: 2px; }
 .map-steps li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: var(--size-body); }
 .map-mark { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--separator-strong); border-radius: var(--radius-xs); color: var(--green-text); }
-.map-mark .icon { width: 14px; height: 14px; }
+.map-mark .icon { --icon: 14; --icon-line: 2.25; }
 .map-steps [data-done="true"] .map-step { color: var(--muted); }
 .map-step { flex: 1 1 200px; min-width: 0; padding: 4px 0; border: 0; background: none; color: var(--text); text-align: left; overflow-wrap: anywhere; }
 .map-step:hover { color: var(--accent-text); text-decoration: underline; }

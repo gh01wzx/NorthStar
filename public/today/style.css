@@ -24,6 +24,8 @@
   --text: #1d1d1f;
   --text-secondary: #3a3a3c;
   --muted: #5c5c61;
+  /* The example inside an empty field: as pale as text may be, so it never looks filled in. */
+  --hint: #717177;
   --fill: rgba(120, 120, 128, .12);
   --fill-strong: rgba(120, 120, 128, .2);
   --separator: rgba(60, 60, 67, .12);
@@ -114,6 +116,7 @@
   --radius-lg: 16px;
   --radius-sm: 10px;
   --radius-xs: 6px;
+  --icon-line: 1.5;
   --ease: cubic-bezier(.32, .72, 0, 1);
   /* The fonts of the system: San Francisco and PingFang on a Mac, Segoe UI and Microsoft YaHei UI on Windows.
      system-ui comes late because on a Chinese Windows it would draw Latin text in YaHei as well. */
@@ -170,7 +173,8 @@ a { color: var(--accent-text); text-decoration: none; }
 a:hover { text-decoration: underline; text-underline-offset: 3px; }
 code, pre { font-family: 'Cascadia Mono', Consolas, 'SF Mono', Menlo, ui-monospace, monospace; font-size: var(--size-caption); }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-.icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* An icon sets its size alone; its line stays 1.5px wide at every size. A mark that says "done" is a little bolder. */
+.icon { --icon: 18; width: calc(var(--icon) * 1px); height: calc(var(--icon) * 1px); flex: none; fill: none; stroke: currentColor; stroke-width: calc(var(--icon-line) * 24 / var(--icon)); stroke-linecap: round; stroke-linejoin: round; }
 h1, h2, h3, h4 { margin: 0; color: var(--text); }
 h1 { font-size: var(--size-display); font-weight: var(--weight-heavy); line-height: var(--line-tight); }
 h2 { font-size: var(--size-heading); font-weight: var(--weight-strong); display: flex; align-items: center; gap: 8px; }
@@ -194,7 +198,7 @@ h4 { font-size: var(--size-body); font-weight: var(--weight-strong); margin: 12p
 @supports (corner-shape: squircle) {
   :root { --radius-xl: 36px; --radius-lg: 24px; }
   .glass:not(.whisper), .sidebar, .sheet, .sheet-group, .sheet-preview, .empty-icon,
-  .brand-mark, .day-list > li { corner-shape: squircle; }
+  .settings-section, .brand-mark, .day-list > li { corner-shape: squircle; }
 }
 
 .workspace-notice {
@@ -220,7 +224,7 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
   select, ::picker(select) { appearance: base-select; }
   select { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; padding-right: 12px; cursor: pointer; }
   select::picker-icon {
-    content: ''; width: 7px; height: 7px; margin-top: -4px; border: solid var(--muted); border-width: 0 1.8px 1.8px 0;
+    content: ''; width: 7px; height: 7px; margin-top: -4px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0;
     transform: rotate(45deg); transition: transform .2s var(--ease), margin .2s var(--ease);
   }
   select:open::picker-icon { margin-top: 3px; transform: rotate(225deg); }
@@ -238,7 +242,7 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 }
 /* Achievements and reviews: one sentence first, everything else opens on request. */
 .day-line { display: flex; align-items: flex-start; justify-content: center; gap: 8px; min-width: 0; padding: 4px 11px 10px; border: 0; background: none; color: var(--accent-text); font-size: var(--size-body); font-weight: var(--weight-strong); line-height: var(--line-title); text-align: center; overflow-wrap: anywhere; }
-.day-line .icon, .achievement-lead .icon { width: 16px; height: 16px; margin-top: 2px; }
+.day-line .icon, .achievement-lead .icon { --icon: 16; margin-top: 2px; }
 .achievement-lead { display: flex; justify-content: center; gap: 8px; margin: 2px 0 8px; font-size: var(--size-title); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
 .achievement-note { margin: 4px 0 0; color: var(--text-secondary); font-size: var(--size-body); line-height: var(--line-body); overflow-wrap: anywhere; }
 .week-note { width: 100%; margin-top: 12px; }
@@ -280,7 +284,7 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 .habit-line-text { display: grid; gap: 1px; min-width: 0; }
 .habit-line-text > button, .habit-line-text > strong { padding: 0; border: 0; background: none; color: var(--text); font-size: var(--size-title); font-weight: var(--weight-strong); text-align: left; overflow-wrap: anywhere; }
 .habit-line-text > span { color: var(--text-secondary); font-size: var(--size-small); font-variant-numeric: tabular-nums; }
-.chevron { width: 18px; height: 18px; color: var(--muted); transition: transform .2s var(--ease); }
+.chevron { color: var(--muted); transition: transform .2s var(--ease); }
 .earlier .chevron { transform: rotate(180deg); }
 .habit-line:has([aria-expanded=true]) .chevron, [aria-expanded=true] > .chevron { transform: rotate(90deg); }
 .habit-detail { display: grid; gap: 8px; padding: 2px 0 16px; }
@@ -336,7 +340,7 @@ html[data-os=windows]::-webkit-scrollbar-button, html[data-os=windows] ::-webkit
 html[data-os=windows]::-webkit-scrollbar-track { margin-top: var(--titlebar); }
 /* Windows that open over the page center in the space below the title bar. */
 dialog:modal { top: var(--titlebar); }
-::placeholder { color: var(--muted); }
+::placeholder { color: var(--hint); font-weight: var(--weight-normal); }
 
 /* Shown instead of a blank window when a page fails to draw. */
 .page-failure { display: grid; justify-items: start; gap: 16px; max-width: 560px; margin: 0 auto; padding: 64px 24px; }
@@ -363,7 +367,7 @@ dialog:modal { top: var(--titlebar); }
 .secondary-button:hover:not(:disabled) { background: var(--surface); }
 a.secondary-button { text-decoration: none; }
 .secondary-button.delete { color: var(--red-text); }
-.primary > .icon, .secondary-button > .icon { width: 16px; height: 16px; stroke-width: 2.2; }
+.primary > .icon, .secondary-button > .icon { --icon: 16; }
 .danger-button { border: 1px solid transparent; background: var(--red-soft); color: var(--red-text); }
 .danger-button:hover:not(:disabled) { background: color-mix(in srgb, var(--red) 18%, transparent); }
 .icon-button {
@@ -378,7 +382,7 @@ a.secondary-button { text-decoration: none; }
   background: transparent; color: var(--text-secondary); font-size: var(--size-body); font-weight: var(--weight-strong); text-align: left;
 }
 .add-row:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-text); }
-.add-row .icon { width: 16px; height: 16px; stroke-width: 2.2; }
+.add-row .icon { --icon: 16; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .actions > .delete, .actions > .confirm-actions { margin-inline-end: auto; }
 .row-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; margin-inline-start: auto; }
@@ -521,13 +525,13 @@ main:has(> .today-page) { max-width: 800px; }
 .check:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
 .check:checked { border-color: var(--green-strong); background: var(--green-strong); transform: scale(1.06); }
 .check:checked::after {
-  content: ''; width: 6px; height: 11px; margin-top: -2px; border: solid var(--on-color); border-width: 0 2.2px 2.2px 0;
+  content: ''; width: 6px; height: 11px; margin-top: -2px; border: solid var(--on-color); border-width: 0 2.25px 2.25px 0;
   transform: rotate(45deg); animation: check-in .32s var(--ease);
 }
 @keyframes check-in { from { opacity: 0; transform: rotate(45deg) scale(.4); } to { opacity: 1; transform: rotate(45deg) scale(1); } }
 .check.placeholder { border-style: dashed; background: transparent; cursor: default; }
 .check.mark { cursor: default; }
-.check.mark .icon { width: 14px; height: 14px; stroke-width: 2.6; }
+.check.mark .icon { --icon: 14; --icon-line: 2.25; }
 .check.mark.completed { border-color: var(--green-strong); background: var(--green-strong); }
 .check.mark.cancelled { border-color: transparent; background: var(--fill-strong); color: var(--muted); font-weight: var(--weight-strong); }
 .task[data-category="task"] .check { border-radius: var(--radius-xs); }
@@ -578,7 +582,7 @@ main:has(> .today-page) { max-width: 800px; }
 .day-card.met .step-ring.done .fill { stroke: var(--sky); }
 .day-card.met .step-ring .ring-check { color: var(--sky-text); }
 .day-card.met .rounds { background: var(--surface-subtle); }
-.step-ring .ring-check .icon { width: 20px; height: 20px; stroke-width: 2.8; }
+.step-ring .ring-check .icon { --icon: 24; --icon-line: 2.25; }
 /* What has nothing to count: the ring itself is the box to tick. It shows its check under the pointer. */
 .check-ring { cursor: pointer; }
 .check-ring input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
@@ -621,7 +625,7 @@ main:has(> .today-page) { max-width: 800px; }
   width: 54px; height: 54px; display: grid; place-items: center; margin: 0 auto 14px; border-radius: var(--radius-lg);
   background: var(--tile-fresh); color: var(--on-color); box-shadow: var(--shadow-sm);
 }
-.empty-icon .icon { width: 26px; height: 26px; stroke-width: 2.4; }
+.empty-icon .icon { --icon: 24; --icon-line: 2.25; }
 .empty h3 { margin-bottom: 4px; font-size: var(--size-heading); }
 .empty p { margin: 0; color: var(--muted); font-size: var(--size-body); }
 
@@ -773,7 +777,7 @@ main:has(> .today-page) { max-width: 800px; }
 .group-note { margin: 0; color: var(--muted); font-size: var(--size-small); line-height: var(--line-title); }
 .chip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .chip-row input[type=number] { width: 92px; }
-.reward-hint { margin: 0; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--orange-soft); color: var(--text-secondary); font-size: var(--size-small); }
+.reward-hint { margin: 0; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--text-secondary); font-size: var(--size-small); }
 .sheet-preview {
   display: grid; gap: 4px; padding: 16px; border-radius: var(--radius-lg); color: var(--text-secondary); font-size: var(--size-small); text-align: center;
   background: var(--wash-fresh);
@@ -875,7 +879,7 @@ main:has(> .today-page) { max-width: 800px; }
 }
 .fold-body > .group-note { padding: 0 18px 12px; }
 .focus-done { display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--green-text); font-weight: var(--weight-strong); }
-.focus-done .icon { width: 16px; height: 16px; stroke-width: 2.4; }
+.focus-done .icon { --icon: 16; }
 
 /* Close the day */
 .evening-prompt {
@@ -906,7 +910,7 @@ main:has(> .today-page) { max-width: 800px; }
   font-size: var(--size-body); font-weight: var(--weight-strong); text-align: left;
 }
 .focus-choice span { overflow-wrap: anywhere; }
-.focus-choice .icon { width: 16px; height: 16px; color: var(--muted); }
+.focus-choice .icon { --icon: 16; color: var(--muted); }
 .focus-choice:hover:not(:disabled) { border-color: var(--orange); }
 .focus-choice.on { border-color: transparent; background: var(--orange-soft); color: var(--orange-text); }
 .focus-choice.on .icon { color: var(--orange); fill: currentColor; }

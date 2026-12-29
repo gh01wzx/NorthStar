@@ -33,7 +33,7 @@ import { Celebration } from './components/Celebration.tsx';
 import type { Moment } from './components/Celebration.tsx';
 import { WeeklyReview, WeekPrompt, weekOf } from './components/WeeklyReview.tsx';
 import { ListItem } from './components/Animated.tsx';
-import { CalendarIcon, ChartIcon, CheckIcon, FlagIcon, GiftIcon, PlusIcon, SparkIcon, SunIcon } from './components/Icons.tsx';
+import { CalendarIcon, ChartIcon, CheckIcon, FlagIcon, GiftIcon, PlusIcon, RepeatIcon, SunIcon } from './components/Icons.tsx';
 import { FoldCard } from './components/FoldCard.tsx';
 import { PauseBanner } from './components/PauseControl.tsx';
 import { SomedayAdd, SomedayList, useSomeday } from './components/SomedayList.tsx';
@@ -336,7 +336,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
             <button className="secondary-button new-button" disabled={!view || saving}
               onClick={() => setSheet({ mode: 'create', id: crypto.randomUUID() })}><PlusIcon />{t("New task")}</button>
             <button type="button" className="secondary-button new-button" disabled={!view || saving}
-              onClick={() => setSheet({ mode: 'create', id: crypto.randomUUID(), guided: true })}><SparkIcon />{t("New habit")}</button>
+              onClick={() => setSheet({ mode: 'create', id: crypto.randomUUID(), guided: true })}><RepeatIcon />{t("New habit")}</button>
           </div>}
         </header>
         {personal.error && !sameError && <div className="error" role="alert">{t(personal.error)}
