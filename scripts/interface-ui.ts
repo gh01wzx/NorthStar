@@ -622,6 +622,37 @@ async function exerciseContrast(page: Page): Promise<void> {
   assert.deepEqual(plain, [], 'These do not show in a contrast theme.');
 }
 
+// Everything to press is 24 pixels wide and high for the pointer. A label belongs to its box. The dots
+// under the timers are that high, and share their width.
+async function exerciseTargets(page: Page): Promise<void> {
+  const small = () => page.evaluate(() => {
+    const found = new Set<string>(), scope = document.querySelector('dialog[open]') ?? document.body;
+    for (const control of scope.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], .now-dots i')) {
+      const dot = control.matches('i'), label = (control as HTMLInputElement).labels?.[0], box = (label ?? control).getBoundingClientRect();
+      if (!box.width || control.closest('[inert], [aria-hidden=true]') && !dot) continue;
+      control.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      const at = control.getBoundingClientRect(), x = at.x + at.width / 2, y = at.y + at.height / 2;
+      for (const [dx, dy] of dot || label ? [[0, -11.5], [0, 11.5]] : [[-11.5, 0], [11.5, 0], [0, -11.5], [0, 11.5]]) {
+        const hit = document.elementFromPoint(x + dx!, y + dy!);
+        if (hit && (control.contains(hit) || label?.contains(hit))) continue;
+        found.add((control.getAttribute('aria-label') ?? (control.textContent || control.className || control.tagName)).trim().replace(/\d+/g, '#').slice(0, 40) + ' ' + Math.round(at.width) + 'x' + Math.round(at.height));
+      }
+    }
+    return [...found];
+  });
+  const found: Record<string, string[]> = {};
+  const look = async (name: string) => { await page.waitForTimeout(400); const list = await small(); if (list.length) found[name] = list; };
+  for (const title of ['Walk', 'Write']) await addHabit(page, title);
+  await look('Today');
+  await page.locator('nav .nav-item', { hasText: 'Later' }).first().click();
+  await look('Later');
+  await page.locator('nav .nav-item', { hasText: 'Today' }).first().click();
+  await page.locator('#workspace-settings').click();
+  await look('Settings');
+  await closeDialog(page);
+  assert.deepEqual(found, {});
+}
+
 /** Window sizes, page changes, finishing a task and failures, with enough tasks to make the pages long. */
 export async function exerciseInterface(browser: Browser, directory: string): Promise<void> {
   const store = await openWorkspaceStore(join(directory, 'tracker.db'));
@@ -642,7 +673,7 @@ export async function exerciseInterface(browser: Browser, directory: string): Pr
     await page.goto(server.origin, { waitUntil: 'domcontentloaded' });
     await page.locator('.day-list > li').first().waitFor();
     const failures: string[] = [];
-    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, appearance: exerciseAppearance, fonts: exerciseFonts, 'finish a task': exerciseFinish, closing: exerciseClosing, turning: exerciseTurning, loading: exerciseLoading, saving: exerciseSaving, still: exerciseStill, 'one control': exerciseOneControl, keyboard: exerciseKeyboard, contrast: exerciseContrast, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
+    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, appearance: exerciseAppearance, fonts: exerciseFonts, 'finish a task': exerciseFinish, closing: exerciseClosing, turning: exerciseTurning, loading: exerciseLoading, saving: exerciseSaving, still: exerciseStill, 'one control': exerciseOneControl, keyboard: exerciseKeyboard, contrast: exerciseContrast, targets: exerciseTargets, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
       try { await check(page); }
       catch (error) {
         failures.push(name + ': ' + (error instanceof Error ? error.message : String(error)));

@@ -632,6 +632,15 @@ main:has(> .today-page) { max-width: 800px; }
   content: ''; width: 6px; height: 11px; margin-top: calc(-1 * var(--space-2)); border: solid var(--on-color); border-width: 0 2.25px 2.25px 0;
   transform: rotate(45deg); animation: check-in .32s var(--ease);
 }
+/* Small things take a press from around them too, and look as before. */
+input.check, .day-card-summary, .now-dots i, label:has(> input[type=checkbox]) { position: relative; }
+input.check::before, .day-card-summary::before, .now-dots i::before, label:has(> input[type=checkbox])::before { content: ''; position: absolute; inset: calc(-1 * var(--space-6)); }
+.day-card-summary::before { inset: calc(-1 * var(--space-8)) 0 calc(-1 * var(--space-2)); }
+.now-dots i::before { inset: calc(-1 * var(--space-12)) calc(-1 * var(--space-2)); }
+label:has(> input[type=checkbox])::before { inset: calc(-1 * var(--space-2)) 0; }
+/* The box itself stays on top of that. */
+:where(label > input[type=checkbox]) { position: relative; }
+input[type=range] { height: 24px; margin-block: calc(-1 * var(--space-4)); }
 @keyframes check-in { from { opacity: 0; transform: rotate(45deg) scale(.4); } to { opacity: 1; transform: rotate(45deg) scale(1); } }
 .check.placeholder { border-style: dashed; background: transparent; cursor: default; }
 .check.mark { cursor: default; }
