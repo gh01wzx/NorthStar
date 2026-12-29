@@ -6,6 +6,7 @@ import type { ActivityEntry, Reward } from '../../../src/shared/personal.ts';
 import type { PersonalController } from '../usePersonal.ts';
 import { CloseIcon, PencilIcon, StarIcon, UndoIcon } from './Icons.tsx';
 import type { HistoryPoint } from '../../../src/shared/history.ts';
+import { dateText } from '../view-options.ts';
 import { HistoryBrowser } from './HistoryBrowser.tsx';
 
 function RewardForm({ initial, state, onClose }: { initial: Reward; state: PersonalController; onClose: () => void }) {
@@ -92,7 +93,7 @@ export function ActivityHistory({ state, page }: { state: PersonalController; pa
       // Rounds and an old chain bonus follow their activity, so only the activity can be corrected or undone.
       const original = entry.kind === 'redeem' || entry.kind === 'earn' && entry.bonus !== 'round' && entry.bonus !== 'chain';
       return <li key={entry.id} className="reward-row">
-        <div className="reward-info"><strong>{entry.title}</strong><p>{[entry.day,
+        <div className="reward-info"><strong>{entry.title}</strong><p>{[dateText(entry.day),
           t(entry.kind === 'reverse' ? 'Undone' : entry.kind === 'edit' ? 'Corrected' : entry.kind === 'redeem' ? 'Redeemed' : entry.bonus ? bonusLabels[entry.bonus] : 'Earned'),
           t('{0} points', (entry.amount > 0 ? '+' : '') + points(entry.amount)), entry.minutes ? entry.minutes + ' ' + t(entry.unit === 'count' ? 'counts' : 'min') : ''].filter(Boolean).join(' · ')}</p></div>
         {original && !undone && (undoing === entry.id ? <div className="confirm-actions" role="group" aria-label={t("Undo {0}?", entry.title)}>

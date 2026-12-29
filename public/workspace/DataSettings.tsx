@@ -1,11 +1,10 @@
-import { t } from './locale.ts';
+import { momentText, t } from './locale.ts';
 import { SettingsNote } from './SettingsNote.tsx';
 import { useEffect, useState } from 'react';
 import { backupNow, cancelImport, chooseBackupFolder, chooseDataFolder, chooseImport, clearBackupFolder, defaultDataFolder, exportData, importData,
   moveData, readCare, removeSavedKeys, revealData, saveCarePreferences } from '../../src/client/care.ts';
 import type { CareStatus, DataImport, DataMove, DataMoveMode } from '../../src/shared/care.ts';
 
-const when = (iso: string) => new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 const failed = (failure: unknown, fallback: string) => failure instanceof Error ? failure.message : fallback;
 
 type Place = 'start' | 'file' | 'backups' | 'export' | 'keys';
@@ -75,7 +74,7 @@ function DataFile({ care, status }: { care: Care; status: CareStatus }) {
     {restarting ? <p role="status" className="care-message">{t("Restarting NorthStar...")}</p>
       : move ? <div className="care-confirm" role="group" aria-label={t("Use this folder")}>
         <p className="care-path">{move.directory}</p>
-        <p>{move.existing ? t("This folder already has NorthStar data, last changed {0}.", when(move.existing))
+        <p>{move.existing ? t("This folder already has NorthStar data, last changed {0}.", momentText(move.existing))
           : t("NorthStar copies your data here with a verified backup, then restarts. The current folder keeps its copy.")}</p>
         {move.existing && <p className="group-note">{t("Replacing keeps the data that was there as a backup file in its backups folder.")}</p>}
         <div className="actions">
@@ -88,7 +87,7 @@ function DataFile({ care, status }: { care: Care; status: CareStatus }) {
       </div>
       : incoming ? <div className="care-confirm" role="group" aria-label={t("Import this file")}>
         <p className="care-path">{incoming.file}</p>
-        <p>{t("Import the checked copy of this file, last changed {0}? Your current data is kept in the backups folder, then NorthStar restarts.", when(incoming.changedAt))}</p>
+        <p>{t("Import the checked copy of this file, last changed {0}? Your current data is kept in the backups folder, then NorthStar restarts.", momentText(incoming.changedAt))}</p>
         <div className="actions">
           <button type="button" className="secondary-button" disabled={care.busy} onClick={() => { void care.run('file', () => cancelImport(incoming)); setIncoming(null); }}>{t("Cancel")}</button>
           <button type="button" className="primary" disabled={care.busy} onClick={() => void apply(() => importData(incoming))}>{t("Import and restart")}</button>
@@ -121,7 +120,7 @@ export function DataSettings({ care }: { care: Care }) {
         <option value="daily">{t("Once a day")}</option><option value="quit">{t("Each time NorthStar quits")}</option>
       </select></div>
       <p className="group-note">{t("NorthStar keeps the last 30 backups beside your data.")}{' '}
-        {status.lastBackup ? t("Last backup: {0}.", when(status.lastBackup)) : t("No backup yet.")}</p>
+        {status.lastBackup ? t("Last backup: {0}.", momentText(status.lastBackup)) : t("No backup yet.")}</p>
       <div className="actions">
         <button type="button" className="secondary-button" disabled={care.busy} onClick={() => void care.run('backups', backupNow, () => t('Backup saved.'))}>{t("Back up now")}</button>
       </div>

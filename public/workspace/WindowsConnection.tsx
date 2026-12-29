@@ -4,7 +4,7 @@ import { browserNotePath } from '../../src/shared/browser-workspace.ts';
 import type { WindowsReplicationStatus } from '../../src/shared/devices.ts';
 import { ProjectDialog } from '../projects/components/ProjectDialog.tsx';
 import { DialogPlace } from '../today/components/ModalSheet.tsx';
-import { t } from './locale.ts';
+import { momentText, t } from './locale.ts';
 
 export const windowsWorkspace = () => typeof document !== 'undefined' && document.documentElement.dataset.windowsClient === 'true';
 export const disconnectedWindows = () => typeof document !== 'undefined' && document.documentElement.dataset.windowsDisconnected === 'true';
@@ -89,7 +89,7 @@ export function WindowsConnection() {
           <summary>{t('Mac local network address')}</summary>
           <p><code>{host}</code></p>
         </details>}
-        {linked && !!status?.lastSync && <p>{t('Last confirmed sync {0}', new Date(status.lastSync).toLocaleString(document.documentElement.lang))}</p>}
+        {linked && !!status?.lastSync && <p>{t('Last confirmed sync {0}', momentText(status.lastSync))}</p>}
         {linked && status?.pending && <p>{t('Windows has changes waiting to sync.')}</p>}
         {linked && status?.held?.map(item => {
           const note = browserNotePath(item.path) && typeof item.current === 'string';
