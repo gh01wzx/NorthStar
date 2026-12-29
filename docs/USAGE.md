@@ -1,6 +1,6 @@
 # Using NorthStar
 
-Start NorthStar with the launcher or the installed app (see the [README](../README.md)). Closing the window keeps it running in the tray (Windows) or the menu bar (Mac). Click the icon to open it, and choose **Quit NorthStar** from its menu to end it. Long lists show 20 entries; **Show more** shows older ones.
+Start NorthStar with the launcher or the installed app (see the [README](../README.md)). Closing the window keeps it running in the tray (Windows) or the menu bar (Mac). Click the icon to open it, and choose **Quit NorthStar** from its menu to end it. The window opens where you left it and as large as you left it. Long lists show 20 entries; **Show more** shows older ones.
 
 ## Personal
 

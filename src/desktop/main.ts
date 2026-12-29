@@ -1,7 +1,7 @@
 import { createWindowsClient } from '../workspace/windows-client.ts';
 import { windowsLinkStorage } from './windows-link-storage.ts';
 import { deviceSharingConfigured } from '../workspace/device-access.ts';
-import { app, BrowserWindow, clipboard, dialog, Menu, nativeImage, safeStorage, ShareMenu, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, Menu, nativeImage, safeStorage, screen, ShareMenu, shell } from 'electron';
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, win32 } from 'node:path';
 import { startWorkspaceServer } from '../workspace/server.ts';
@@ -23,11 +23,14 @@ import { loginAgentOn, repairLoginAgent, setLoginAgent } from '../runtime/login-
 import { commandParts, loginTargetGone, readWindowsLoginEntry } from '../runtime/login-item.ts';
 import { createErrorLog } from '../runtime/error-log.ts';
 import { keepInTray } from './tray.ts';
+import { keepPlace } from './window-place.ts';
+import { readPlace, SMALLEST_SIZE, windowBounds } from '../runtime/window-place.ts';
 import { translate } from '../shared/translate.ts';
 
 let window: BrowserWindow | null = null;
 let service: LocalServer | undefined;
 let tray: ReturnType<typeof keepInTray> | undefined;
+let place: ReturnType<typeof keepPlace> | undefined;
 
 // Native dialogs use the interface language chosen in Settings, read from the service when it runs.
 // Before that, they follow the system language.
@@ -106,10 +109,7 @@ async function startDesktop(): Promise<void> {
         } catch { /* A read-only checkout runs without the mark. */ }
       }
       app.on('second-instance', () => {
-        if (!interfaceReady) return;
-        if (window?.isMinimized()) window.restore();
-        window?.show();
-        window?.focus();
+        if (interfaceReady) place?.show();
       });
 
       app.on('before-quit', event => {
@@ -119,6 +119,7 @@ async function startDesktop(): Promise<void> {
         traceShutdown('desktop:begin');
         // Release renderer connections before awaiting the local HTTP service.
         tray?.destroy();
+        place?.save();
         window?.destroy();
         const limit = setTimeout(() => {
           endAfter(new Error(`Quit did not finish within ${QUIT_LIMIT_MS / 1000} seconds. Steps reached: ${shutdownSteps.join(', ')}.`));
@@ -258,11 +259,14 @@ async function startDesktop(): Promise<void> {
           ...(loginItem ? { loginItem } : {}),
         } });
       const origin = service.origin;
+      // Kept with the browser data, which stays on this computer: another one has other screens.
+      const placeFile = join(browser, 'window.json'), savedPlace = readPlace(placeFile);
+      const areas = () => { const main = screen.getPrimaryDisplay(); return [main, ...screen.getAllDisplays().filter(other => other.id !== main.id)].map(display => display.workArea); };
+      const bounds = windowBounds(savedPlace, areas());
       window = new BrowserWindow({
-        width: 1120,
-        height: 840,
-        minWidth: 800,
-        minHeight: 640,
+        ...bounds,
+        minWidth: SMALLEST_SIZE.width,
+        minHeight: SMALLEST_SIZE.height,
         show: false,
         backgroundColor: '#eef0f7',
         // The page runs up to the top edge, where it draws its own title bar. The window buttons stay
@@ -282,6 +286,8 @@ async function startDesktop(): Promise<void> {
         },
       });
       if (process.platform !== 'darwin') window.removeMenu();
+      place = keepPlace(window, placeFile, bounds, savedPlace?.maximized ?? false, areas);
+      const show = place.show;
       window.webContents.setWindowOpenHandler(({ url }) => {
         if (isGitHubIssueUrl(url) || isGitHubPullUrl(url) ||
             ['https://github.com/login/device', 'https://github.com/settings/apps', 'https://github.com/settings/personal-access-tokens/new'].includes(url)) {
@@ -318,14 +324,14 @@ async function startDesktop(): Promise<void> {
       // Automated previews close normally, so stopping a preview never leaves a hidden app.
       if (process.env.FOCUSFLOW_PREVIEW_READY !== '1') {
         tray = keepInTray(window, { origin, title: workspaceLabel ? `NorthStar - ${workspaceLabel}` : 'NorthStar',
-          onQuit: () => app.quit() });
+          show, onQuit: () => app.quit() });
       }
       // Clicking the Dock icon on a Mac brings the hidden window back.
-      app.on('activate', () => tray?.show());
+      app.on('activate', show);
       await awaitInterfaceReady(() => window!.loadURL(origin), ready);
       interfaceReady = true;
       // A start at login stays in the tray until the icon is clicked.
-      if (!process.argv.includes('--background')) window?.show();
+      if (!process.argv.includes('--background')) show();
       void repairLogin().catch((error: unknown) => errorLog('Start at login', error));
       if (profile.workspaceLabel && process.env.FOCUSFLOW_PREVIEW_READY === '1') console.log('NorthStar review window ready');
     }

@@ -9,7 +9,7 @@ const labels = {
 
 // Closing the window keeps NorthStar running in the Windows notification area or the macOS
 // menu bar. Quit from the tray menu, or with Cmd+Q on a Mac, ends it.
-export function keepInTray(window: BrowserWindow, options: { origin: string; title: string; onQuit(): void }) {
+export function keepInTray(window: BrowserWindow, options: { origin: string; title: string; show(): void; onQuit(): void }) {
   const data = (process.platform === 'darwin' ? TRAY_TEMPLATE : TRAY_ICON).split(',')[1]!;
   const image = nativeImage.createFromBuffer(Buffer.from(data, 'base64'), { scaleFactor: 2 });
   if (process.platform === 'darwin') image.setTemplateImage(true);
@@ -18,12 +18,7 @@ export function keepInTray(window: BrowserWindow, options: { origin: string; tit
   let text = labels.en;
   let told = false;
 
-  const show = () => {
-    if (window.isDestroyed()) return;
-    if (window.isMinimized()) window.restore();
-    window.show();
-    window.focus();
-  };
+  const { show } = options;
   // The menu follows the interface language chosen in Settings.
   const refresh = async () => {
     try {
@@ -64,5 +59,5 @@ export function keepInTray(window: BrowserWindow, options: { origin: string; tit
     } else return false;
     return true;
   };
-  return { show, notify, destroy: () => { if (!tray.isDestroyed()) tray.destroy(); } };
+  return { notify, destroy: () => { if (!tray.isDestroyed()) tray.destroy(); } };
 }
