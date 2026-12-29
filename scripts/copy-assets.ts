@@ -17,9 +17,4 @@ for (const extension of ['js', 'wasm']) {
     resolve('dist', 'public', 'today', 'browser-sql.' + extension));
 }
 await copyFile(resolve('node_modules', 'sql.js', 'LICENSE'), resolve('dist', 'public', 'today', 'sql-js-LICENSE.txt'));
-// The interface font is served locally because the page policy allows only same-origin fonts.
-await mkdir(resolve('dist', 'public', 'today', 'fonts'), { recursive: true });
-for (const file of ['inter-latin-wght-normal.woff2', 'inter-latin-ext-wght-normal.woff2']) {
-  await copyFile(resolve('node_modules', '@fontsource-variable', 'inter', 'files', file), resolve('dist', 'public', 'today', 'fonts', file));
-}
 await writeBuildInfo();
