@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { dispatchWorkspace } from '../src/workspace/dispatch.ts';
+import { startWorkspaceServer } from '../src/workspace/server.ts';
 import { openWorkspaceStore } from '../src/workspace/store.ts';
 import { defaultInterface } from '../src/shared/interface.ts';
 
@@ -27,4 +28,17 @@ test('settings saved before the dark theme keep their values, and follow the sys
     assert.deepEqual(save({ ...older, language: 'en', appearance: 'light' }, true), { ...older, language: 'en', appearance: 'dark' });
     assert.throws(() => save({ ...earlier, appearance: 'sepia' }), /Invalid interface settings/);
   } finally { store.close(); }
+});
+
+test('the desktop hears the language when its page reads or saves it', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'northstar-language-')), heard: string[] = [];
+  const server = await startWorkspaceServer({ dataDirectory: root, onLanguage: language => { heard.push(language); } });
+  t.after(async () => { await server.close(); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); });
+  const call = async (body?: object) => (await fetch(server.origin + '/api/interface', body && { method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: server.origin }, body: JSON.stringify(body) })).status;
+  assert.equal(await call(), 200);
+  assert.equal(await call({ ...defaultInterface, language: 'zh-CN' }), 200);
+  assert.equal(await call(), 200);
+  assert.equal(await call({ ...defaultInterface, language: 'xx' }), 400);
+  assert.deepEqual(heard, ['en', 'zh-CN', 'zh-CN']);
 });
