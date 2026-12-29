@@ -1,4 +1,5 @@
 import { t } from '../workspace/locale.ts';
+import { Loading } from '../workspace/Loading.tsx';
 import { useLayoutEffect, useState } from 'react';
 import { WorkspaceShell } from '../workspace/WorkspaceShell.tsx';
 import type { Destination, WorkspaceProps } from '../workspace/WorkspaceShell.tsx';
@@ -35,12 +36,12 @@ function OneProject({ destination, onWorkspaceChange, onProject, onHome, onPage,
   const [locked, setLocked] = useState(false);
   const busy = state.busy || locked;
   return <WorkspaceShell workspace="projects" busy={busy} onWorkspaceChange={onWorkspaceChange} navigation={
-    <ProjectNavigation projects={state.view?.projects ?? []} selectedId={destination.projectId} busy={busy} onOverview={onHome} onPage={onPage} onProject={onProject} onNewProject={onNewProject} />
+    <ProjectNavigation projects={state.view?.projects ?? (state.error ? [] : undefined)} selectedId={destination.projectId} busy={busy} onOverview={onHome} onPage={onPage} onProject={onProject} onNewProject={onNewProject} />
   }>
     {state.view?.selectedProjectId === destination.projectId
       ? <ProjectPage view={state.view} state={state} initialStep={destination.ticketId} onToday={() => onWorkspaceChange('personal')} onHome={onHome} onPersonas={() => onPage('personas')} onLock={setLocked} />
       : <main className="project-main">{state.error ? <div className="error" role="alert">{t(state.error)}<button onClick={() => void state.refresh()}>{t("Retry")}</button></div>
-        : <p className="feedback" role="status">{t("Loading projects.")}</p>}</main>}
+        : <Loading label={t("Loading projects.")} />}</main>}
   </WorkspaceShell>;
 }
 

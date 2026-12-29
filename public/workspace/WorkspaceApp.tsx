@@ -8,6 +8,7 @@ import { defaultInterface, type InterfaceSettings } from '../../src/shared/inter
 import { TodayApp } from '../today/TodayApp.tsx';
 import { ProjectsApp } from '../projects/ProjectsApp.tsx';
 import { InterfaceContext } from './interface-context.ts';
+import { Loading } from './Loading.tsx';
 import { reduceMotion } from './motion.ts';
 import type { Destination, Workspace } from './WorkspaceShell.tsx';
 
@@ -104,6 +105,7 @@ function Workspace() {
   function change(next: Workspace, place?: Destination) { setDestination(place); setWorkspace(next); }
   return <InterfaceContext.Provider value={{settings, save, reload, readError}}>
     {workspace === 'personal' ? <TodayApp onWorkspaceChange={change} /> :
-      workspace === 'projects' ? <ProjectsApp onWorkspaceChange={change} start={destination} /> : null}
+      workspace === 'projects' ? <ProjectsApp onWorkspaceChange={change} start={destination} />
+        : <div className="shell"><aside className="sidebar"><Loading /></aside><main><Loading /></main></div>}
   </InterfaceContext.Provider>;
 }

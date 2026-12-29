@@ -3,6 +3,7 @@ import { useWorkspaceTimer } from './useWorkspaceTimer.ts';
 import { InterfaceContext } from '../workspace/interface-context.ts';
 import { defaultInterface } from '../../src/shared/interface.ts';
 import { t } from '../workspace/locale.ts';
+import { Loading } from '../workspace/Loading.tsx';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { usePersonal } from './usePersonal.ts';
@@ -372,13 +373,14 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
           {timing.error && <div className="error" role="alert">{t(timing.error)}</div>}
           <div className="feedback-row">
             <p className="feedback" role="status" aria-live="polite">
-              {t(message) || (!view && !error ? t('Loading your tasks.') : '')}
+              {t(message)}
             </p>
             {undo && view?.history.some(task => task.id === undo.id && canReopen(task, view)) && <button type="button" className="secondary-button" disabled={saving} onClick={() => void state.reopen(undo.id)}
               aria-label={t(undo.status === 'completed' ? "Undo completing {0}" : "Undo resting or cancelling {0}", undo.title)}>{t("Undo")}</button>}
             {undo?.status === 'completed' && view?.history.some(task => task.id === undo.id) && <button type="button" className="secondary-button" disabled={saving}
               aria-label={t("Note for {0}", undo.title)} onClick={() => openEditor(view.history.find(task => task.id === undo.id), undefined)}>{t("Write the result")}</button>}
           </div>
+          {!error && !(view && pointsReady) && <Loading label={t('Loading your tasks.')} />}
           {tab === 'history' && view && pointsReady && <ReviewsView key={reviewMonth} today={today} initial={reviewMonth} revision={revision} busy={saving}
             folds={{ isOpen: key => !isFolded('reviews:' + key, true), toggle: key => toggleCard('reviews:' + key, true) }} onResume={state.resume}
             ledger={<HistoryBrowser kind="points" today={today} revision={revision} render={records => <ActivityHistory state={personal} page={records} />} />}

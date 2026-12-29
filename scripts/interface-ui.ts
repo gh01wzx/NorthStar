@@ -256,6 +256,20 @@ async function exerciseFonts(page: Page): Promise<void> {
   } finally { await session.detach(); await change(page, { language: 'en' }); }
 }
 
+// Answers of one address come late while something is tried. Returns how many changes were sent there.
+async function slowly(page: Page, url: string, method: 'GET' | 'POST', wait: number, action: () => Promise<void>): Promise<number> {
+  let sent = 0;
+  await page.route(url, async route => {
+    if (route.request().method() !== method) return route.fallback();
+    sent++;
+    await page.waitForTimeout(wait).catch(() => {});
+    // The check may have ended meanwhile.
+    await route.fallback().catch(() => {});
+  });
+  try { await action(); } finally { await page.unroute(url); }
+  return sent;
+}
+
 // Follows a window from frame to frame while something happens: whether it fades, and where it and
 // its parts are.
 async function frames(page: Page, selector: string, action: () => Promise<unknown>): Promise<{ fades: boolean; layout: string }[]> {
@@ -310,6 +324,27 @@ async function exerciseClosing(page: Page): Promise<void> {
   await closeDialog(page);
   await nav('Personal').click();
   await page.locator('.day-list > li').first().waitFor();
+}
+
+// What takes longer shows the outline of a page, but not before a moment has passed.
+async function exerciseLoading(page: Page): Promise<void> {
+  await page.locator('.workspace-nav').getByRole('button', { name: 'Projects', exact: true }).click();
+  await page.locator('.home-card').first().waitFor();
+  await slowly(page, '**/api/tasks', 'GET', 900, async () => {
+    const outline = page.evaluate(() => new Promise<number[]>(done => {
+      const start = performance.now(), seen: number[] = [], look = () => {
+        const shape = document.querySelector('.loading i');
+        if (shape && Number(getComputedStyle(shape).opacity) > 0) seen.push(performance.now() - start);
+        if (performance.now() - start < 1000) requestAnimationFrame(look); else done(seen);
+      };
+      look();
+    }));
+    await page.locator('.workspace-nav').getByRole('button', { name: 'Personal', exact: true }).click();
+    const seen = await outline;
+    assert.ok(seen.length > 5 && seen[0]! > 200, 'The outline shows after a moment: ' + String(seen[0]));
+  });
+  await page.locator('.day-list > li').first().waitFor();
+  assert.equal(await page.locator('.loading').count(), 0);
 }
 
 // Without motion every change shows its result at once, by the system or by the setting, and at once
@@ -379,7 +414,7 @@ export async function exerciseInterface(browser: Browser, directory: string): Pr
     await page.goto(server.origin, { waitUntil: 'domcontentloaded' });
     await page.locator('.day-list > li').first().waitFor();
     const failures: string[] = [];
-    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, appearance: exerciseAppearance, fonts: exerciseFonts, 'finish a task': exerciseFinish, closing: exerciseClosing, still: exerciseStill, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
+    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, appearance: exerciseAppearance, fonts: exerciseFonts, 'finish a task': exerciseFinish, closing: exerciseClosing, loading: exerciseLoading, still: exerciseStill, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
       try { await check(page); }
       catch (error) {
         failures.push(name + ': ' + (error instanceof Error ? error.message : String(error)));

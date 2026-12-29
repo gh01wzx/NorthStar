@@ -1,5 +1,6 @@
 import { remoteWorkspace } from '../../workspace/device-connection.ts';
 import { t } from '../../workspace/locale.ts';
+import { Loading } from '../../workspace/Loading.tsx';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { readAnalysis, readPeriodAnalysis, readStats } from '../../../src/client/insights.ts';
@@ -178,7 +179,7 @@ export function ReviewsView({ today, initial, revision, busy, folds, past, ledge
       </div>
     </div>
     {error && <p role="alert" className="error">{t(error)}</p>}
-    {!loaded && !error && <p className="feedback" role="status">{t("Reading the review.")}</p>}
+    {!loaded && !error && <Loading label={t("Reading the review.")} />}
     {loaded && stats && <>
       {analysis ? <section className="review-card glass" aria-label={t("All habits")}>
         {together && <><p className="review-lead">{analysisLine(together, loaded.scope, running)}</p><Compare row={together} scope={loaded.scope} label={label} running={running} /></>}

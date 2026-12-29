@@ -279,7 +279,7 @@ h4 { font-size: var(--size-body); font-weight: var(--weight-strong); margin: var
 @supports (corner-shape: squircle) {
   :root { --radius-xl: 36px; --radius-lg: 24px; }
   .glass:not(.whisper), .sidebar, .sheet, .sheet-group, .sheet-preview, .empty-icon,
-  .settings-section, .brand-mark, .day-list > li { corner-shape: squircle; }
+  .settings-section, .brand-mark, .day-list > li, .loading i { corner-shape: squircle; }
 }
 
 .workspace-notice {
@@ -372,6 +372,12 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 .habit-line:has([aria-expanded=true]) .chevron, [aria-expanded=true] > .chevron { transform: rotate(90deg); }
 .habit-detail { display: grid; gap: var(--space-8); padding: var(--space-2) 0 var(--space-16); }
 .habit-detail .review-note, .review-card > .review-note { margin: 0; }
+/* The outline of a page, after a moment. */
+.loading { display: grid; gap: var(--space-12); }
+.loading i { height: 84px; border-radius: var(--radius-lg); background: var(--fill); animation: appear .2s var(--ease) .2s both; }
+.sidebar .loading { gap: var(--space-4); }
+.sidebar .loading i { height: 36px; border-radius: var(--radius-sm); }
+@keyframes appear { from { opacity: 0; } }
 .reveal { animation: reveal .22s var(--ease); }
 @keyframes reveal { from { opacity: 0; transform: translateY(-4px); } }
 .stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-12) var(--space-12); margin: 0; }

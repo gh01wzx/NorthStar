@@ -1,4 +1,5 @@
 import { t } from '../workspace/locale.ts';
+import { Loading } from '../workspace/Loading.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { createSelfClient } from '../../src/client/self.ts';
 import type { Persona, Self, Trait } from '../../src/shared/personas.ts';
@@ -17,7 +18,7 @@ export type SelfPage = 'personas' | 'life';
 
 // The pages of the owner that belong to no single project.
 export function SelfPages({ page, onWorkspaceChange, onHome, onPage, onProject, onNewProject }: WorkspaceProps & { page: SelfPage; onHome(): void; onPage(page: SelfPage): void; onProject(id: string): void; onNewProject(): void }) {
-  const [projects, setProjects] = useState<Project[]>([]);
+  const [projects, setProjects] = useState<Project[]>();
   const [self, setSelf] = useState<Self | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -38,11 +39,11 @@ export function SelfPages({ page, onWorkspaceChange, onHome, onPage, onProject, 
     finally { if (!quiet && mounted.current) setBusy(false); }
   }
   return <WorkspaceShell workspace="projects" busy={busy} onWorkspaceChange={onWorkspaceChange}
-    navigation={<ProjectNavigation projects={projects} page={page} busy={false} onOverview={onHome} onPage={onPage} onProject={onProject} onNewProject={onNewProject} />}>
+    navigation={<ProjectNavigation projects={projects ?? (error ? [] : undefined)} page={page} busy={false} onOverview={onHome} onPage={onPage} onProject={onProject} onNewProject={onNewProject} />}>
     <main className="project-main">
       <header className="page-header"><h1>{t(page === 'personas' ? 'Personas' : 'Ideal life')}</h1></header>
       {error && <div role="alert" className="error">{t(error)}{!self && <button onClick={() => void load()}>{t('Retry')}</button>}</div>}
-      {!self ? !error && <p role="status" className="feedback">{t('Loading projects.')}</p>
+      {!self ? !error && <Loading label={t('Loading projects.')} />
         : page === 'personas' ? <Personas personas={self.personas} busy={busy} run={run} /> : <Life text={self.life} run={work => run(work, true)} />}
     </main>
   </WorkspaceShell>;

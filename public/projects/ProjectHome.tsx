@@ -1,6 +1,7 @@
 import { remoteWorkspace } from '../workspace/device-connection.ts';
 import { useRefresh } from '../workspace/useRefresh.ts';
 import { t } from '../workspace/locale.ts';
+import { Loading } from '../workspace/Loading.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { createActionClient } from '../../src/client/actions.ts';
 import { endOf } from '../../src/shared/book.ts';
@@ -46,12 +47,12 @@ export function ProjectHome({ onWorkspaceChange, onPage, onProject, onNewProject
   const line = ({ view, place, end }: typeof rows[number]) => end === 'review' ? t('Time to look back.') : place.now ? place.now.title : !place.stage ? t(view.book?.lockedAt ? 'Which way leads there?' : 'Think it through first.') : !place.steps.length ? t('Which small steps do you begin with?')
     : place.waiting.length ? t('Everything left here is waiting.') : t('Is it there now: {0}?', place.stage.title);
   return <WorkspaceShell workspace="projects" busy={false} onWorkspaceChange={onWorkspaceChange}
-    navigation={<ProjectNavigation projects={kept.map(row => row.project)} page="overview" busy={false} onOverview={() => {}} onPage={onPage} onProject={onProject} onNewProject={onNewProject} />}>
+    navigation={<ProjectNavigation projects={views || error ? kept.map(row => row.project) : undefined} page="overview" busy={false} onOverview={() => {}} onPage={onPage} onProject={onProject} onNewProject={onNewProject} />}>
     <main className="project-main">
       <header className="page-header"><h1>{t("All projects")}</h1>
         <div className="header-actions"><button type="button" className="primary" onClick={onNewProject}>{t("New project")}</button></div></header>
       {error && <div role="alert" className="error">{t(error)}<button onClick={() => void refresh()}>{t("Retry")}</button></div>}
-      {!views && !error && <p role="status" className="feedback">{t("Loading projects.")}</p>}
+      {!views && !error && <Loading label={t("Loading projects.")} />}
       {views && !rows.length && <section className="start-card glass"><h2>{t("What do you want to get done?")}</h2>
         <p className="review-note">{t("Personal is for effort, a project is for direction. A few questions find it; then you see one small step at a time.")}</p>
         </section>}
