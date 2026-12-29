@@ -1,5 +1,5 @@
 import { t } from '../workspace/locale.ts';
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { WorkspaceShell } from '../workspace/WorkspaceShell.tsx';
 import type { Destination, WorkspaceProps } from '../workspace/WorkspaceShell.tsx';
 import { ProjectDialog } from './components/ProjectDialog.tsx';
@@ -15,6 +15,8 @@ export function ProjectsApp({ start, ...props }: WorkspaceProps & { start?: Dest
   const [destination, setDestination] = useState<Destination | null>(start ?? null);
   const [page, setPage] = useState<SelfPage | null>(null);
   const [creating, setCreating] = useState(false);
+  // As in Personal, each page opens at its top.
+  useLayoutEffect(() => { window.scrollTo(0, 0); }, [page, destination?.projectId]);
   const open = (projectId: string) => { setPage(null); setDestination({ projectId }); };
   const home = () => { setPage(null); setDestination(null); };
   return <>

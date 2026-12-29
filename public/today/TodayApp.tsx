@@ -3,7 +3,7 @@ import { useWorkspaceTimer } from './useWorkspaceTimer.ts';
 import { InterfaceContext } from '../workspace/interface-context.ts';
 import { defaultInterface } from '../../src/shared/interface.ts';
 import { t } from '../workspace/locale.ts';
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig } from 'motion/react';
 import { usePersonal } from './usePersonal.ts';
 import { ActivityHistory, RewardShop } from './components/PersonalRewards.tsx';
@@ -58,6 +58,8 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   // The month Reviews opens with, if any, and the last month whose prompt was answered.
   const [reviewMonth, setReviewMonth] = useState('');
   const [reviewedMonth, setReviewedMonth] = useState(readReviewedMonth);
+  // The window keeps its scroll position when its content changes. Each view opens at its top.
+  useLayoutEffect(() => { window.scrollTo(0, 0); }, [tab, panel]);
   const rewards = panel === 'rewards';
   const setRewards = (open: boolean) => setPanel(open ? 'rewards' : null);
   const [sheet, setSheet] = useState<SheetRequest | null>(null);
