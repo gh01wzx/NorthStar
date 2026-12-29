@@ -246,11 +246,18 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 .review-period { min-width: 9.5em; padding: 6px 4px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text); font-size: var(--size-body); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; text-align: center; }
 .review-period:disabled { color: var(--text); opacity: 1; }
 .review-period:enabled:hover { background: var(--fill); }
-.segments { display: flex; gap: 2px; padding: 3px; border-radius: calc(var(--radius-sm) + 3px); background: var(--fill-strong); }
+/* A switch, wherever it stands: one track and one raised choice. Inner corners stay parallel to the outer
+   ones across the padding. */
+.segments, .segmented, .workspace-nav { display: flex; gap: 2px; min-width: 0; margin: 0; padding: 4px; border: 0; border-radius: calc(var(--radius-sm) + 4px); background: var(--fill-strong); }
+.segments button, .segmented label, .workspace-nav button {
+  position: relative; display: flex; align-items: center; justify-content: center; min-height: 32px; padding: 4px 12px; border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: var(--text-secondary); font-size: var(--size-small); font-weight: var(--weight-strong); text-align: center; cursor: pointer;
+  transition: background-color .18s var(--ease), color .18s, box-shadow .18s;
+}
+.segmented label, .workspace-nav button { flex: 1 1 0; min-width: 0; }
+:is(.segments, .workspace-nav) button:hover:not(:disabled), .segmented label:hover { color: var(--text); }
+.segments button[aria-pressed=true], .segmented label.selected, .workspace-nav button[aria-current=page] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
 .segments.modes { margin-left: auto; }
-.segments button { padding: 6px 16px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); font-size: var(--size-small); font-weight: var(--weight-strong); transition: background .18s var(--ease), color .18s var(--ease); }
-.segments button:hover { color: var(--text); }
-.segments button[aria-pressed=true] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
 .review-card { display: grid; gap: 12px; min-width: 0; padding: 18px 20px; }
 .review-card p { margin: 0; }
 .review-lead { font-size: var(--size-title); font-weight: var(--weight-strong); line-height: var(--line-body); }
@@ -309,7 +316,7 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 .stopped-habits { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
 .analysis { max-height: 480px; margin: 0; overflow: auto; font: inherit; font-size: var(--size-body); line-height: var(--line-reading); white-space: pre-wrap; overflow-wrap: anywhere; }
 .now-heading { margin: 0 0 2px; color: var(--accent-text); font-size: var(--size-small); font-weight: var(--weight-strong); }
-.sheet.stop-dialog { width: min(380px, calc(var(--window-width) - 32px)); padding: 22px; }
+.sheet.stop-dialog { width: min(380px, calc(var(--window-width) - 32px)); padding: 24px; }
 .stop-dialog form { display: grid; gap: 14px; margin-top: 8px; }
 .stop-dialog p { margin: 0; }
 .stop-amount { display: grid; gap: 6px; font-weight: var(--weight-strong); }
@@ -711,44 +718,42 @@ main:has(> .today-page) { max-width: 800px; }
 .pause-banner p { margin: 0; color: var(--text-secondary); font-size: var(--size-small); }
 .pause-banner strong { color: var(--text); font-size: var(--size-body); }
 
-/* Task window */
-.sheet {
-  width: min(620px, calc(var(--window-width) - 32px)); max-height: min(880px, calc(var(--window-height) - 40px - var(--titlebar))); padding: 0; overflow: hidden;
+/* Windows over the page: one surface, one heading, one way to open and close. The heading stays in
+   place and only the body below it scrolls. */
+.sheet, .settings-dialog, .project-dialog {
+  width: min(620px, calc(var(--window-width) - 32px)); max-height: min(880px, calc(var(--window-height) - 48px - var(--titlebar))); margin: auto; padding: 0; overflow: hidden;
   border: 1px solid var(--glass-border); border-radius: var(--radius-xl); color: var(--text);
   background: var(--wash-window), var(--glass-strong); -webkit-backdrop-filter: blur(34px) saturate(180%); backdrop-filter: blur(34px) saturate(180%);
   box-shadow: var(--edge), var(--shadow-lg);
   transition: opacity .26s var(--ease), transform .36s var(--ease), overlay .36s allow-discrete, display .36s allow-discrete;
 }
-.sheet:not([open]) { opacity: 0; transform: translateY(14px) scale(.97); }
-@starting-style { .sheet[open] { opacity: 0; transform: translateY(18px) scale(.96); } }
-.sheet::backdrop {
+:is(.sheet, .settings-dialog, .project-dialog):not([open]) { opacity: 0; transform: translateY(14px) scale(.97); }
+@starting-style { :is(.sheet, .settings-dialog, .project-dialog)[open] { opacity: 0; transform: translateY(18px) scale(.96); } }
+:is(.sheet, .settings-dialog, .project-dialog)::backdrop {
   background: var(--backdrop); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
   transition: background-color .3s var(--ease), backdrop-filter .3s, overlay .36s allow-discrete, display .36s allow-discrete;
 }
-.sheet:not([open])::backdrop { background: transparent; backdrop-filter: none; }
-@starting-style { .sheet[open]::backdrop { background: transparent; backdrop-filter: blur(0); } }
+:is(.sheet, .settings-dialog, .project-dialog):not([open])::backdrop { background: transparent; backdrop-filter: none; }
+@starting-style { :is(.sheet, .settings-dialog, .project-dialog)[open]::backdrop { background: transparent; backdrop-filter: blur(0); } }
+.sheet-header, .dialog-heading {
+  flex: none; display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; align-items: center; gap: 12px; padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--separator); text-align: center;
+}
+:is(.sheet-header, .dialog-heading) > :first-child { grid-column: 2; }
+:is(.sheet-header, .dialog-heading, .stop-dialog) h2 {
+  display: block; margin: 0; font-size: var(--size-heading); line-height: var(--line-title); text-align: center; text-wrap: balance; overflow-wrap: anywhere;
+}
 .sheet-form { display: flex; flex-direction: column; max-height: inherit; }
-.sheet-header { display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; align-items: center; gap: 12px; padding: 18px 18px 10px; text-align: center; }
-.sheet-header > div { grid-column: 2; }
-.sheet-header h2 { display: block; font-size: var(--size-heading); font-weight: var(--weight-strong); }
-.sheet-body { display: grid; gap: 14px; overflow-y: auto; padding: 6px 22px 18px; }
+.sheet-body { display: grid; gap: 14px; overflow-y: auto; padding: 16px 24px 20px; }
 .sheet-footer {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; padding: 14px 22px 18px;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; padding: 16px 24px;
   border-top: 1px solid var(--separator);
 }
 .sheet-delete-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-inline-end: auto; }
 .delete-confirm { display: flex; flex: 1; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; align-items: center; }
 .delete-confirm p { flex: 1 1 15rem; margin: 0; }
 .sheet-footer .error { flex: 1 1 100%; margin: 0; }
-/* Inner corners stay parallel to the outer ones across the 3px padding. */
-.segmented { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 0; padding: 3px; border: 0; border-radius: calc(var(--radius-sm) + 3px); background: var(--fill-strong); }
-.segmented label {
-  position: relative; display: flex; align-items: center; justify-content: center; min-height: 34px; padding: 4px 8px; border-radius: var(--radius-sm);
-  color: var(--text-secondary); font-size: var(--size-body); font-weight: var(--weight-strong); text-align: center; cursor: pointer;
-  transition: background-color .22s var(--ease), color .22s, box-shadow .22s;
-}
 .segmented input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
-.segmented label.selected { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
 .segmented label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
 .segmented label:has(input:disabled) { opacity: .4; cursor: default; }
 .kind-hint { margin: -6px 4px 0; color: var(--muted); font-size: var(--size-small); text-align: center; }
@@ -943,7 +948,6 @@ main:has(> .today-page) { max-width: 800px; }
   .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .against li { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
   .against i { grid-row: 2; grid-column: 1 / -1; }
-  .segments button { padding: 6px 12px; }
   .task-list > li + li::before { left: 18px; }
 }
 @media (prefers-reduced-motion: reduce) {
