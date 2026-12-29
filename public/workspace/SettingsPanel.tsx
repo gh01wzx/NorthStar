@@ -8,6 +8,7 @@ import type { InterfaceSettings } from '../../src/shared/interface.ts';
 import { ProjectDialog } from '../projects/components/ProjectDialog.tsx';
 import { InterfaceContext } from './interface-context.ts';
 import { AiFolderSettings } from './AiFolderSettings.tsx';
+import { SettingsNote } from './SettingsNote.tsx';
 import { DataSettings, ReminderSettings, useCare } from './DataSettings.tsx';
 
 type Section = 'general' | 'reminders' | 'data' | 'devices';
@@ -16,10 +17,11 @@ const allSections: { key: Section; label: string }[] = [
 ];
 
 // Every setting takes effect as it changes, so there is no save button. The volume waits until the
-// slider rests, so dragging it does not send a save for every step.
+// slider rests, so dragging it does not send a save for every step. After a failed save the controls go back
+// to what is saved, and the message stands beside the section that was changed.
 function GeneralSettings({ settings, save }: { settings: InterfaceSettings; save(value: InterfaceSettings): Promise<void> }) {
   const [draft, setDraft] = useState(settings);
-  const [error, setError] = useState('');
+  const [failed, setFailed] = useState<'display' | 'sound' | null>(null);
   const [build, setBuild] = useState<BuildInfo>();
   useEffect(() => {
     let active = true;
@@ -28,21 +30,32 @@ function GeneralSettings({ settings, save }: { settings: InterfaceSettings; save
   }, []);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const pending = useRef<InterfaceSettings | null>(null);
+  const saved = useRef(settings);
+  saved.current = settings;
+  const latest = useRef(0);
   function flush() {
     clearTimeout(timer.current);
     const next = pending.current;
     pending.current = null;
-    if (next) save(next).then(() => setError(''), () => setError('Could not save settings.'));
+    if (!next) return;
+    const id = ++latest.current, at = next.sound !== saved.current.sound || next.volume !== saved.current.volume
+      || next.reducedMotion !== saved.current.reducedMotion ? 'sound' : 'display';
+    save(next).then(() => { if (id === latest.current) setFailed(null); }, () => {
+      // A newer change sends this one again, so only the last reply decides what the controls show.
+      if (id !== latest.current || pending.current) return;
+      setDraft(saved.current); setFailed(at);
+    });
   }
   // Closing Settings while the volume waits still saves it.
   useEffect(() => flush, []);
   function update(change: Partial<InterfaceSettings>, delay = 0) {
     const next = { ...draft, ...change };
-    setDraft(next);
+    setDraft(next); setFailed(null);
     pending.current = next;
     clearTimeout(timer.current);
     timer.current = setTimeout(flush, delay);
   }
+  const note = <SettingsNote error="Could not save settings." />;
   return <>
     <section className="settings-section" aria-labelledby="settings-display">
       <h3 id="settings-display">{t("Language and display")}</h3>
@@ -55,6 +68,7 @@ function GeneralSettings({ settings, save }: { settings: InterfaceSettings; save
       <div className="field-stack"><label htmlFor="settings-size">{t("Interface size")}</label><select id="settings-size" value={draft.size} onChange={event => update({ size: event.target.value === 'large' ? 'large' : 'standard' })}>
         <option value="standard">{t("Standard")}</option><option value="large">{t("Large")}</option>
       </select></div>
+      {failed === 'display' && note}
     </section>
     <section className="settings-section" aria-labelledby="settings-sound">
       <h3 id="settings-sound">{t("Sound and motion")}</h3>
@@ -62,10 +76,10 @@ function GeneralSettings({ settings, save }: { settings: InterfaceSettings; save
       <label className="range">{t("Volume")} <input type="range" min="0" max="1" step=".05" disabled={!draft.sound} value={draft.volume}
         onChange={event => update({ volume: Number(event.target.value) }, 400)} /></label>
       <label className="toggle-row"><input type="checkbox" checked={draft.reducedMotion} onChange={event => update({ reducedMotion: event.target.checked })} />{t("Reduce motion")}</label>
+      {failed === 'sound' && note}
     </section>
     <p className="settings-saved">{t("Changes are saved as you make them.")}</p>
     {build && <p className="group-note">{t('Build {0} ({1})', build.version, build.commit.slice(0, 8))}</p>}
-    {error && <p role="alert">{t(error)}</p>}
   </>;
 }
 

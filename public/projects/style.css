@@ -30,7 +30,6 @@
 .settings-pane { min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 14px; padding: 12px 24px 24px 20px; }
 .settings-section { display: grid; gap: 10px; padding: 14px 16px; border-radius: var(--radius); background: var(--surface-subtle); box-shadow: 0 0 0 1px var(--separator); }
 .settings-section h3 { margin: 0; font-size: 14px; }
-.settings-section p { margin: 0; }
 .settings-section > .step-form { scroll-margin-bottom: 32px; }
 /* What a button does, with the button at its end. */
 .setting-line { display: flex; align-items: center; gap: 16px; }
@@ -43,6 +42,9 @@
 .settings-section .range { display: flex; align-items: center; gap: 12px; }
 .settings-section .range input { flex: 1; }
 .settings-saved { color: var(--muted); font-size: 13px; }
+.settings-note { scroll-margin-block: 16px; }
+:is(.settings-section, .settings-note) p { margin: 0; }
+:is(.settings-section, .settings-note) p[role=alert] { color: var(--red-text); font-size: 13px; overflow-wrap: anywhere; }
 @media (max-width: 600px) {
   .settings-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .settings-tabs { display: flex; padding: 8px 16px; border-right: 0; border-bottom: 1px solid var(--separator); }
