@@ -42,9 +42,13 @@ GitHub workflows run only by hand. **Desktop checks** has a `mac-source` job tha
 
 The packages are not signed. They use the same everyday data as the source launcher, so never open data with an older version than the one that last saved it.
 
+## Styles
+
+The top of `public/today/style.css` names every text size, weight, line height, color, space, corner and shadow. Both style sheets use those names and write no such value of their own. To change the look, change a variable; to add one, first see whether a present one fits. `test/style.test.ts` checks this, the contrast of text, and that no variable is left unused.
+
 ## Icons
 
-All icons show the same faceted star; change them together.
+The app icons all show the same faceted star; change them together.
 
 - `build/icon.png` (1024 pixels, with room for its shadow) is the app icon. electron-builder makes the Windows and Mac icons from it, and a source run shows it in the Dock or the taskbar.
 - `build/touch-icon.png` (512 pixels, filling its square) is the Home Screen icon for paired browsers. Phones and tablets round its corners.

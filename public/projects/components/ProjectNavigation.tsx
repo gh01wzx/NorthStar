@@ -1,4 +1,5 @@
 import { t } from '../../workspace/locale.ts';
+import { PlusIcon } from '../../today/components/Icons.tsx';
 import type { Project } from '../../../src/shared/projects.ts';
 
 type SelfPage = 'personas' | 'life';
@@ -28,7 +29,7 @@ export function ProjectNavigation({ projects, selectedId, page, busy, onOverview
         onClick={() => onProject(project.id)}>{project.title}</button>)}
     </nav>
     <button className="nav-item new-project-link" disabled={busy} onClick={onNewProject}>
-      <span aria-hidden="true">+</span> {t("New project")}
+      <PlusIcon />{t("New project")}
     </button>
   </div>;
 }

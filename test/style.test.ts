@@ -129,13 +129,13 @@ test('corners, shadows and icons come from their scales', () => {
   none(used.filter(rule => rule.property === 'border-radius' && !corner.test(rule.value)), 'a corner outside the scale');
   // A smooth corner is drawn with a larger radius, so an element that has one without the other looks too round.
   // Every element with a large corner also has the smooth shape, by its own name or as glass.
-  const parts = (rule: Rule) => rule.selector.replace(/^@supports[^.]*?\) /, '').split(/, /);
+  const parts = (rule: Rule) => rule.selector.replace(/^@supports[^.]*?\) /, '').split(/,\s*/);
   const smooth = new Set(rules.filter(rule => rule.property === 'corner-shape').flatMap(parts));
   const glass = new Set(components.flatMap(({ source }) => [...source.matchAll(/["'`]([^"'`]*\bglass\b[^"'`]*)["'`]/g)]).flatMap(match => match[1]!.split(/\s+/)).map(name => '.' + name));
   const plain = used.filter(rule => rule.property === 'border-radius' && /radius-(lg|xl)/.test(rule.value)).flatMap(parts).filter(name => !smooth.has(name) && !glass.has(name));
   assert.deepEqual(plain, [], 'Large corners without the smooth shape.');
   // A shadow is a variable. A ring without blur is a line, in a color that is a variable.
-  const shadow = /^(none|var\(--(edge|focus-ring|shadow-(sm|md|lg)|shadow)\)|(inset )?-?\d(px)? -?\d(px)? 0 [\d.]+px var\(--[a-z-]+\)|(inset )?-?\dpx 0 var\(--[a-z-]+\)|0 1px 0 var\(--[a-z-]+\))$/;
+  const shadow = /^(none|var\(--(edge|focus-ring|shadow-(sm|md|lg))\)|(inset )?(0|-?\d+px) (0|-?\d+px)( 0( [\d.]+px)?)? var\(--[a-z-]+\))$/;
   none(used.filter(rule => rule.property === 'box-shadow' && !rule.value.split(/, (?![^(]*\))/).every(part => shadow.test(part))), 'a shadow outside the scale');
   none(used.filter(rule => rule.property === 'stroke-width' && /\.icon/.test(rule.selector) && rule.value !== 'calc(var(--icon-line) * 24 / var(--icon))'), 'an icon with its own line width');
   none(rules.filter(rule => rule.property === '--icon-line' && !['1.5', '2.25'].includes(rule.value)), 'an icon line outside the scale');
