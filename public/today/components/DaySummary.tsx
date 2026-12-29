@@ -14,7 +14,7 @@ const narrowDay = (day: string) => new Intl.DateTimeFormat(document.documentElem
 const longDay = (day: string) => new Intl.DateTimeFormat(document.documentElement.lang, { weekday: 'long', timeZone: 'UTC' }).format(new Date(day + 'T12:00:00Z'));
 
 // Ring colors run from deep to light along the stroke, like an activity ring.
-const ringColors = { habits: ['#ff2d55', '#ff7a9c'], tasks: ['#1fb35f', '#7ee2a0'] } as const;
+const ringColors = { habits: ['var(--pink)', 'var(--pink-light)'], tasks: ['var(--green-strong)', 'var(--green-light)'] } as const;
 
 // A category's ring with its count under it.
 function ProgressRing({ category, progress }: { category: 'habits' | 'tasks'; progress: Progress }) {

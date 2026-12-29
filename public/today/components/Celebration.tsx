@@ -61,7 +61,7 @@ export function Celebration({ moment, reduced, sound, onEnd }: {
           initial={{ opacity: 0, scale: 0.97, y: 6 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ duration: 0.6, ease }}>
           <svg viewBox="0 0 80 80" aria-hidden="true">
             <defs><linearGradient id="finale-ring" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor="#8e8cf0" /><stop offset="1" stopColor="#5856d6" /></linearGradient></defs>
+              <stop offset="0" stopColor="var(--accent-light)" /><stop offset="1" stopColor="var(--accent)" /></linearGradient></defs>
             <circle className="finale-track" cx="40" cy="40" r="32" />
             <motion.circle cx="40" cy="40" r="32" className="finale-fill" stroke="url(#finale-ring)" transform="rotate(-90 40 40)"
               initial={{ pathLength: reduced ? 1 : 0 }} animate={{ pathLength: 1 }} transition={{ duration: 1.1, delay: 0.15, ease }} />
