@@ -1,10 +1,10 @@
 import { isHabit } from '../../../src/shared/tasks.ts';
 import { t } from '../../workspace/locale.ts';
-import { useState } from 'react';
 import { points } from '../../../src/shared/personal.ts';
 import type { ScoringRule } from '../../../src/shared/personal.ts';
 import type { Task, TaskResolution, TaskTicket } from '../../../src/shared/tasks.ts';
 import { dateText, frequencyLabels, startText, whenText } from '../view-options.ts';
+import { useTicked } from './Animated.tsx';
 import { VoteCount } from './HabitCard.tsx';
 import { CheckIcon, CloseIcon, DashIcon, MoonIcon, PencilIcon, UndoIcon } from './Icons.tsx';
 
@@ -28,7 +28,7 @@ interface TaskRowProps {
 // A row of the lists to look through: later tasks, and what is done or past.
 export function TaskRow({ task, today, busy, completable = true, rule, onResolve, onReopen, onEdit, votes = 0, ticket, note }: TaskRowProps) {
   // The circle fills at once; it empties again only if saving fails.
-  const [checking, setChecking] = useState(false);
+  const [checking, setChecking] = useTicked();
   const habit = isHabit(task);
   const pending = task.status === 'pending';
   const late = pending && !task.frequency && task.plannedDate < today;

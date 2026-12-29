@@ -257,6 +257,7 @@ button:disabled, input:disabled, select:disabled, textarea:disabled { opacity: .
 [data-saving] button[data-pressed]:disabled { cursor: progress; animation: working .6s var(--ease) .4s infinite alternate forwards; }
 @keyframes working { to { filter: opacity(.45); } }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1:focus-visible { outline-offset: 4px; border-radius: var(--radius-xs); }
 a { color: var(--accent-text); text-decoration: none; }
 a:hover { text-decoration: underline; text-underline-offset: 3px; }
 code, pre { font-family: 'Cascadia Mono', Consolas, 'SF Mono', Menlo, ui-monospace, monospace; font-size: var(--size-caption); }
@@ -631,6 +632,15 @@ main:has(> .today-page) { max-width: 800px; }
   content: ''; width: 6px; height: 11px; margin-top: calc(-1 * var(--space-2)); border: solid var(--on-color); border-width: 0 2.25px 2.25px 0;
   transform: rotate(45deg); animation: check-in .32s var(--ease);
 }
+/* Small things take a press from around them too, and look as before. */
+input.check, .day-card-summary, .now-dots i, label:has(> input[type=checkbox]) { position: relative; }
+input.check::before, .day-card-summary::before, .now-dots i::before, label:has(> input[type=checkbox])::before { content: ''; position: absolute; inset: calc(-1 * var(--space-6)); }
+.day-card-summary::before { inset: calc(-1 * var(--space-8)) 0 calc(-1 * var(--space-2)); }
+.now-dots i::before { inset: calc(-1 * var(--space-12)) calc(-1 * var(--space-2)); }
+label:has(> input[type=checkbox])::before { inset: calc(-1 * var(--space-2)) 0; }
+/* The box itself stays on top of that. */
+:where(label > input[type=checkbox]) { position: relative; }
+input[type=range] { height: 24px; margin-block: calc(-1 * var(--space-4)); }
 @keyframes check-in { from { opacity: 0; transform: rotate(45deg) scale(.4); } to { opacity: 1; transform: rotate(45deg) scale(1); } }
 .check.placeholder { border-style: dashed; background: transparent; cursor: default; }
 .check.mark { cursor: default; }
@@ -688,11 +698,9 @@ main:has(> .today-page) { max-width: 800px; }
 .step-ring .ring-check .icon { --icon: 24; --icon-line: 2.25; }
 /* What has nothing to count: the ring itself is the box to tick. It shows its check under the pointer. */
 .check-ring { cursor: pointer; }
-.check-ring input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .check-ring .ring-check { color: var(--muted); opacity: 0; transition: opacity .2s var(--ease); }
 .check-ring:hover .ring-check { opacity: .55; }
 .check-ring.done .ring-check { color: var(--green-text); opacity: 1; }
-.check-ring:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 50%; }
 .day-card-details { overflow: hidden; text-align: center; }
 .day-card-details .cue { margin: 0; font-size: var(--size-small); }
 .day-card-details > :first-child { margin-top: var(--space-12); padding-top: var(--space-12); border-top: 1px solid var(--separator); }
@@ -1118,3 +1126,27 @@ html[data-remote] body {
 .device-address { overflow-wrap: anywhere; }
 
 .device-match { font-size: var(--size-display); font-weight: var(--weight-heavy); font-variant-numeric: tabular-nums; }
+
+/* A contrast theme of the system has few colors and drops the backgrounds and shadows of a page. What is
+   chosen takes the color of a selection there, and amounts and marks the color of text. The pointer changes neither. */
+@media (forced-colors: active) {
+  :focus-visible { outline: 2px solid Highlight !important; }
+  .chip, .weekday-options label, .segments, .segmented, .workspace-nav { border: 1px solid ButtonBorder; }
+  .nav-item.active, .workspace-nav button[aria-current=page], .segments button[aria-pressed=true], .segmented label.selected, .chip.selected,
+  .weekday-options label:has(input:checked), .focus-choice.on { forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; }
+  .nav-item.active :is(.nav-symbol, .count), .focus-choice.on .icon { background: none; color: inherit; }
+  .meter, .week-bars .bar, .bars i, .heatmap i, .heatmap-legend i, .dots i, .step-pips i, .now-dots i, .step-dots li, .whisper-dots i {
+    forced-color-adjust: none; background: Canvas; outline: 1px solid GrayText; outline-offset: -1px;
+  }
+  .meter > span, .reward-progress .meter > span, .reward-info .meter > span, .week-bars .bar > span, .week-bars li.today .bar > span, .bars i:not([data-empty]),
+  .heatmap i[data-mark=goal], .heatmap-legend i[data-mark=goal], .dots i[data-mark=done], .step-pips i.done, .step-dots li.past, .whisper-dots i.on { background: CanvasText; }
+  .heatmap i[data-mark=low], .heatmap-legend i[data-mark=low] { background: color-mix(in srgb, CanvasText 25%, Canvas); }
+  .heatmap i[data-mark=check], .heatmap-legend i[data-mark=check] { background: color-mix(in srgb, CanvasText 50%, Canvas); }
+  .heatmap i[data-mark=maintain], .heatmap-legend i[data-mark=maintain] { background: color-mix(in srgb, CanvasText 75%, Canvas); }
+  .heatmap i[data-mark=rest], .heatmap-legend i[data-mark=rest], .step-pips i.current, .now-dots i.on, .step-dots li.current { background: Highlight; }
+  .dots i[data-mark=started] { background: linear-gradient(90deg, CanvasText 50%, Canvas 50%); }
+  .dots i[data-mark=rest] { background: GrayText; }
+  .dots i[data-mark=missed] { outline: 2px solid CanvasText; outline-offset: -2px; }
+  .dots i[data-mark=open] { outline: 2px dotted Highlight; outline-offset: -2px; }
+  .track { stroke: GrayText !important; }
+}

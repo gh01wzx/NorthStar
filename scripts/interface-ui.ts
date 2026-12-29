@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import type { Browser, Page } from 'playwright-core';
+import type { Browser, Locator, Page } from 'playwright-core';
 import { emptyAnswers } from '../src/shared/book.ts';
 import { addDays, localDay } from '../src/shared/calendar.ts';
 import type { InterfaceSettings } from '../src/shared/interface.ts';
@@ -225,6 +225,7 @@ async function exerciseOneLook(page: Page): Promise<void> {
   await closeDialog(page);
   await page.locator('nav .nav-item', { hasText: 'Reviews' }).first().click();
   await page.locator('.segments').first().waitFor();
+    await page.waitForTimeout(400);
   switches.push([await look('.segments', track), await look('.segments button', choice), await look('.segments [aria-pressed=true]', chosen)]);
   await page.locator('.workspace-nav button').nth(1).click();
   await page.locator('.new-project-link').click();
@@ -457,6 +458,234 @@ async function exerciseStill(page: Page): Promise<void> {
   await change(page, { reducedMotion: false });
 }
 
+// A task that is taken back before its card is gone can be finished again.
+async function exerciseUndo(page: Page): Promise<void> {
+  const back = await page.evaluate(async () => {
+    const wait = (time: number) => new Promise(resolve => setTimeout(resolve, time));
+    const card = document.querySelector<HTMLElement>('.day-card')!, name = card.getAttribute('aria-label')!;
+    const done = (within: Element) => within.querySelector<HTMLButtonElement>('.day-card-end .secondary-button')!;
+    done(card).click();
+    for (let left = 400, undo; left && !(undo = document.querySelector<HTMLButtonElement>('[aria-label="Undo completing ' + name + '"]:not(:disabled)'), undo?.click(), undo); left--) await wait(5);
+    await wait(800);
+    const again = [...document.querySelectorAll('.day-card')].find(item => item.getAttribute('aria-label') === name)!;
+    return { name, off: done(again).disabled, checked: again.classList.contains('checking') };
+  });
+  assert.deepEqual(back, { name: back.name, off: false, checked: false });
+}
+
+// Where the keyboard is: the name of what has it, or '' when the page has lost it.
+const holder = (page: Page) => page.evaluate(() => {
+  const element = document.activeElement;
+  if (!element || element === document.body) return '';
+  return element.matches('li') ? 'card: ' + element.querySelector('.task-title')?.textContent : element.getAttribute('aria-label') ?? ((element as HTMLInputElement).labels?.[0] ?? element as HTMLElement).innerText.replace(/\s+/g, ' ').trim();
+});
+// One control of a card finishes its task. The ring does the same for the pointer alone.
+async function exerciseOneControl(page: Page): Promise<void> {
+  const cards = page.locator('.day-list > li'), titles = await cards.locator('.task-title').allInnerTexts();
+  const [first, second] = titles as [string, string], stops: string[] = [];
+  await cards.first().focus();
+  for (let i = 0; i < 5; i++) { stops.push(await holder(page)); await page.keyboard.press('Tab'); }
+  assert.deepEqual(stops, ['card: ' + first, first, 'Focus on ' + first + ' today', 'Complete ' + first, second]);
+  await cards.first().locator('.check-ring').click();
+  await page.getByRole('status').filter({ hasText: 'Task completed.' }).waitFor();
+  const card = cards.filter({ has: page.getByText(first, { exact: true }) });
+  await card.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Undo completing ' + first, exact: true }).click();
+  await card.waitFor();
+}
+
+async function addHabit(page: Page, title: string): Promise<void> {
+  assert.equal(await page.evaluate(async draft => (await fetch('/api/recurrences', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft) })).status,
+    { title, plannedDate: localDay(new Date()), frequency: 'daily', category: 'habit', mode: 'minutes', unit: 'minutes', plan: { cue: '', identity: '', time: '', place: '', starter: '', bundle: '', rate: 100, target: 20 } }), 201);
+  await reload(page);
+}
+// The keyboard stays with what was pressed. When that is gone, it goes to what opened it, to the next
+// thing on the page or to the title of a new page. A mouse moves nothing.
+async function exerciseKeyboard(page: Page): Promise<void> {
+  const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true }).first();
+  // As somebody who presses Tab until they are there.
+  const reach = async (target: Locator) => {
+    await page.keyboard.press('Tab');
+    await target.focus();
+    assert.ok(await target.evaluate(element => element === document.activeElement), 'The keyboard does not reach ' + target);
+  };
+  // Where the keyboard is after a press. When that has the same name as what was pressed, `result` is what
+  // the press changes, so that nothing is read before it is there.
+  const press = async (target: Locator, expected: string, result?: Locator, key = 'Enter') => {
+    await reach(target);
+    const name = await holder(page);
+    assert.ok(result || name !== expected, name + ' needs a result to wait for.');
+    await page.keyboard.press(key);
+    await result?.waitFor();
+    let now = '';
+    for (const end = Date.now() + 4000; Date.now() < end; await page.waitForTimeout(50)) {
+      now = await holder(page);
+      if (now === expected && !await page.locator('[data-saving]').count()) break;
+    }
+    assert.equal(now, expected, 'After ' + name);
+  };
+  const heading = (name: string) => page.getByRole('heading', { level: 1, name, exact: true });
+  const star = (name: string, on: boolean) => press(button('Focus on ' + name + ' today'), 'Focus on ' + name + ' today', page.getByRole('button', { name: 'Focus on ' + name + ' today', exact: true, pressed: on }));
+  const cards = page.locator('.day-list > li'), title = (index: number) => cards.nth(index).locator('.task-title').innerText();
+  const all = await cards.count(), [first, second, third] = [await title(0), await title(1), await title(2)];
+  // The star moves its card to the top and back.
+  await star(second, true);
+  assert.equal(await title(0), second);
+  await star(second, false);
+  await press(button('Complete ' + first), 'card: ' + second);
+  await press(button('Undo completing ' + first), 'Tasks ' + all);
+  // What is typed somewhere else right after that counts.
+  await page.getByLabel('Quick add', { exact: true }).getByRole('textbox').fill('Typed at once');
+  await page.keyboard.press('Enter');
+  await cards.filter({ has: page.getByText('Typed at once', { exact: true }) }).waitFor();
+  // A key that is still held does not press what comes next.
+  await reach(button('Focus on ' + second + ' today'));
+  await page.keyboard.down('Enter');
+  await page.locator('[data-saving]').waitFor({ state: 'attached' }).catch(() => {});
+  await page.locator('[data-saving]').waitFor({ state: 'detached' });
+  await page.waitForTimeout(200);
+  for (let i = 0; i < 3; i++) { await page.keyboard.down('Enter'); await page.waitForTimeout(60); }
+  await page.keyboard.up('Enter');
+  assert.equal(await button('Focus on ' + second + ' today').getAttribute('aria-pressed'), 'true');
+  await star(second, false);
+  // With the mouse the page keeps nothing pressed, as before.
+  const other = cards.filter({ has: page.getByText(third, { exact: true }) });
+  await other.locator('.check-ring').click();
+  await page.getByRole('status').filter({ hasText: 'Task completed.' }).waitFor();
+  await other.waitFor({ state: 'detached' });
+  await page.waitForTimeout(200);
+  assert.equal(await holder(page), '');
+  await button('Undo completing ' + third).click();
+  await other.waitFor();
+  // A row of Later, and the side bar.
+  const later = page.locator('nav .nav-item', { hasText: 'Later' });
+  await press(later, (await later.innerText()).replace(/\s+/g, ' ').trim(), heading('Later'));
+  const rows = page.locator('.task-list > li'), next = await rows.nth(1).locator('.task-title').innerText();
+  await press(rows.nth(0).getByRole('checkbox'), 'card: ' + next, undefined, 'Space');
+  // What lets go of the keyboard on purpose does not get it back.
+  await reach(button('New task'));
+  await page.evaluate(() => { (document.activeElement as HTMLElement).blur(); document.body.append(document.createElement('i')); });
+  await page.waitForTimeout(200);
+  assert.equal(await holder(page), '');
+  await press(button('Projects'), 'Projects', heading('All projects'));
+  // A page that was opened from a page starts at its title.
+  await press(button('Open A film of twenty minutes'), 'A film of twenty minutes');
+  await press(button('Another way it may fail'), 'It may die here');
+  await press(button('Cancel'), 'Another way it may fail');
+  await press(button('The book'), 'A film of twenty minutes');
+  await press(button('Personas'), 'Personas', heading('Personas'));
+  await press(button('Personal'), 'Personal', heading('Today'));
+  // An amount: the form closes and leaves the keyboard on what opened it.
+  await addHabit(page, 'Read');
+  await press(button('Record Read'), 'Other amount');
+  await press(page.locator('.log-panel .chip').first(), 'Record Read');
+  await press(button('Record Read'), 'Other amount');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  assert.equal(await holder(page), 'Record Read');
+}
+
+// The color on the screen, in the middle of an element or close to its left edge.
+async function colorOf(page: Page, target: Locator, at: 'middle' | 'edge'): Promise<string> {
+  await target.scrollIntoViewIfNeeded();
+  const box = (await target.boundingBox())!;
+  const image = await page.screenshot({ clip: { x: box.x + (at === 'middle' ? box.width / 2 : 5), y: box.y + box.height / 2, width: 1, height: 1 } });
+  // A page without rules about its content reads the picture.
+  const reader = await page.context().newPage();
+  try {
+    return await reader.evaluate(async bytes => {
+      const picture = await createImageBitmap(new Blob([new Uint8Array(bytes)])), canvas = new OffscreenCanvas(1, 1).getContext('2d')!;
+      canvas.drawImage(picture, 0, 0);
+      return canvas.getImageData(0, 0, 1, 1).data.join(' ');
+    }, [...image]);
+  } finally { await reader.close(); }
+}
+// With the few colors of a contrast theme, what is chosen still differs from what is not, amounts and
+// marks are drawn, and a field with the keyboard has a frame.
+async function exerciseContrast(page: Page): Promise<void> {
+  const nav = (name: string) => page.locator('nav .nav-item', { hasText: name }).first();
+  const plain: string[] = [];
+  const differ = async (name: string, one: string, other: string, at: 'middle' | 'edge' = 'edge') => {
+    if (await colorOf(page, page.locator(one).first(), at) === await colorOf(page, page.locator(other).first(), at)) plain.push(name);
+  };
+  await page.emulateMedia({ forcedColors: 'active' });
+  try {
+    await differ('the page', '.nav-item.active', '.nav-item:not(.active)');
+    await differ('the workspace', '.workspace-nav [aria-current]', '.workspace-nav button:not([aria-current])');
+    await page.getByRole('button', { name: 'New task', exact: true }).click();
+    await page.waitForTimeout(450);
+    await differ('the kind of task', '.segmented label.selected', '.segmented label:not(.selected)');
+    await differ('the points', '.chip.selected', '.chip:not(.selected)');
+    if (await page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle) !== 'solid') plain.push('the field with the keyboard');
+    await closeDialog(page);
+    await page.locator('#workspace-settings').click();
+    await page.waitForTimeout(450);
+    await differ('the part of Settings', '.settings-tabs [aria-selected=true]', '.settings-tabs [aria-selected=false]');
+    await closeDialog(page);
+    await nav('Reviews').click();
+    await page.locator('.segments').first().waitFor();
+    await page.waitForTimeout(400);
+    // Also while the pointer is on it: its text still stands out.
+    await page.locator('.segments [aria-pressed=true]').first().hover();
+    await page.waitForTimeout(250);
+    const chosen = await page.locator('.segments [aria-pressed=true]').first().evaluate(element => [getComputedStyle(element).backgroundColor, getComputedStyle(element).color]);
+    if (chosen[0] === chosen[1] || chosen[1] !== await page.locator('.nav-item.active').evaluate(element => getComputedStyle(element).color)) plain.push('a choice under the pointer');
+    await differ('the range of a review', '.segments [aria-pressed=true]', '.segments [aria-pressed=false]');
+    // Amounts and marks, drawn beside each other.
+    const marks = { meter: ['<b class="meter"><span></span></b>', '<b class="meter"></b>'], bar: ['<b class="week-bars"><b class="bar"><span></span></b></b>', '<b class="week-bars"><b class="bar"></b></b>'],
+      'chart bar': ['<b class="bars"><i></i></b>', '<b class="bars"><i data-empty></i></b>'], day: ['<b class="heatmap"><i data-mark="goal"></i></b>', '<b class="heatmap"><i></i></b>'],
+      session: ['<b class="dots"><i data-mark="done"></i></b>', '<b class="dots"><i data-mark="missed"></i></b>'], step: ['<b class="step-pips"><i class="done"></i></b>', '<b class="step-pips"><i></i></b>'] };
+    await page.evaluate(marks => {
+      const place = document.createElement('div');
+      place.id = 'marks';
+      place.innerHTML = Object.values(marks).flat().join('');
+      document.querySelector('main')!.prepend(place);
+      const looks = new CSSStyleSheet();
+      looks.replaceSync('#marks { display: flex; gap: 30px } #marks > * { flex: none; width: 40px; height: 40px; margin: 0 } #marks .week-bars { display: block } #marks .bars > i { height: 40px }');
+      document.adoptedStyleSheets.push(looks);
+    }, marks);
+    for (const [index, name] of Object.keys(marks).entries()) {
+      const mark = (at: number) => '#marks > :nth-child(' + (index * 2 + at) + ')' + ({ meter: '', bar: ' > .bar' }[name] ?? ' > i');
+      await differ('a ' + name, mark(1), mark(2), 'middle');
+    }
+  } finally {
+    await page.emulateMedia({ forcedColors: 'none' });
+    await reload(page);
+  }
+  assert.deepEqual(plain, [], 'These do not show in a contrast theme.');
+}
+
+// Everything to press is 24 pixels wide and high for the pointer. A label belongs to its box. The dots
+// under the timers are that high, and share their width.
+async function exerciseTargets(page: Page): Promise<void> {
+  const small = () => page.evaluate(() => {
+    const found = new Set<string>(), scope = document.querySelector('dialog[open]') ?? document.body;
+    for (const control of scope.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], .now-dots i')) {
+      const dot = control.matches('i'), label = (control as HTMLInputElement).labels?.[0], box = (label ?? control).getBoundingClientRect();
+      if (!box.width || control.closest('[inert], [aria-hidden=true]') && !dot) continue;
+      control.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      const at = control.getBoundingClientRect(), x = at.x + at.width / 2, y = at.y + at.height / 2;
+      for (const [dx, dy] of dot || label ? [[0, -11.5], [0, 11.5]] : [[-11.5, 0], [11.5, 0], [0, -11.5], [0, 11.5]]) {
+        const hit = document.elementFromPoint(x + dx!, y + dy!);
+        if (hit && (control.contains(hit) || label?.contains(hit))) continue;
+        found.add((control.getAttribute('aria-label') ?? (control.textContent || control.className || control.tagName)).trim().replace(/\d+/g, '#').slice(0, 40) + ' ' + Math.round(at.width) + 'x' + Math.round(at.height));
+      }
+    }
+    return [...found];
+  });
+  const found: Record<string, string[]> = {};
+  const look = async (name: string) => { await page.waitForTimeout(400); const list = await small(); if (list.length) found[name] = list; };
+  for (const title of ['Walk', 'Write']) await addHabit(page, title);
+  await look('Today');
+  await page.locator('nav .nav-item', { hasText: 'Later' }).first().click();
+  await look('Later');
+  await page.locator('nav .nav-item', { hasText: 'Today' }).first().click();
+  await page.locator('#workspace-settings').click();
+  await look('Settings');
+  await closeDialog(page);
+  assert.deepEqual(found, {});
+}
+
 /** Window sizes, page changes, finishing a task and failures, with enough tasks to make the pages long. */
 export async function exerciseInterface(browser: Browser, directory: string): Promise<void> {
   const store = await openWorkspaceStore(join(directory, 'tracker.db'));
@@ -477,7 +706,7 @@ export async function exerciseInterface(browser: Browser, directory: string): Pr
     await page.goto(server.origin, { waitUntil: 'domcontentloaded' });
     await page.locator('.day-list > li').first().waitFor();
     const failures: string[] = [];
-    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, appearance: exerciseAppearance, fonts: exerciseFonts, 'finish a task': exerciseFinish, closing: exerciseClosing, turning: exerciseTurning, loading: exerciseLoading, saving: exerciseSaving, still: exerciseStill, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
+    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, appearance: exerciseAppearance, fonts: exerciseFonts, 'finish a task': exerciseFinish, closing: exerciseClosing, turning: exerciseTurning, loading: exerciseLoading, saving: exerciseSaving, still: exerciseStill, undo: exerciseUndo, 'one control': exerciseOneControl, keyboard: exerciseKeyboard, contrast: exerciseContrast, targets: exerciseTargets, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
       try { await check(page); }
       catch (error) {
         failures.push(name + ': ' + (error instanceof Error ? error.message : String(error)));

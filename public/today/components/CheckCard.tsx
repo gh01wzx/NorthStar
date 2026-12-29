@@ -1,5 +1,4 @@
 import { t } from '../../workspace/locale.ts';
-import { useState } from 'react';
 import { motion } from 'motion/react';
 import { isHabit } from '../../../src/shared/tasks.ts';
 import type { Task, TaskResolution } from '../../../src/shared/tasks.ts';
@@ -8,7 +7,7 @@ import type { ScoringRule } from '../../../src/shared/personal.ts';
 import type { HabitInsight } from '../../../src/shared/habits.ts';
 import { dateText, frequencyLabels, startText, whenText } from '../view-options.ts';
 import type { TaskStep } from '../view-options.ts';
-import { spring } from './Animated.tsx';
+import { spring, useTicked } from './Animated.tsx';
 import { HabitTrack, VoteCount } from './HabitCard.tsx';
 import { CheckIcon, CloseIcon, MoonIcon, PencilIcon } from './Icons.tsx';
 import { DayCard, WayIn } from './DayCard.tsx';
@@ -22,7 +21,7 @@ export function CheckCard({ task, today, busy, rule, insight, star, votes, link,
   onResolve(status: TaskResolution): Promise<boolean>; onEdit?: ((task: Task) => void) | undefined;
 }) {
   // The ring closes at once; it opens again only if saving fails.
-  const [checking, setChecking] = useState(false);
+  const [checking, setChecking] = useTicked();
   const habit = isHabit(task), late = !task.frequency && task.plannedDate < today;
   const start = startText(rule), where = whenText(rule);
   async function check() {
@@ -31,14 +30,14 @@ export function CheckCard({ task, today, busy, rule, insight, star, votes, link,
   }
   return <DayCard task={task} busy={busy || checking} className={checking ? 'checking' : ''} star={star} link={link}
     earns={rule?.mode === 'complete' && rule.rate > 0 ? { text: '+' + points(rule.rate), title: t("Points when done") } : undefined}
-    ring={<label className={`step-ring check-ring ${checking ? 'done' : ''}`}>
-      <input type="checkbox" aria-label={t(habit ? 'Check in {0}' : 'Complete {0}', task.title)} checked={checking} disabled={busy || checking} onChange={() => void check()} />
-      <svg viewBox="0 0 48 48" aria-hidden="true">
+    // For the pointer. The button beside it does the same for the keyboard and for screen readers.
+    ring={<span className={`step-ring check-ring ${checking ? 'done' : ''}`} aria-hidden="true" onClick={() => { if (!busy && !checking) void check(); }}>
+      <svg viewBox="0 0 48 48">
         <circle className="track" cx="24" cy="24" r="20" />
         <motion.circle className="fill" cx="24" cy="24" r="20" initial={false} animate={{ pathLength: checking ? 1 : 0, opacity: checking ? 1 : 0 }} transition={spring} />
       </svg>
-      <span className="ring-check" aria-hidden="true"><CheckIcon /></span>
-    </label>}
+      <span className="ring-check"><CheckIcon /></span>
+    </span>}
     action={<button type="button" className="secondary-button" disabled={busy || checking} aria-label={t(habit ? 'Check in {0}' : 'Complete {0}', task.title)}
       onClick={() => void check()}>{t("Done")}</button>}
     details={<>

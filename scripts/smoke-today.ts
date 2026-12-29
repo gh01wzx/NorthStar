@@ -197,14 +197,14 @@ try {
         refreshTimer = setTimeout(() => reject(new Error('Refresh did not start.')), 10_000);
       })]);
       const staleResponse = page.waitForResponse(response => response.request() === heldRead);
-      await page.getByRole('checkbox', { name: 'Complete Finish a small task' }).click();
+      await page.getByRole('button', { name: 'Complete Finish a small task' }).click();
       await page.getByRole('status').filter({ hasText: 'Task completed.' }).waitFor();
       releaseRead();
       await (await staleResponse).finished();
       await page.evaluate(() => new Promise<void>(resolveFrame => {
         requestAnimationFrame(() => requestAnimationFrame(() => resolveFrame()));
       }));
-      assert.equal(await page.getByRole('checkbox', { name: 'Complete Finish a small task' }).count(), 0);
+      assert.equal(await page.getByRole('button', { name: 'Complete Finish a small task' }).count(), 0);
     } finally {
       if (refreshTimer) clearTimeout(refreshTimer);
       releaseRead();

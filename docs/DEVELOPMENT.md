@@ -55,6 +55,13 @@ The top of `public/today/style.css` names every text size, weight, line height, 
 
 `scripts/interface-ui.ts` checks each of these in a browser.
 
+## Keyboard and contrast themes
+
+- `public/workspace/keep-place.ts` watches the whole page. When the control with the keyboard is switched off or goes away, it finds the next place. A component needs nothing for this, as long as saving sets `data-saving` and a page has one `h1`. It moves nothing after a press with the pointer.
+- Give a second way to do the same thing, such as the ring of a card, to the pointer alone.
+- A contrast theme drops backgrounds and shadows. When a new style shows with a background what is chosen or how much there is, add it to the `forced-colors` rules at the end of its style sheet.
+- Something to press is at least 24 pixels wide and high. Where it looks smaller, an empty `::before` around it takes the press.
+
 ## Icons
 
 The app icons all show the same faceted star; change them together.

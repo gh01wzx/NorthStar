@@ -9,7 +9,7 @@ const HOLD_MS = 320;
 const HOLD_SLIP = 8;
 // Moves with the keyboard are saved together, once they pause.
 const PAUSE_MS = 600;
-const OWN_PRESS = 'input, select, textarea, label';
+const OWN_PRESS = 'input, select, textarea, label, .check-ring';
 
 interface Entry { id: string; content: ReactNode }
 
