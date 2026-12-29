@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFile } from 'node:fs/promises';
 import { chinese } from '../src/shared/zh-CN.ts';
 import { translate } from '../src/shared/translate.ts';
 import { macMenus, named } from '../src/desktop/mac-menu.ts';
@@ -29,4 +30,9 @@ test('the menu bar of a Mac follows the language of the interface and keeps what
   const items = [{ label: 'Edit', role: 'editmenu', type: 'submenu', submenu: { items: [{ label: 'Undo', role: 'undo', type: 'normal' }, { label: '', role: null, type: 'separator' }, { label: 'New in Electron', role: 'new', type: 'normal' }] } }];
   assert.deepEqual(named(items as never, say), [{ label: chinese.Edit, role: 'editmenu', submenu: [{ label: chinese.Undo, role: 'undo' }, { type: 'separator' }, { label: 'New in Electron', role: 'new' }] }]);
   assert.deepEqual(named(items as never, (source: string) => translate('en', source)).map(item => item.label), ['Edit']);
+});
+
+test('the installers carry the languages of the interface and no others', async () => {
+  const settings = JSON.parse(await readFile(new URL('../electron-builder.json', import.meta.url), 'utf8')) as { electronLanguages?: string[] };
+  assert.deepEqual(settings.electronLanguages, ['en-US', 'en-GB', 'zh-CN', 'zh-TW']);
 });
