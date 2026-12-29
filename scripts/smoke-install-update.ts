@@ -4,13 +4,15 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { restoreSnapshot } from '../src/database/backup.ts';
+import { workspaceProjects } from '../src/workspace/dispatch.ts';
 import { openWorkspaceStore } from '../src/workspace/store.ts';
 import { SCHEMA_VERSION } from '../src/database/schema.ts';
 import { localDay } from '../src/shared/calendar.ts';
+import type { CareStatus } from '../src/shared/care.ts';
 import type { TaskView } from '../src/shared/tasks.ts';
 import type { ProjectView } from '../src/shared/projects.ts';
 import { installerEnvironment, runInstallerProcess } from './installer-process.ts';
@@ -32,7 +34,9 @@ const versionOf = (file: string) => {
 const baselineVersion = versionOf(baseline), candidateVersion = versionOf(candidate);
 const root = await mkdtemp(join(tmpdir(), 'focusflow-install-update-'));
 const installation = join(root, 'installed');
-const profile = join(root, 'profile');
+// The everyday folder of the disposable machine, as the owner has it. It must not be there yet.
+const everyday = join(homedir(), 'Documents', 'tools data', 'NorthStar');
+assert.equal(existsSync(everyday), false, 'This machine already has everyday data. Stop without touching it.');
 const artifacts = resolve('artifacts', 'install-update');
 await mkdir(artifacts, { recursive: true });
 const environment: Record<string, string> = {};
@@ -40,11 +44,10 @@ for (const key of ['PATH', 'Path', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'USERP
   if (process.env[key]) environment[key] = process.env[key]!;
 }
 // NSIS invokes Windows shell/PowerShell helpers against the real hosted profile.
-// Only app processes use synthetic profile paths; credentials stay excluded.
+// The app gets synthetic app data paths and the real Documents folder; credentials stay excluded.
 const setupEnvironment = installerEnvironment(process.env);
 environment.LOCALAPPDATA = join(root, 'local');
 environment.APPDATA = join(root, 'roaming');
-environment.FOCUSFLOW_TEST_PROFILE = profile;
 environment.FOCUSFLOW_SHUTDOWN_TRACE = '1';
 await mkdir(environment.APPDATA, { recursive: true });
 const installerRuns: unknown[] = [];
@@ -52,7 +55,26 @@ const digest = async (path: string) => createHash('sha256').update(await readFil
 let application: ElectronApplication | undefined;
 let stage = 'prepare';
 const mark = (value: string) => { stage = value; console.log('INSTALL_UPDATE_STAGE: ' + value); };
-const database = join(profile, 'data', 'tracker.db');
+const database = join(everyday, 'data', 'tracker.db');
+// Every data file on this machine, apart from backups, the copy a linked Mac workspace gets, and what this test restores.
+async function dataFiles(folder: string): Promise<string[]> {
+  const found: string[] = [];
+  for (const entry of await readdir(folder, { withFileTypes: true })) {
+    const path = join(folder, entry.name);
+    if (entry.isDirectory()) { if (!['backups', 'mac-replica', 'separate-recovery'].includes(entry.name)) found.push(...await dataFiles(path)); }
+    else if (entry.name.startsWith('tracker.db') && !/-(wal|shm)$/.test(entry.name)) found.push(path);
+  }
+  return found;
+}
+// The data is in Documents/tools data/NorthStar and nowhere else, and Settings says so.
+async function checkDataPlace(page: Page) {
+  const status = await page.evaluate(async () => (await fetch('/api/care')).json()) as CareStatus;
+  assert.equal(status.dataFile.toLowerCase(), database.toLowerCase());
+  assert.equal(status.defaultData, true, 'Settings must call it the default folder.');
+  assert.deepEqual([...await dataFiles(join(homedir(), 'Documents')), ...await dataFiles(root)], [database]);
+  assert.equal(existsSync(join(everyday, 'data-location.json')), false, 'No other folder may be chosen.');
+  console.log('DATA_PLACE_VERIFIED: ' + status.dataFile);
+}
 
 async function install(installer: string) {
   assert.equal(application, undefined, 'Close the owned app before replacing its binaries.');
@@ -76,11 +98,13 @@ async function launch(version: string) {
     for (const line of lines) if (/^FOCUSFLOW_SHUTDOWN:[a-z:-]+$/.test(line)) console.log(line);
   });
   assert.equal(await application.evaluate(({ app }) => app.getVersion()), version);
-  assert.equal(await application.evaluate(({ app }) => app.getPath('userData')), profile);
+  // What the browser part of the app writes is kept apart from the data.
+  assert.equal(await application.evaluate(({ app }) => app.getPath('userData')), join(environment.LOCALAPPDATA!, 'NorthStar', 'browser', 'personal'));
   const page = await application.firstWindow({ timeout: 15000 });
   page.setDefaultTimeout(10000);
   await page.getByRole('heading', { name: 'Today', exact: true }).waitFor();
   await waitForPersonalReady(page);
+  await checkDataPlace(page);
   await checkInstalledEntry(application, installation, environment);
   return page;
 }
@@ -129,8 +153,9 @@ try {
   mark('install-baseline');
   await install(baseline);
   mark('reject-invalid-launch');
-  await checkInvalidLaunch(join(installation, 'NorthStar.exe'), environment);
-  assert.equal(existsSync(profile), false, 'Invalid launch must not create task data.');
+  const refused = join(root, 'refused');
+  await checkInvalidLaunch(join(installation, 'NorthStar.exe'), { ...environment, FOCUSFLOW_TEST_PROFILE: refused });
+  assert.equal(existsSync(refused) || existsSync(everyday), false, 'Invalid launch must not create task data.');
   mark('launch-baseline');
   let page = await launch(baselineVersion);
   const today = localDay(new Date());
@@ -153,7 +178,7 @@ try {
   assert.deepEqual(saved.projects.dependencies, [{ ticketId: dependentId, prerequisiteId }]);
   const snapshot = await post(page, '/api/tasks/backup', {}) as { name: string };
   assert.equal(basename(snapshot.name), snapshot.name);
-  const source = join(profile, 'data', 'backups', snapshot.name);
+  const source = join(everyday, 'data', 'backups', snapshot.name);
   await page.screenshot({ path: join(artifacts, 'baseline.png'), fullPage: true });
   mark('close-baseline'); await close();
   const databaseBefore = await digest(database);
@@ -173,7 +198,7 @@ try {
     // Compare the same JSON contract returned by the installed HTTP service.
     // SQLite intentionally returns null-prototype row objects.
     assert.deepEqual(JSON.parse(JSON.stringify(restored.tasks.view())) as unknown, saved.tasks);
-    assert.deepEqual(JSON.parse(JSON.stringify(restored.projects.view(projectId))) as unknown, saved.projects);
+    assert.deepEqual(JSON.parse(JSON.stringify(workspaceProjects(restored).view(projectId))) as unknown, saved.projects);
   } finally { restored.close(); }
   assert.equal(await digest(database), beforeRestore, 'Separate recovery must not alter the current database.');
   mark('reinstall-baseline-same-schema');
@@ -185,7 +210,7 @@ try {
     status: 'verified', commit: process.env.GITHUB_SHA ?? 'unknown', schema: SCHEMA_VERSION,
     baseline: { version: baselineVersion, sha256: await digest(baseline) },
     candidate: { version: candidateVersion, sha256: await digest(candidate) },
-    scope: 'Unsigned offline full-installer replacement of the same code/schema, installed shortcuts and duplicate-launch handoff, exact Personal/repeat/project/prerequisite/status data preservation, separate snapshot recovery and same-schema binary rollback.',
+    scope: 'Unsigned offline full-installer replacement of the same code/schema, installed shortcuts and duplicate-launch handoff, exact Personal/repeat/project/prerequisite/status data preservation in Documents/tools data/NorthStar, separate snapshot recovery and same-schema binary rollback.',
     unverified: 'No signed update feed, download/signature verification, SmartScreen acceptance, in-app one-click updater or cross-schema downgrade proof.',
   }, null, 2));
   console.log('INSTALL_UPDATE_VERIFIED');
