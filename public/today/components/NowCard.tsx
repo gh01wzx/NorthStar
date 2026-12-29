@@ -9,6 +9,7 @@ import { habitFace, hasRounds, nextAim, nextTier, tiersOf } from '../../../src/s
 import { startText, whenText } from '../view-options.ts';
 import { spring } from './Animated.tsx';
 import { PlayIcon } from './Icons.tsx';
+import { DialogPlace, useDialogPlace } from './ModalSheet.tsx';
 import { WayIn } from './DayCard.tsx';
 import { amountText } from '../review-text.ts';
 import type { WorkspaceTimer } from '../../../src/shared/devices.ts';
@@ -181,7 +182,7 @@ function RunningCard({ task, timer, rules, progress, busy, onCancel, onStop, usu
         {counted ? t('Stop · log 1 count') : minutesHabit ? t("Stop")
           : t(isHabit(task) ? 'Stop · check in' : 'Stop · done')}</button>
     </div>
-    {confirm && <StopDialog onClose={() => setConfirm(null)} title={task.title}>
+    <DialogPlace>{confirm && <StopDialog onClose={() => setConfirm(null)} title={task.title}>
       <form onSubmit={event => void save(event)}>
         <p className="group-note">{t('Started at {0}.', startClock)}{confirm.forgotten ? ' ' + t('The timer ran for {0}; you usually do about {1}. Change it if needed.', amountText('minutes', confirm.ran), amountText('minutes', usual(task).minutes)) : ''}</p>
         <label className="stop-amount">{t('How many minutes did you do?')}
@@ -192,19 +193,21 @@ function RunningCard({ task, timer, rules, progress, busy, onCancel, onStop, usu
           <button className="primary" disabled={busy}>{t('Confirm')}</button>
         </div>
       </form>
-    </StopDialog>}
+    </StopDialog>}</DialogPlace>
   </section>;
 }
 
 // A small window to confirm how long a timed session was. Esc goes back to timing.
 function StopDialog({ title, onClose, children }: { title: string; onClose(): void; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const present = useDialogPlace(dialog);
   useEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    return () => element?.close();
-  }, []);
-  return <dialog ref={dialog} className="sheet stop-dialog" aria-labelledby="stop-title" onCancel={event => { event.preventDefault(); onClose(); }}>
+    if (!present) return;
+    const element = dialog.current!;
+    element.showModal();
+    return () => element.close();
+  }, [present]);
+  return <dialog ref={dialog} className="sheet stop-dialog" aria-labelledby="stop-title" aria-hidden={!present || undefined} inert={!present} onCancel={event => { event.preventDefault(); onClose(); }}>
     <h2 id="stop-title">{title}</h2>
     {children}
   </dialog>;

@@ -2,7 +2,9 @@
 .workspace-nav { margin: 0 0 var(--space-16); }
 /* Settings: sections on the left, the chosen section on the right. Only the section scrolls. */
 .settings-dialog { width: min(720px, calc(var(--window-width) - 32px)); height: min(620px, calc(var(--window-height) - 48px - var(--titlebar))); }
-.settings-dialog[open] { display: flex; flex-direction: column; }
+/* The direction stays while a window closes, so nothing in it moves. */
+:is(.settings-dialog, .project-dialog) { flex-direction: column; }
+:is(.settings-dialog, .project-dialog)[open] { display: flex; }
 .settings-dialog .dialog-body { display: flex; padding: 0; overflow: hidden; }
 .settings-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 168px minmax(0, 1fr); }
 .settings-tabs { display: grid; align-content: start; gap: var(--space-2); padding: var(--space-12) var(--space-12) var(--space-16) var(--space-16); border-right: 1px solid var(--separator); }
@@ -287,7 +289,6 @@ nav[aria-label="Project list"] .nav-item { overflow-wrap: anywhere; }
 .guess-reminder .primary { min-width: 132px; min-height: 40px; margin-top: var(--space-8); }
 
 /* Windows: a step, the whole path, cutting, an idea */
-.project-dialog[open] { display: flex; flex-direction: column; }
 .dialog-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-20) var(--space-24) var(--space-24); }
 .project-dialog h3 { margin: var(--space-20) 0 var(--space-8); font-size: var(--size-body); }
 .step-form { display: grid; gap: var(--space-12); }

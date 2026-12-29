@@ -427,7 +427,7 @@ html[data-os=windows]::-webkit-scrollbar-corner, html[data-os=windows] ::-webkit
 html[data-os=windows]::-webkit-scrollbar-button, html[data-os=windows] ::-webkit-scrollbar-button { display: none; }
 html[data-os=windows] body::-webkit-scrollbar-track { margin-top: var(--titlebar); }
 /* Windows that open over the page center in the space below the title bar. */
-dialog:modal { top: var(--titlebar); }
+.sheet, .settings-dialog, .project-dialog { top: var(--titlebar); }
 ::placeholder { color: var(--hint); font-weight: var(--weight-normal); }
 
 /* Shown instead of a blank window when a page fails to draw. */

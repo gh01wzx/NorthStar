@@ -6,6 +6,7 @@ import { t } from './locale.ts';
 import { useContext, useEffect, useRef, useState } from 'react';
 import type { InterfaceSettings } from '../../src/shared/interface.ts';
 import { ProjectDialog } from '../projects/components/ProjectDialog.tsx';
+import { DialogPlace } from '../today/components/ModalSheet.tsx';
 import { InterfaceContext } from './interface-context.ts';
 import { AiFolderSettings } from './AiFolderSettings.tsx';
 import { SettingsNote } from './SettingsNote.tsx';
@@ -131,9 +132,9 @@ export function SettingsPanel({ disabled }: { disabled: boolean }) {
   if (!context) return null;
   return <>
     <button id="workspace-settings" className="nav-item" disabled={disabled} onClick={() => setOpen(true)}>{t("Settings")}</button>
-    {open && <ProjectDialog kind="settings" title={t("Settings")} locked={false} returnFocusId="workspace-settings" onClose={() => setOpen(false)}>
+    <DialogPlace>{open && <ProjectDialog kind="settings" title={t("Settings")} locked={false} returnFocusId="workspace-settings" onClose={() => setOpen(false)}>
       <SettingsBody />
-    </ProjectDialog>}
+    </ProjectDialog>}</DialogPlace>
   </>;
 }
 import { readBuild } from '../../src/client/build.ts';

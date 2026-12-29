@@ -3,6 +3,7 @@ import { findMacs, finishWindowsLink, settleWindowsChange, showWindowsBackups, s
 import { browserNotePath } from '../../src/shared/browser-workspace.ts';
 import type { WindowsReplicationStatus } from '../../src/shared/devices.ts';
 import { ProjectDialog } from '../projects/components/ProjectDialog.tsx';
+import { DialogPlace } from '../today/components/ModalSheet.tsx';
 import { t } from './locale.ts';
 
 export const windowsWorkspace = () => typeof document !== 'undefined' && document.documentElement.dataset.windowsClient === 'true';
@@ -33,9 +34,9 @@ export function WindowsConnectionSettings() {
   const [open, setOpen] = useState(false);
   return <>
     <button id="workspace-settings" type="button" className="secondary-button" onClick={() => setOpen(true)}>{t('Settings')}</button>
-    {open && <ProjectDialog kind="settings" title={t('Settings')} locked={false} returnFocusId="workspace-settings" onClose={() => setOpen(false)}>
+    <DialogPlace>{open && <ProjectDialog kind="settings" title={t('Settings')} locked={false} returnFocusId="workspace-settings" onClose={() => setOpen(false)}>
       <div className="settings-pane"><WindowsConnection /></div>
-    </ProjectDialog>}
+    </ProjectDialog>}</DialogPlace>
   </>;
 }
 

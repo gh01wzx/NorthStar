@@ -256,6 +256,62 @@ async function exerciseFonts(page: Page): Promise<void> {
   } finally { await session.detach(); await change(page, { language: 'en' }); }
 }
 
+// Follows a window from frame to frame while something happens: whether it fades, and where it and
+// its parts are.
+async function frames(page: Page, selector: string, action: () => Promise<unknown>): Promise<{ fades: boolean; layout: string }[]> {
+  const seen = page.evaluate(selector => new Promise<{ fades: boolean; layout: string }[]>(done => {
+    const rows: { fades: boolean; layout: string }[] = [], start = performance.now();
+    const look = () => {
+      const element = document.querySelector<HTMLDialogElement>(selector);
+      if (element?.offsetHeight) rows.push({ fades: !element.open && element.getAnimations().length > 0,
+        layout: [element.offsetTop, element.offsetHeight, ...[...element.children].map(part => (part as HTMLElement).offsetHeight)].join() });
+      if (performance.now() - start < 700) requestAnimationFrame(look); else done(rows);
+    };
+    look();
+  }), selector);
+  await action();
+  return seen;
+}
+
+// Every window fades out with its content still in it, takes no more clicks meanwhile, and gives the
+// keyboard back at once.
+async function exerciseClosing(page: Page): Promise<void> {
+  const nav = (name: string) => page.locator('.workspace-nav').getByRole('button', { name, exact: true });
+  const windows: Record<string, { open(): Promise<void>; selector: string }> = {
+    'New task': { selector: 'dialog.sheet:has(form)', open: () => page.getByRole('button', { name: 'New task', exact: true }).click() },
+    'Close the day': { selector: 'dialog[aria-labelledby=close-day-title]', open: () => page.locator('.day-end').getByRole('button', { name: 'Close the day', exact: true }).click() },
+    Settings: { selector: '.settings-dialog', open: () => page.locator('#workspace-settings').click() },
+    'New project': { selector: '.project-dialog', open: async () => { await nav('Projects').click(); await page.getByRole('main').getByRole('button', { name: 'New project', exact: true }).click(); } },
+    'The whole path': { selector: '.project-dialog', open: async () => { await page.locator('.home-card').first().click(); await page.getByRole('button', { name: 'The whole path', exact: true }).click(); } },
+  };
+  for (const [name, { open, selector }] of Object.entries(windows)) {
+    await open();
+    await page.waitForTimeout(450);
+    let focus = '';
+    const rows = await frames(page, selector, async () => {
+      await page.keyboard.press('Escape');
+      focus = await page.evaluate(() => document.activeElement?.closest('dialog') ? 'inside' : 'outside');
+    });
+    assert.ok(rows.some(row => row.fades), name + ' closes without fading.');
+    assert.deepEqual([...new Set(rows.map(row => row.layout))], [rows[0]!.layout], name + ' changes while it closes.');
+    await page.locator(selector).first().waitFor({ state: 'hidden', timeout: 2000 });
+    assert.equal(focus, 'outside', name + ' keeps the keyboard.');
+  }
+  await nav('Personal').click();
+  await page.locator('.day-list > li').first().waitFor();
+  // A window that opens again while the last one still fades starts anew.
+  await nav('Projects').click();
+  const add = page.getByRole('main').getByRole('button', { name: 'New project', exact: true });
+  await add.click();
+  await dialog(page).getByRole('textbox').fill('Not wanted');
+  await page.keyboard.press('Escape');
+  await add.click();
+  assert.equal(await dialog(page).getByRole('textbox').inputValue(), '');
+  await closeDialog(page);
+  await nav('Personal').click();
+  await page.locator('.day-list > li').first().waitFor();
+}
+
 /** Window sizes, page changes, finishing a task and failures, with enough tasks to make the pages long. */
 export async function exerciseInterface(browser: Browser, directory: string): Promise<void> {
   const store = await openWorkspaceStore(join(directory, 'tracker.db'));
@@ -276,7 +332,7 @@ export async function exerciseInterface(browser: Browser, directory: string): Pr
     await page.goto(server.origin, { waitUntil: 'domcontentloaded' });
     await page.locator('.day-list > li').first().waitFor();
     const failures: string[] = [];
-    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, appearance: exerciseAppearance, fonts: exerciseFonts, 'finish a task': exerciseFinish, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
+    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, appearance: exerciseAppearance, fonts: exerciseFonts, 'finish a task': exerciseFinish, closing: exerciseClosing, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
       try { await check(page); }
       catch (error) {
         failures.push(name + ': ' + (error instanceof Error ? error.message : String(error)));

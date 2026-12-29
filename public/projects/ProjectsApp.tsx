@@ -3,6 +3,7 @@ import { useLayoutEffect, useState } from 'react';
 import { WorkspaceShell } from '../workspace/WorkspaceShell.tsx';
 import type { Destination, WorkspaceProps } from '../workspace/WorkspaceShell.tsx';
 import { ProjectDialog } from './components/ProjectDialog.tsx';
+import { DialogPlace } from '../today/components/ModalSheet.tsx';
 import { ProjectNavigation } from './components/ProjectNavigation.tsx';
 import { ProjectHome } from './ProjectHome.tsx';
 import { ProjectPage } from './ProjectPage.tsx';
@@ -23,7 +24,7 @@ export function ProjectsApp({ start, ...props }: WorkspaceProps & { start?: Dest
     {page ? <SelfPages key={page} {...props} page={page} onHome={home} onPage={setPage} onProject={open} onNewProject={() => setCreating(true)} />
       : destination ? <OneProject key={destination.projectId} {...props} destination={destination} onProject={open} onHome={home} onPage={setPage} onNewProject={() => setCreating(true)} />
       : <ProjectHome {...props} onPage={setPage} onProject={open} onNewProject={() => setCreating(true)} />}
-    {creating && <NewProject onClose={() => setCreating(false)} onMade={id => { setCreating(false); open(id); }} />}
+    <DialogPlace>{creating && <NewProject onClose={() => setCreating(false)} onMade={id => { setCreating(false); open(id); }} />}</DialogPlace>
   </>;
 }
 

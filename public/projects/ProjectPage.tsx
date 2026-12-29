@@ -28,6 +28,7 @@ import { StepWindow } from './components/StepWindow.tsx';
 import { decisionText, hoursText, resultLines } from './book-text.ts';
 import { PersonaTags } from './components/PersonaTags.tsx';
 import { ProjectDialog } from './components/ProjectDialog.tsx';
+import { DialogPlace } from '../today/components/ModalSheet.tsx';
 import { Quiet } from './components/Quiet.tsx';
 import { projectClient as client } from './useProject.ts';
 import type { ProjectController } from './useProject.ts';
@@ -129,11 +130,11 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onPerso
     </section>}
     <div className="feedback-row"><p className="feedback" role="status" aria-live="polite">{!open && t(state.message)}</p></div>
     {last && !open && !asking && <FeelingLine key={last.id} view={view} step={last} state={state} onClose={() => setLast(null)} onUndo={() => void state.run(() => client.setStatus(last.id, 'backlog')).then(saved => { if (saved) setLast(null); })} />}
-    {guessed && <ProjectDialog title={t('All of this is a guess')} onClose={() => setGuessed(false)}><div className="guess-reminder">
+    <DialogPlace>{guessed && <ProjectDialog title={t('All of this is a guess')} onClose={() => setGuessed(false)}><div className="guess-reminder">
       <p className="guess-truth">{t('Only doing it will tell.')}</p>
       <p>{t('What you wrote is your guess and your idea of how things are. How it will really go, you do not know yet.')}</p>
       <button type="button" className="primary" onClick={() => setGuessed(false)}>{t('Begin')}</button>
-    </div></ProjectDialog>}
+    </div></ProjectDialog>}</DialogPlace>
     {questions ? <BookQuestions key={project.id} view={view} state={state} today={today} onClose={view.milestones.length ? () => ask(null) : undefined} onLocked={() => setGuessed(true)} />
       : !view.milestones.length ? <RouteQuestions view={view} state={state} />
       : asking === 'gate' ? <GateQuestions view={view} stage={now || place.waiting.length || !steps.length ? null : stage} today={today} state={state} onClose={() => ask(null)} onDecided={decided} />
@@ -178,11 +179,13 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onPerso
       </div>
     </>}
 
-    {open?.window === 'settings' && <ProjectSettingsWindow project={project} view={view} state={state} onRepository={setRepository} onDeleted={onHome} onClose={close} />}
-    {open?.window === 'map' && <MapWindow view={view} state={state} coding={project.coding} onStep={item => show({ window: 'step', id: item.id })} onClose={close} />}
-    {open?.window === 'idea' && <IdeaWindow view={view} state={state} onClose={close} />}
-    {open?.window === 'add' && stage && <StepsWindow view={view} stage={stage} step={null} state={state} onClose={close} />}
-    {open?.window === 'cut' && step && <StepsWindow view={view} stage={view.milestones.find(item => item.id === step.milestoneId)!} step={step} state={state} onClose={close} />}
+    <DialogPlace>
+    {open?.window === 'settings' && <ProjectSettingsWindow key="settings" project={project} view={view} state={state} onRepository={setRepository} onDeleted={onHome} onClose={close} />}
+    {open?.window === 'map' && <MapWindow key="map" view={view} state={state} coding={project.coding} onStep={item => show({ window: 'step', id: item.id })} onClose={close} />}
+    {open?.window === 'idea' && <IdeaWindow key="idea" view={view} state={state} onClose={close} />}
+    {open?.window === 'add' && stage && <StepsWindow key="add" view={view} stage={stage} step={null} state={state} onClose={close} />}
+    {open?.window === 'cut' && step && <StepsWindow key="cut" view={view} stage={view.milestones.find(item => item.id === step.milestoneId)!} step={step} state={state} onClose={close} />}
     {open?.window === 'step' && step && <StepWindow key={step.id} view={view} step={step} state={state} coding={project.coding} repository={repository} onDone={edit => finish(step, edit)} onVisit={item => show({ window: 'step', id: item.id })} onClose={close} />}
+    </DialogPlace>
   </main></MotionConfig>;
 }

@@ -1,6 +1,7 @@
 import { t } from '../../workspace/locale.ts';
 import { useState } from 'react';
 import { ProjectDialog } from './ProjectDialog.tsx';
+import { DialogPlace } from '../../today/components/ModalSheet.tsx';
 import { usePublicationController } from '../usePublicationController.ts';
 import { issueBody, issueTitle } from '../../../src/shared/publication.ts';
 
@@ -19,7 +20,7 @@ export function PublicationPanel({ projectId, ticketId, disabled, onOpenChange, 
   const close = () => { setOpen(false); setConfirmed(false); onOpenChange(false); };
   return <>
     <button id={buttonId} type="button" className="secondary-button" disabled={disabled} onClick={() => { setOpen(true); onOpenChange(true); }}>{t("Send to GitHub")}</button>
-    {open && <ProjectDialog title={t("Send to GitHub")} locked={state.busy} onClose={close} returnFocusId={buttonId}>
+    <DialogPlace>{open && <ProjectDialog title={t("Send to GitHub")} locked={state.busy} onClose={close} returnFocusId={buttonId}>
       {state.error ? <div role="alert" className="error">{t(state.error)}
         <button type="button" disabled={working} onClick={() => void state.preview()}>{t("Retry")}</button></div>
         : <p role="status" className="feedback">{t(state.state?.message ?? 'Preparing the text.')}</p>}
@@ -41,6 +42,6 @@ export function PublicationPanel({ projectId, ticketId, disabled, onOpenChange, 
           </div>
         </>}
       </section>}
-    </ProjectDialog>}
+    </ProjectDialog>}</DialogPlace>
   </>;
 }

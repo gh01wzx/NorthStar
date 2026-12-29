@@ -11,6 +11,7 @@ import { WEEKDAYS } from '../../../src/shared/weekdays.ts';
 import { HABIT_LIMIT, tiersOf } from '../../../src/shared/habits.ts';
 import { cueText, dateText, frequencyLabels } from '../view-options.ts';
 import { WeekdayPicker } from './WeekdayPicker.tsx';
+import { whenClosed } from './ModalSheet.tsx';
 import { CloseIcon, PencilIcon } from './Icons.tsx';
 
 type Kind = 'once' | 'repeat' | 'checkoff';
@@ -71,11 +72,13 @@ export function TaskSheet(props: SheetProps) {
       }
       return;
     }
-    if (element?.open) element.close();
-    const timer = setTimeout(() => setLast(null), 320);
-    return () => clearTimeout(timer);
+    if (!element?.open) return;
+    element.close();
+    let current = true;
+    whenClosed(element, () => { if (current) setLast(null); });
+    return () => { current = false; };
   }, [props.request]);
-  return <dialog ref={dialog} className="sheet" aria-labelledby="sheet-title"
+  return <dialog ref={dialog} className="sheet" aria-labelledby="sheet-title" aria-hidden={!props.request || undefined} inert={!props.request}
     onCancel={event => { event.preventDefault(); if (!props.busy) props.onClose(); }}>
     {current && <SheetForm key={current.id} {...props} request={current} />}
   </dialog>;
