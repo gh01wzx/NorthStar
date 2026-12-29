@@ -477,6 +477,81 @@ async function exerciseOneControl(page: Page): Promise<void> {
   await cards.filter({ hasText: first }).first().waitFor();
 }
 
+async function addHabit(page: Page, title: string): Promise<void> {
+  assert.equal(await page.evaluate(async draft => (await fetch('/api/recurrences', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft) })).status,
+    { title, plannedDate: localDay(new Date()), frequency: 'daily', category: 'habit', mode: 'minutes', unit: 'minutes', plan: { cue: '', identity: '', time: '', place: '', starter: '', bundle: '', rate: 100, target: 20 } }), 201);
+  await reload(page);
+}
+// The keyboard stays with what was pressed. When that is gone, it goes to what opened it, to the next
+// thing on the page or to the title of a new page. A mouse moves nothing.
+async function exerciseKeyboard(page: Page): Promise<void> {
+  const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true }).first();
+  // As somebody who presses Tab until they are there.
+  const reach = async (target: Locator) => { await page.keyboard.press('Tab'); await target.focus(); };
+  const press = async (target: Locator, expected: string, key = 'Enter') => {
+    const name = await target.evaluate(element => element.getAttribute('aria-label') ?? element.textContent ?? '');
+    await reach(target);
+    await page.keyboard.press(key);
+    let now = '';
+    for (const end = Date.now() + 4000; Date.now() < end; await page.waitForTimeout(50)) {
+      now = await holder(page);
+      if (now === expected && !await page.locator('[data-saving]').count()) break;
+    }
+    assert.equal(now, expected, 'After ' + name);
+  };
+  const cards = page.locator('.day-list > li'), title = (index: number) => cards.nth(index).locator('.task-title').innerText();
+  const all = await cards.count(), [first, second, third] = [await title(0), await title(1), await title(2)];
+  // The star moves its card to the top and back.
+  await press(button('Focus on ' + second + ' today'), 'Focus on ' + second + ' today');
+  assert.equal(await title(0), second);
+  await press(button('Focus on ' + second + ' today'), 'Focus on ' + second + ' today');
+  await press(button('Complete ' + first), 'card: ' + second);
+  await press(button('Undo completing ' + first), 'Tasks ' + all);
+  // A key that is still held does not press what comes next.
+  await reach(button('Focus on ' + second + ' today'));
+  await page.keyboard.down('Enter');
+  await page.locator('[data-saving]').waitFor({ state: 'attached' }).catch(() => {});
+  await page.locator('[data-saving]').waitFor({ state: 'detached' });
+  await page.waitForTimeout(200);
+  for (let i = 0; i < 3; i++) { await page.keyboard.down('Enter'); await page.waitForTimeout(60); }
+  await page.keyboard.up('Enter');
+  assert.equal(await button('Focus on ' + second + ' today').getAttribute('aria-pressed'), 'true');
+  await press(button('Focus on ' + second + ' today'), 'Focus on ' + second + ' today');
+  // With the mouse the page keeps nothing pressed, as before.
+  await cards.filter({ hasText: third }).locator('.check-ring').click();
+  await page.getByRole('status').filter({ hasText: 'Task completed.' }).waitFor();
+  await cards.filter({ hasText: third }).waitFor({ state: 'detached' });
+  await page.waitForTimeout(200);
+  assert.equal(await holder(page), '');
+  await button('Undo completing ' + third).click();
+  await cards.filter({ hasText: third }).first().waitFor();
+  // A row of Later, and the side bar.
+  await press(page.locator('nav .nav-item', { hasText: 'Later' }), await page.locator('nav .nav-item', { hasText: 'Later' }).innerText().then(text => text.replace(/\s+/g, ' ').trim()));
+  const rows = page.locator('.task-list > li'), next = await rows.nth(1).locator('.task-title').innerText();
+  await press(rows.nth(0).getByRole('checkbox'), 'card: ' + next, 'Space');
+  // What lets go of the keyboard on purpose does not get it back.
+  await reach(button('New task'));
+  await page.evaluate(() => { (document.activeElement as HTMLElement).blur(); document.body.append(document.createElement('i')); });
+  await page.waitForTimeout(200);
+  assert.equal(await holder(page), '');
+  await press(button('Projects'), 'Projects');
+  // A page that was opened from a page starts at its title.
+  await press(button('Open A film of twenty minutes'), 'A film of twenty minutes');
+  await press(button('Another way it may fail'), 'It may die here');
+  await press(button('Cancel'), 'Another way it may fail');
+  await press(button('The book'), 'A film of twenty minutes');
+  await press(button('Personas'), 'Personas');
+  await press(button('Personal'), 'Personal');
+  // An amount: the form closes and leaves the keyboard on what opened it.
+  await addHabit(page, 'Read');
+  await press(button('Record Read'), 'Other amount');
+  await press(page.locator('.log-panel .chip').first(), 'Record Read');
+  await press(button('Record Read'), 'Other amount');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  assert.equal(await holder(page), 'Record Read');
+}
+
 /** Window sizes, page changes, finishing a task and failures, with enough tasks to make the pages long. */
 export async function exerciseInterface(browser: Browser, directory: string): Promise<void> {
   const store = await openWorkspaceStore(join(directory, 'tracker.db'));
@@ -497,7 +572,7 @@ export async function exerciseInterface(browser: Browser, directory: string): Pr
     await page.goto(server.origin, { waitUntil: 'domcontentloaded' });
     await page.locator('.day-list > li').first().waitFor();
     const failures: string[] = [];
-    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, appearance: exerciseAppearance, fonts: exerciseFonts, 'finish a task': exerciseFinish, closing: exerciseClosing, turning: exerciseTurning, loading: exerciseLoading, saving: exerciseSaving, still: exerciseStill, 'one control': exerciseOneControl, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
+    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, appearance: exerciseAppearance, fonts: exerciseFonts, 'finish a task': exerciseFinish, closing: exerciseClosing, turning: exerciseTurning, loading: exerciseLoading, saving: exerciseSaving, still: exerciseStill, 'one control': exerciseOneControl, keyboard: exerciseKeyboard, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
       try { await check(page); }
       catch (error) {
         failures.push(name + ': ' + (error instanceof Error ? error.message : String(error)));
