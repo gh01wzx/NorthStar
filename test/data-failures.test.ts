@@ -6,10 +6,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openWorkspaceStore } from '../src/workspace/store.ts';
 import { startWorkspaceServer } from '../src/workspace/server.ts';
+import { desktopReminders } from '../src/workspace/reminders.ts';
 import { UnreadableDataError, unreadableText } from '../src/database/unreadable-data.ts';
 import { HELD_MESSAGE } from '../src/database/sqlite-codes.ts';
 import { localDay } from '../src/shared/calendar.ts';
 import { translate } from '../src/shared/translate.ts';
+import type { TaskView } from '../src/shared/tasks.ts';
 
 async function folder(t: test.TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'focusflow-data-failure-'));
@@ -80,6 +82,55 @@ test('a data file held by another program says so, at the start and while saving
     other.exec('ROLLBACK');
     assert.equal((await add()).status, 201, 'Everything works again once the file is free.');
   } finally { other.close(); await server.close(); }
+});
+
+test('the app keeps working while another program holds the data file, and saves once it is free', async t => {
+  const { root, path } = await folder(t);
+  const server = await startWorkspaceServer({ dataDirectory: root });
+  const other = new DatabaseSync(path);
+  const headers = { 'Content-Type': 'application/json', Origin: server.origin };
+  const add = (title: string) => fetch(server.origin + '/api/tasks', { method: 'POST', headers, body: JSON.stringify({ title, frequency: 'none', plannedDate: localDay(new Date()) }) });
+  const backup = () => fetch(server.origin + '/api/tasks/backup', { method: 'POST', headers, body: '{}' });
+  // The longest time in which nothing else in this process could run.
+  let stop = 0, last = performance.now();
+  const beat = setInterval(() => { const now = performance.now(); stop = Math.max(stop, now - last); last = now; }, 10);
+  try {
+    // Unsaved edits, a reader, and full control: each holds the file in its own way.
+    for (const hold of ['BEGIN IMMEDIATE', 'BEGIN; SELECT * FROM tasks', 'BEGIN EXCLUSIVE']) {
+      other.exec(hold);
+      if (hold.includes('SELECT')) other.prepare('SELECT * FROM tasks').all();
+      const work = [add(hold), backup(), ...hold === 'BEGIN EXCLUSIVE' ? [fetch(server.origin + '/api/tasks')] : []];
+      await new Promise(resolve => setTimeout(resolve, 600));
+      other.exec('ROLLBACK');
+      assert.deepEqual((await Promise.all(work)).map(reply => reply.status), [201, 201, 200].slice(0, work.length), hold);
+    }
+    const { due } = await (await fetch(server.origin + '/api/tasks')).json() as TaskView;
+    assert.equal(due.length, 3, 'Each task was saved once.');
+    assert.ok(stop < 400, `The process stood still for ${Math.round(stop)} ms.`);
+  } finally { clearInterval(beat); other.close(); await server.close(); }
+});
+
+test('a reminder check that cannot read the data waits for the next one', async t => {
+  const { root } = await folder(t);
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  let held = true;
+  const sent: string[] = [];
+  const read = () => { if (held) throw new Error('database is locked'); return true; };
+  const habit = { id: 'a', title: 'Read', time: '', starter: '', open: true };
+  // The wait may end and the file be taken again at once, so both can fail.
+  for (const free of [async () => { read(); }, async () => {}]) {
+    held = true; sent.length = 0;
+    const stop = desktopReminders(await mkdtemp(join(root, 'reminders-')), () => new Date(2026, 11, 29, 20, 30), free, read,
+      () => ({ today: '2026-12-29', paused: false, habits: [habit] }), () => 'en', title => { sent.push(title); return true; });
+    t.mock.timers.tick(3000);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(sent, []);
+    held = false;
+    t.mock.timers.tick(60_000);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(sent.length, 1);
+    stop();
+  }
 });
 
 test('every message about the data file has a Chinese translation', () => {

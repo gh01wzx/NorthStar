@@ -9,7 +9,7 @@ type Due = { today: string; paused: boolean; habits: ReminderHabit[] };
 type Notify = (title: string, body: string) => boolean;
 const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 
-export function desktopReminders(profile: string, clock: () => Date, enabled: () => boolean,
+export function desktopReminders(profile: string, clock: () => Date, free: () => Promise<void>, enabled: () => boolean,
   due: () => Due, language: () => string, notify?: Notify) {
   if (!notify) return () => {};
   const path = join(profile, 'reminder-receipts.json');
@@ -20,9 +20,10 @@ export function desktopReminders(profile: string, clock: () => Date, enabled: ()
       day = previous.day; sent = new Set(previous.keys.filter(key => typeof key === 'string'));
     }
   } catch { /* This may be the first time reminders have run. */ }
-  function check() {
-    if (!enabled()) return;
+  async function check() {
     try {
+      await free();
+      if (stopped || !enabled()) return;
       const current = due(), date = clock();
       if (current.paused) return;
       if (current.today !== day) { day = current.today; sent = new Set(); }
@@ -43,7 +44,8 @@ export function desktopReminders(profile: string, clock: () => Date, enabled: ()
         t('A two-minute check-in keeps the chain. Close the day when you are ready.'));
     } catch { /* Retry delivery on the next clock check. A submitted reminder stays marked in memory. */ }
   }
-  const first = setTimeout(check, 3000), timer = setInterval(check, 60_000);
+  let stopped = false;
+  const first = setTimeout(() => void check(), 3000), timer = setInterval(() => void check(), 60_000);
   first.unref(); timer.unref();
-  return () => { clearTimeout(first); clearInterval(timer); };
+  return () => { stopped = true; clearTimeout(first); clearInterval(timer); };
 }

@@ -7,6 +7,7 @@ import type { Snapshot } from '../database/backup.ts';
 import { DATA_FILE, DataFileError, IMPORT_FILE, copyDataFile, inspectDataFile, keepLocalCare, setAside } from '../database/data-file.ts';
 import { toCsv } from '../database/export.ts';
 import { SCHEMA_VERSION } from '../database/schema.ts';
+import { heldByOther } from '../database/sqlite-codes.ts';
 import { localDay } from '../shared/calendar.ts';
 import type { BackupMode, CareStatus, DataImport, DataMove } from '../shared/care.ts';
 
@@ -33,6 +34,7 @@ export interface DesktopHooks {
 }
 
 interface CareStore {
+  whenFree(use: 'read' | 'write'): Promise<void>;
   snapshot(name?: string): Promise<Snapshot>;
   backupDirectory: string;
   exportTables(): Record<string, unknown[]>;
@@ -126,7 +128,9 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
     if ((typeof record.backupError === 'string' ? record.backupError : '') === message) return;
     store.saveCareSettings({ ...record, backupError: message });
   }
-  function failedBackup() {
+  function failedBackup(error: unknown) {
+    // While another program holds the file, the message cannot be saved in it either.
+    if (heldByOther(error)) { folderError = BACKUP_ERROR; return; }
     try { backupError(BACKUP_ERROR); }
     catch { console.error(BACKUP_ERROR); }
   }
@@ -135,7 +139,7 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
     try {
       snapshot = await store.snapshot(PREFIX + localDay(clock()));
       await pruneSnapshots(store.backupDirectory, PREFIX, KEPT_BACKUPS, verified);
-    } catch (error) { failedBackup(); throw error; }
+    } catch (error) { failedBackup(error); throw error; }
     await copyToBackupFolder(snapshot);
   }
   async function copyToBackupFolder(snapshot: Snapshot): Promise<void> {
@@ -168,7 +172,7 @@ export function createDataCare(store: CareStore, paths: { data: string; exports:
     status,
     reminders: () => settings().reminders,
     schedule(enabled = () => true) {
-      const run = () => { if (enabled()) void serial(daily).catch(failedBackup); };
+      const run = () => { if (enabled()) void serial(async () => { await store.whenFree('write'); await daily(); }).catch(failedBackup); };
       const first = setTimeout(run, 5000), hourly = setInterval(run, 3_600_000);
       first.unref?.(); hourly.unref?.();
       timers.push(first, hourly);
