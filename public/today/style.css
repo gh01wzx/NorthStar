@@ -127,6 +127,8 @@
 }
 :root:lang(en) { --label-tracking: .05em; --label-case: uppercase; }
 * { box-sizing: border-box; }
+/* The scroll bar always has its place, so a long page and a short one start at the same left edge. */
+html { scrollbar-gutter: stable; }
 body {
   margin: 0;
   min-height: var(--window-height);
