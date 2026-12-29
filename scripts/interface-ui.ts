@@ -71,7 +71,8 @@ async function exercisePageTop(page: Page): Promise<void> {
 // The animation needs one empty style element. Any other inline style stays blocked.
 async function exerciseFinish(page: Page): Promise<void> {
   const blocked: string[] = [];
-  page.on('console', message => { if (message.type() === 'error') blocked.push(message.text()); });
+  // Edge and Chrome also report a missing /favicon.ico there, which is not about styles.
+  page.on('console', message => { if (/Content Security Policy/i.test(message.text())) blocked.push(message.text()); });
   const heights = page.evaluate(() => new Promise<number[]>(resolve => {
     const start = performance.now(), found: number[] = [];
     const look = () => {
