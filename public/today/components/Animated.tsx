@@ -1,10 +1,17 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode, Ref } from 'react';
 import { motion, useIsPresent, useMotionValue, useSpring, useTransform } from 'motion/react';
 import type { Transition } from 'motion/react';
 import { still } from '../../workspace/motion.ts';
 
 // One spring for the whole Personal workspace: quick to settle, with a slight natural overshoot.
+// Whether a box was just ticked. A row that is taken back before it is gone can be ticked again.
+export function useTicked(): [boolean, (value: boolean) => void] {
+  const [ticked, setTicked] = useState(false), present = useIsPresent();
+  useEffect(() => { if (present) setTicked(false); }, [present]);
+  return [ticked, setTicked];
+}
+
 export const spring: Transition = { type: 'spring', stiffness: 520, damping: 38, mass: 0.9 };
 
 // A list row that fades in, and fades out while the rest of the list slides into place.

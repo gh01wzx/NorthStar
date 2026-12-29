@@ -1,5 +1,4 @@
 import { t } from '../../workspace/locale.ts';
-import { useState } from 'react';
 import { motion } from 'motion/react';
 import { isHabit } from '../../../src/shared/tasks.ts';
 import type { Task, TaskResolution } from '../../../src/shared/tasks.ts';
@@ -8,7 +7,7 @@ import type { ScoringRule } from '../../../src/shared/personal.ts';
 import type { HabitInsight } from '../../../src/shared/habits.ts';
 import { dateText, frequencyLabels, startText, whenText } from '../view-options.ts';
 import type { TaskStep } from '../view-options.ts';
-import { spring } from './Animated.tsx';
+import { spring, useTicked } from './Animated.tsx';
 import { HabitTrack, VoteCount } from './HabitCard.tsx';
 import { CheckIcon, CloseIcon, MoonIcon, PencilIcon } from './Icons.tsx';
 import { DayCard, WayIn } from './DayCard.tsx';
@@ -22,7 +21,7 @@ export function CheckCard({ task, today, busy, rule, insight, star, votes, link,
   onResolve(status: TaskResolution): Promise<boolean>; onEdit?: ((task: Task) => void) | undefined;
 }) {
   // The ring closes at once; it opens again only if saving fails.
-  const [checking, setChecking] = useState(false);
+  const [checking, setChecking] = useTicked();
   const habit = isHabit(task), late = !task.frequency && task.plannedDate < today;
   const start = startText(rule), where = whenText(rule);
   async function check() {

@@ -458,6 +458,21 @@ async function exerciseStill(page: Page): Promise<void> {
   await change(page, { reducedMotion: false });
 }
 
+// A task that is taken back before its card is gone can be finished again.
+async function exerciseUndo(page: Page): Promise<void> {
+  const back = await page.evaluate(async () => {
+    const wait = (time: number) => new Promise(resolve => setTimeout(resolve, time));
+    const card = document.querySelector<HTMLElement>('.day-card')!, name = card.getAttribute('aria-label')!;
+    const done = (within: Element) => within.querySelector<HTMLButtonElement>('.day-card-end .secondary-button')!;
+    done(card).click();
+    for (let left = 400, undo; left && !(undo = document.querySelector<HTMLButtonElement>('[aria-label="Undo completing ' + name + '"]:not(:disabled)'), undo?.click(), undo); left--) await wait(5);
+    await wait(800);
+    const again = [...document.querySelectorAll('.day-card')].find(item => item.getAttribute('aria-label') === name)!;
+    return { name, off: done(again).disabled, checked: again.classList.contains('checking') };
+  });
+  assert.deepEqual(back, { name: back.name, off: false, checked: false });
+}
+
 // Where the keyboard is: the name of what has it, or '' when the page has lost it.
 const holder = (page: Page) => page.evaluate(() => {
   const element = document.activeElement;
@@ -473,8 +488,10 @@ async function exerciseOneControl(page: Page): Promise<void> {
   assert.deepEqual(stops, ['card: ' + first, first, 'Focus on ' + first + ' today', 'Complete ' + first, second]);
   await cards.first().locator('.check-ring').click();
   await page.getByRole('status').filter({ hasText: 'Task completed.' }).waitFor();
+  const card = cards.filter({ has: page.getByText(first, { exact: true }) });
+  await card.waitFor({ state: 'detached' });
   await page.getByRole('button', { name: 'Undo completing ' + first, exact: true }).click();
-  await cards.filter({ hasText: first }).first().waitFor();
+  await card.waitFor();
 }
 
 async function addHabit(page: Page, title: string): Promise<void> {
@@ -487,7 +504,11 @@ async function addHabit(page: Page, title: string): Promise<void> {
 async function exerciseKeyboard(page: Page): Promise<void> {
   const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true }).first();
   // As somebody who presses Tab until they are there.
-  const reach = async (target: Locator) => { await page.keyboard.press('Tab'); await target.focus(); };
+  const reach = async (target: Locator) => {
+    await page.keyboard.press('Tab');
+    await target.focus();
+    assert.ok(await target.evaluate(element => element === document.activeElement), 'The keyboard does not reach ' + target);
+  };
   const press = async (target: Locator, expected: string, key = 'Enter') => {
     const name = await target.evaluate(element => element.getAttribute('aria-label') ?? element.textContent ?? '');
     await reach(target);
@@ -518,13 +539,14 @@ async function exerciseKeyboard(page: Page): Promise<void> {
   assert.equal(await button('Focus on ' + second + ' today').getAttribute('aria-pressed'), 'true');
   await press(button('Focus on ' + second + ' today'), 'Focus on ' + second + ' today');
   // With the mouse the page keeps nothing pressed, as before.
-  await cards.filter({ hasText: third }).locator('.check-ring').click();
+  const other = cards.filter({ has: page.getByText(third, { exact: true }) });
+  await other.locator('.check-ring').click();
   await page.getByRole('status').filter({ hasText: 'Task completed.' }).waitFor();
-  await cards.filter({ hasText: third }).waitFor({ state: 'detached' });
+  await other.waitFor({ state: 'detached' });
   await page.waitForTimeout(200);
   assert.equal(await holder(page), '');
   await button('Undo completing ' + third).click();
-  await cards.filter({ hasText: third }).first().waitFor();
+  await other.waitFor();
   // A row of Later, and the side bar.
   await press(page.locator('nav .nav-item', { hasText: 'Later' }), await page.locator('nav .nav-item', { hasText: 'Later' }).innerText().then(text => text.replace(/\s+/g, ' ').trim()));
   const rows = page.locator('.task-list > li'), next = await rows.nth(1).locator('.task-title').innerText();
@@ -673,7 +695,7 @@ export async function exerciseInterface(browser: Browser, directory: string): Pr
     await page.goto(server.origin, { waitUntil: 'domcontentloaded' });
     await page.locator('.day-list > li').first().waitFor();
     const failures: string[] = [];
-    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, appearance: exerciseAppearance, fonts: exerciseFonts, 'finish a task': exerciseFinish, closing: exerciseClosing, turning: exerciseTurning, loading: exerciseLoading, saving: exerciseSaving, still: exerciseStill, 'one control': exerciseOneControl, keyboard: exerciseKeyboard, contrast: exerciseContrast, targets: exerciseTargets, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
+    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, appearance: exerciseAppearance, fonts: exerciseFonts, 'finish a task': exerciseFinish, closing: exerciseClosing, turning: exerciseTurning, loading: exerciseLoading, saving: exerciseSaving, still: exerciseStill, undo: exerciseUndo, 'one control': exerciseOneControl, keyboard: exerciseKeyboard, contrast: exerciseContrast, targets: exerciseTargets, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
       try { await check(page); }
       catch (error) {
         failures.push(name + ': ' + (error instanceof Error ? error.message : String(error)));
