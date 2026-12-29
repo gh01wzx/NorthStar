@@ -16,6 +16,7 @@ import { Facts, PasteBox } from './AiHelp.tsx';
 import { AnswerView } from './AnswerView.tsx';
 import { PersonaTags } from './PersonaTags.tsx';
 import { ProjectDialog } from './ProjectDialog.tsx';
+import { DialogPlace } from '../../today/components/ModalSheet.tsx';
 
 // The whole book on one page: the questions as they were locked, what happened, the effort, the review.
 export function BookPage({ view, today, state, onPersonas, onClose }: { view: ProjectView; today: string; state: ProjectController; onPersonas(): void; onClose(): void }) {
@@ -85,7 +86,7 @@ export function BookPage({ view, today, state, onPersonas, onClose }: { view: Pr
       {entryLines(view, entry).map((line, index) => <p key={index}>{line}</p>)}</section>)}
     {of('analysis').map(entry => <section key={entry.id} className="book-part glass" aria-label={t('What AI made of it')}><h2>{t('What AI made of it')}<span>{dayOf(entry.at)}</span>{removable(entry)}</h2>
       <pre className="analysis">{entryLines(view, entry).join('')}</pre></section>)}
-    {asking && <AnalysisWindow view={view} today={today} trail={trail} state={state} onClose={() => setAsking(false)} />}
+    <DialogPlace>{asking && <AnalysisWindow view={view} today={today} trail={trail} state={state} onClose={() => setAsking(false)} />}</DialogPlace>
   </main>;
 }
 

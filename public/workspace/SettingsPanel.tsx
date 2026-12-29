@@ -6,6 +6,7 @@ import { t } from './locale.ts';
 import { useContext, useEffect, useRef, useState } from 'react';
 import type { InterfaceSettings } from '../../src/shared/interface.ts';
 import { ProjectDialog } from '../projects/components/ProjectDialog.tsx';
+import { DialogPlace } from '../today/components/ModalSheet.tsx';
 import { InterfaceContext } from './interface-context.ts';
 import { AiFolderSettings } from './AiFolderSettings.tsx';
 import { SettingsNote } from './SettingsNote.tsx';
@@ -117,7 +118,7 @@ function SettingsBody() {
           document.getElementById('settings-tab-' + next.key)?.focus();
         }}>{t(item.label)}</button>)}
     </div>
-    <div className="settings-pane" id="settings-pane" role="tabpanel" aria-labelledby={'settings-tab-' + section}>
+    <div className="settings-pane" data-saving={care.busy || undefined} id="settings-pane" role="tabpanel" aria-labelledby={'settings-tab-' + section}>
       {section === 'general' ? context.readError ? readError : <GeneralSettings settings={context.settings} save={context.save} />
         : section === 'reminders' ? <ReminderSettings care={care} /> : section === 'devices' ? windows ? <WindowsConnection /> : browser ? <BrowserDevices /> : <DeviceSettings />
           : <><DataSettings care={care} /><AiFolderSettings /></>}
@@ -131,9 +132,9 @@ export function SettingsPanel({ disabled }: { disabled: boolean }) {
   if (!context) return null;
   return <>
     <button id="workspace-settings" className="nav-item" disabled={disabled} onClick={() => setOpen(true)}>{t("Settings")}</button>
-    {open && <ProjectDialog kind="settings" title={t("Settings")} locked={false} returnFocusId="workspace-settings" onClose={() => setOpen(false)}>
+    <DialogPlace>{open && <ProjectDialog kind="settings" title={t("Settings")} locked={false} returnFocusId="workspace-settings" onClose={() => setOpen(false)}>
       <SettingsBody />
-    </ProjectDialog>}
+    </ProjectDialog>}</DialogPlace>
   </>;
 }
 import { readBuild } from '../../src/client/build.ts';

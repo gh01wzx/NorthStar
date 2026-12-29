@@ -1,18 +1,15 @@
 import { remoteWorkspace, workspaceToday } from '../workspace/device-connection.ts';
 import { t } from '../workspace/locale.ts';
-import { useContext, useEffect, useState } from 'react';
-import { MotionConfig } from 'motion/react';
+import { useEffect, useState } from 'react';
 import { createGitHubClient } from '../../src/client/github.ts';
 import { dueOf, effortAgainstPlan, endOf, QUIET_DAYS } from '../../src/shared/book.ts';
 import { localDay } from '../../src/shared/calendar.ts';
-import { defaultInterface } from '../../src/shared/interface.ts';
 import type { Decision } from '../../src/shared/book.ts';
 import type { GitHubRepository } from '../../src/shared/github.ts';
 import { placeOf } from '../../src/shared/path.ts';
 import type { ProjectTicket, ProjectView } from '../../src/shared/projects.ts';
 import { dayText } from '../today/review-text.ts';
 import { CalendarIcon, CheckIcon, CloseIcon, PencilIcon, PlusIcon } from '../today/components/Icons.tsx';
-import { InterfaceContext } from '../workspace/interface-context.ts';
 import { BookPage } from './components/BookPage.tsx';
 import { BookQuestions } from './components/BookQuestions.tsx';
 import { FeelingLine } from './components/FeelingLine.tsx';
@@ -28,8 +25,10 @@ import { StepWindow } from './components/StepWindow.tsx';
 import { decisionText, hoursText, resultLines } from './book-text.ts';
 import { PersonaTags } from './components/PersonaTags.tsx';
 import { ProjectDialog } from './components/ProjectDialog.tsx';
+import { DialogPlace } from '../today/components/ModalSheet.tsx';
 import { Quiet } from './components/Quiet.tsx';
 import { projectClient as client } from './useProject.ts';
+import { turnPage } from '../workspace/turn-page.ts';
 import type { ProjectController } from './useProject.ts';
 
 type Open = { window: 'settings' | 'map' | 'idea' | 'add' } | { window: 'step' | 'cut'; id: string } | null;
@@ -42,7 +41,6 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onPerso
   view: ProjectView; state: ProjectController; initialStep: string | undefined; onToday(): void; onHome(): void; onPersonas(): void; onLock(locked: boolean): void;
 }) {
   const project = view.projects.find(item => item.id === view.selectedProjectId)!;
-  const settings = useContext(InterfaceContext)?.settings ?? defaultInterface;
   const [wanted, setOpen] = useState<Open>(initialStep ? { window: 'step', id: initialStep } : null);
   const [asking, setAsking] = useState<Asking>(null);
   // Just locked: a reminder that all of it is still a guess about how things are.
@@ -73,7 +71,7 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onPerso
   const close = () => { state.clearError(); setOpen(null); };
   const show = (target: Open) => { state.clear(); setOpen(target); };
   const ask = (target: Asking) => { state.clearError(); setLast(null); setAsking(target); };
-  const read = (value: boolean) => { state.clear(); setReading(value); };
+  const read = (value: boolean) => turnPage(() => { state.clear(); setReading(value); });
   async function finish(ticket: ProjectTicket, edit = () => client.setStatus(ticket.id, 'done')) {
     const saved = await state.run(edit, 'One step further.');
     if (saved) { setLast(ticket); setPicked(null); setTyping(false); }
@@ -97,8 +95,8 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onPerso
   // Nothing happened for a while: one question, whether it still goes on.
   const quietFor = view.activeOn ? days(view.activeOn, today) : 0, quiet = locked && end === 'open' && !project.archivedAt && !asking && !questions && view.milestones.length > 0 && quietFor >= QUIET_DAYS ? quietFor : null;
 
-  if (reading) return <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}><BookPage view={view} today={today} state={state} onPersonas={onPersonas} onClose={() => read(false)} /></MotionConfig>;
-  return <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}><main className="project-main">
+  if (reading) return <BookPage view={view} today={today} state={state} onPersonas={onPersonas} onClose={() => read(false)} />;
+  return <main className="project-main">
     <header className="page-header project-header">
       <div><h1>{project.title}</h1>{project.description && <p className="project-goal">{t('Goal: {0}', project.description)}</p>}<PersonaTags view={view} onPersonas={onPersonas} /></div>
       <div className="header-actions">
@@ -129,11 +127,11 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onPerso
     </section>}
     <div className="feedback-row"><p className="feedback" role="status" aria-live="polite">{!open && t(state.message)}</p></div>
     {last && !open && !asking && <FeelingLine key={last.id} view={view} step={last} state={state} onClose={() => setLast(null)} onUndo={() => void state.run(() => client.setStatus(last.id, 'backlog')).then(saved => { if (saved) setLast(null); })} />}
-    {guessed && <ProjectDialog title={t('All of this is a guess')} onClose={() => setGuessed(false)}><div className="guess-reminder">
+    <DialogPlace>{guessed && <ProjectDialog title={t('All of this is a guess')} onClose={() => setGuessed(false)}><div className="guess-reminder">
       <p className="guess-truth">{t('Only doing it will tell.')}</p>
       <p>{t('What you wrote is your guess and your idea of how things are. How it will really go, you do not know yet.')}</p>
       <button type="button" className="primary" onClick={() => setGuessed(false)}>{t('Begin')}</button>
-    </div></ProjectDialog>}
+    </div></ProjectDialog>}</DialogPlace>
     {questions ? <BookQuestions key={project.id} view={view} state={state} today={today} onClose={view.milestones.length ? () => ask(null) : undefined} onLocked={() => setGuessed(true)} />
       : !view.milestones.length ? <RouteQuestions view={view} state={state} />
       : asking === 'gate' ? <GateQuestions view={view} stage={now || place.waiting.length || !steps.length ? null : stage} today={today} state={state} onClose={() => ask(null)} onDecided={decided} />
@@ -178,11 +176,13 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onPerso
       </div>
     </>}
 
-    {open?.window === 'settings' && <ProjectSettingsWindow project={project} view={view} state={state} onRepository={setRepository} onDeleted={onHome} onClose={close} />}
-    {open?.window === 'map' && <MapWindow view={view} state={state} coding={project.coding} onStep={item => show({ window: 'step', id: item.id })} onClose={close} />}
-    {open?.window === 'idea' && <IdeaWindow view={view} state={state} onClose={close} />}
-    {open?.window === 'add' && stage && <StepsWindow view={view} stage={stage} step={null} state={state} onClose={close} />}
-    {open?.window === 'cut' && step && <StepsWindow view={view} stage={view.milestones.find(item => item.id === step.milestoneId)!} step={step} state={state} onClose={close} />}
+    <DialogPlace>
+    {open?.window === 'settings' && <ProjectSettingsWindow key="settings" project={project} view={view} state={state} onRepository={setRepository} onDeleted={onHome} onClose={close} />}
+    {open?.window === 'map' && <MapWindow key="map" view={view} state={state} coding={project.coding} onStep={item => show({ window: 'step', id: item.id })} onClose={close} />}
+    {open?.window === 'idea' && <IdeaWindow key="idea" view={view} state={state} onClose={close} />}
+    {open?.window === 'add' && stage && <StepsWindow key="add" view={view} stage={stage} step={null} state={state} onClose={close} />}
+    {open?.window === 'cut' && step && <StepsWindow key="cut" view={view} stage={view.milestones.find(item => item.id === step.milestoneId)!} step={step} state={state} onClose={close} />}
     {open?.window === 'step' && step && <StepWindow key={step.id} view={view} step={step} state={state} coding={project.coding} repository={repository} onDone={edit => finish(step, edit)} onVisit={item => show({ window: 'step', id: item.id })} onClose={close} />}
-  </main></MotionConfig>;
+    </DialogPlace>
+  </main>;
 }

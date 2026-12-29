@@ -1,6 +1,7 @@
 import { t } from '../../workspace/locale.ts';
 import { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { still } from '../../workspace/motion.ts';
 
 export interface Moment {
   id: number;
@@ -20,9 +21,9 @@ if (typeof window !== 'undefined') {
 
 // A quiet acknowledgement that grows as the day fills: one hairline ripple for the first habit,
 // more for each one after, a gentle note when one is left, and a closing ring when all are done.
-// Effects stay short, never block the page, and turn static with reduced motion.
-export function Celebration({ moment, reduced, sound, onEnd }: {
-  moment: Moment | null; reduced: boolean; sound: { on: boolean; volume: number }; onEnd(): void;
+// Effects stay short, never block the page, and turn static without motion.
+export function Celebration({ moment, sound, onEnd }: {
+  moment: Moment | null; sound: { on: boolean; volume: number }; onEnd(): void;
 }) {
   const audio = useRef<AudioContext | null>(null);
   const all = !!moment && moment.done >= moment.total;
@@ -36,7 +37,7 @@ export function Celebration({ moment, reduced, sound, onEnd }: {
 
   const recent = Date.now() - pointer.at < 4000;
   const origin = recent ? { x: pointer.x, y: pointer.y } : { x: window.innerWidth / 2, y: window.innerHeight / 3 };
-  const rings = !moment || all || reduced ? 0 : moment.done === 1 ? 1 : moment.total - moment.done === 1 ? 3 : 2;
+  const rings = !moment || all || still() ? 0 : moment.done === 1 ? 1 : moment.total - moment.done === 1 ? 3 : 2;
   const note = !moment ? '' : all ? '' : moment.done === 1 && moment.total > 1 ? t('A good start')
     : moment.total - moment.done === 1 ? t('One left') : t('Keep going');
 
@@ -64,9 +65,9 @@ export function Celebration({ moment, reduced, sound, onEnd }: {
               <stop offset="0" stopColor="var(--accent-light)" /><stop offset="1" stopColor="var(--accent)" /></linearGradient></defs>
             <circle className="finale-track" cx="40" cy="40" r="32" />
             <motion.circle cx="40" cy="40" r="32" className="finale-fill" stroke="url(#finale-ring)" transform="rotate(-90 40 40)"
-              initial={{ pathLength: reduced ? 1 : 0 }} animate={{ pathLength: 1 }} transition={{ duration: 1.1, delay: 0.15, ease }} />
+              initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 1.1, delay: 0.15, ease }} />
             <motion.path d="m28 41 8 8 16-17" className="finale-check"
-              initial={{ pathLength: reduced ? 1 : 0, opacity: reduced ? 1 : 0 }} animate={{ pathLength: 1, opacity: 1 }}
+              initial={{ pathLength: 0, opacity: 0 }} animate={{ pathLength: 1, opacity: 1 }}
               transition={{ duration: 0.45, delay: 1.05, ease }} />
           </svg>
           <p className="finale-title">{t('Every habit done today')}</p>

@@ -70,7 +70,7 @@ export function DeviceSettings() {
       : synced.length ? t('Synced. {0} now has the Mac data.', synced.join(', ')) : 'No Windows PC is connected. The Mac data stays as it is.');
   });
 
-  return <section className="settings-section">
+  return <section className="settings-section" data-saving={busy || undefined}>
     <h3>{t('Device sharing')}</h3>
     <p className="group-note">{t('Connect your devices to the same Wi-Fi or local network as this Mac.')}</p>
     {state && <>

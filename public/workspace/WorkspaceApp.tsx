@@ -8,6 +8,10 @@ import { defaultInterface, type InterfaceSettings } from '../../src/shared/inter
 import { TodayApp } from '../today/TodayApp.tsx';
 import { ProjectsApp } from '../projects/ProjectsApp.tsx';
 import { InterfaceContext } from './interface-context.ts';
+import { Loading } from './Loading.tsx';
+import { reduceMotion } from './motion.ts';
+import './pressed.ts';
+import { turnPage } from './turn-page.ts';
 import type { Destination, Workspace } from './WorkspaceShell.tsx';
 
 const preferenceKey = 'focusflow-device-display';
@@ -33,7 +37,7 @@ applyTheme('system');
 
 function apply(settings: InterfaceSettings) {
   applyTheme(settings.appearance);
-  document.documentElement.dataset.motion = settings.reducedMotion ? 'reduced' : 'system';
+  reduceMotion(settings.reducedMotion);
   document.documentElement.lang = settings.language;
   document.documentElement.dataset.size = settings.size;
   if (remoteWorkspace()) {
@@ -100,9 +104,10 @@ function Workspace() {
     try { localStorage.setItem(preferenceKey, JSON.stringify({ size, appearance, sound, volume, reducedMotion })); } catch { /* This device keeps the setting until it closes. */ }
     apply(next); setSettings(next);
   }
-  function change(next: Workspace, place?: Destination) { setDestination(place); setWorkspace(next); }
+  function change(next: Workspace, place?: Destination) { turnPage(() => { setDestination(place); setWorkspace(next); }); }
   return <InterfaceContext.Provider value={{settings, save, reload, readError}}>
     {workspace === 'personal' ? <TodayApp onWorkspaceChange={change} /> :
-      workspace === 'projects' ? <ProjectsApp onWorkspaceChange={change} start={destination} /> : null}
+      workspace === 'projects' ? <ProjectsApp onWorkspaceChange={change} start={destination} />
+        : <div className="shell"><aside className="sidebar"><Loading /></aside><main><Loading /></main></div>}
   </InterfaceContext.Provider>;
 }

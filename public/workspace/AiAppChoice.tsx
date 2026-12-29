@@ -46,7 +46,7 @@ export function AiAppChoice({ text, disabled, label, onOpen, children }: {
     setPreview(true);
     return copy(t('{0} could not be opened on this computer.', name) + ' ');
   }
-  return <div className="ai-app">
+  return <div className="ai-app" data-saving={busy || undefined}>
     <div className="ai-app-choices">
       <div className="segments" role="group" aria-label={t("AI app")}>
         {AI_APPS.map(item => <button key={item} type="button" aria-pressed={app === item} disabled={busy} onClick={() => choose(item)}>{appName[item]}</button>)}

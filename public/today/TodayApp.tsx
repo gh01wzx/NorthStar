@@ -3,8 +3,10 @@ import { useWorkspaceTimer } from './useWorkspaceTimer.ts';
 import { InterfaceContext } from '../workspace/interface-context.ts';
 import { defaultInterface } from '../../src/shared/interface.ts';
 import { t } from '../workspace/locale.ts';
+import { Loading } from '../workspace/Loading.tsx';
+import { turnPage } from '../workspace/turn-page.ts';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, MotionConfig } from 'motion/react';
+import { AnimatePresence } from 'motion/react';
 import { usePersonal } from './usePersonal.ts';
 import { ActivityHistory, RewardShop } from './components/PersonalRewards.tsx';
 import { HistoryBrowser } from './components/HistoryBrowser.tsx';
@@ -48,7 +50,7 @@ import { reportInterfaceReady } from '../../src/client/build.ts';
 
 export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   const state = useTodayController();
-  const { view, tab, setTab, busy, error, message, undo, refresh } = state;
+  const { view, tab, busy, error, message, undo, refresh } = state;
   const settings = useContext(InterfaceContext)?.settings ?? defaultInterface;
   const personal = usePersonal(view, refresh, settings);
   const goals = useGoals();
@@ -60,10 +62,11 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   const [reviewedMonth, setReviewedMonth] = useState(readReviewedMonth);
   // The window keeps its scroll position when its content changes. Each view opens at its top.
   useLayoutEffect(() => { window.scrollTo(0, 0); }, [tab, panel]);
+  const openTab = (next: typeof tab) => turnPage(() => { setPanel(null); state.setTab(next); });
+  const openPanel = (next: 'rewards' | 'goals') => turnPage(() => setPanel(next));
   const rewards = panel === 'rewards';
   // Tasks and points load together. When both fail for the same reason, the bar of the tasks speaks for both.
   const sameError = !panel && !!error && personal.error === error;
-  const setRewards = (open: boolean) => setPanel(open ? 'rewards' : null);
   const [sheet, setSheet] = useState<SheetRequest | null>(null);
   const timing = useWorkspaceTimer(!!view, async () => { await Promise.all([refresh(), personal.refresh()]); state.announce('Activity saved.'); });
   const [closing, setClosing] = useState(false);
@@ -77,7 +80,6 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
     const next = { ...folded, [key]: !isFolded(key, initially) };
     setFolded(next); writeFolded(next);
   }
-  const reduced = settings.reducedMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   // Later and past tasks show a page at first; Today always shows everything.
   const [limits, setLimits] = useState<Record<string, number>>({});
   // A minute clock keeps the timer cards in step with planned times.
@@ -169,7 +171,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   const monthDue = !!today && Number(today.slice(8)) <= 7 && reviewedMonth !== lastMonth
     && !!view?.recurrences.some(rule => rule.startDate < monthStart(today.slice(0, 7)));
   function openReviews(month: string) {
-    setReviewMonth(month); setPanel(null); setTab('history');
+    turnPage(() => { setReviewMonth(month); setPanel(null); state.setTab('history'); });
     if (month === lastMonth) answerMonth();
   }
   function answerMonth() { setReviewedMonth(lastMonth); writeReviewedMonth(lastMonth); }
@@ -221,7 +223,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   }
   // From Close the day: start the two-minute timer at the top of Today.
   function startNow(task: Task) {
-    setClosing(false); setRewards(false); setTab('due');
+    setClosing(false); openTab('due');
     void timing.start(task.id);
   }
   function closeDay(finished: boolean) {
@@ -295,8 +297,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   }
 
   return (
-    <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
-    <WorkspaceShell workspace="personal" busy={saving} onWorkspaceChange={onWorkspaceChange} navigation={
+    <WorkspaceShell workspace="personal" busy={saving} saving={saving || timing.busy || goals.busy || someday.busy} onWorkspaceChange={onWorkspaceChange} navigation={
         <nav aria-label={t("Personal views")}>
           {(['due', 'upcoming', 'history'] as const).map(key => (
             <button
@@ -304,7 +305,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
               className={`nav-item ${!panel && tab === key ? 'active' : ''}`}
               aria-current={!panel && tab === key ? 'page' : undefined}
               disabled={saving || key === 'history' && !view}
-              onClick={() => { if (key === 'history') openReviews(''); else { setPanel(null); setTab(key); } }}
+              onClick={() => { if (key === 'history') openReviews(''); else openTab(key); }}
             >
               <span className="nav-symbol" aria-hidden="true">{key === 'due' ? <SunIcon /> : key === 'history' ? <ChartIcon /> : <CalendarIcon />}</span>
               {t(labels[key])}
@@ -312,12 +313,12 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
             </button>
           ))}
           <button className={`nav-item ${panel === 'goals' ? 'active' : ''}`} aria-current={panel === 'goals' ? 'page' : undefined}
-            disabled={saving} onClick={() => { setPanel('goals'); void goals.reload(); }}>
+            disabled={saving} onClick={() => { openPanel('goals'); void goals.reload(); }}>
             <span className="nav-symbol" aria-hidden="true"><FlagIcon /></span>{t("Goals")}
             {goals.review.length > 0 && <span className="count due">{goals.review.length}</span>}
           </button>
           <button className={`nav-item ${rewards ? 'active' : ''}`} aria-current={rewards ? 'page' : undefined}
-            disabled={saving} onClick={() => setRewards(true)}>
+            disabled={saving} onClick={() => openPanel('rewards')}>
             <span className="nav-symbol" aria-hidden="true"><GiftIcon /></span>{t("Rewards")}
           </button>
         </nav>
@@ -353,7 +354,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
           {tab === 'due' && <PauseBanner state={personal} />}
           {tab === 'due' && goals.review.length > 0 && <div className="pause-banner glass" role="status">
             <p><strong>{t("A new quarter has begun.")}</strong> {t("{0} goals from last quarter wait for review.", goals.review.length)}</p>
-            <button type="button" className="secondary-button" onClick={() => setPanel('goals')}>{t("Review goals")}</button>
+            <button type="button" className="secondary-button" onClick={() => openPanel('goals')}>{t("Review goals")}</button>
           </div>}
           {tab === 'due' && view && <QuickAdd disabled={saving}
             onAdd={title => state.add({ title, plannedDate: view.today, frequency: 'none' })}
@@ -374,13 +375,14 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
           {timing.error && <div className="error" role="alert">{t(timing.error)}</div>}
           <div className="feedback-row">
             <p className="feedback" role="status" aria-live="polite">
-              {t(message) || (!view && !error ? t('Loading your tasks.') : '')}
+              {t(message)}
             </p>
             {undo && view?.history.some(task => task.id === undo.id && canReopen(task, view)) && <button type="button" className="secondary-button" disabled={saving} onClick={() => void state.reopen(undo.id)}
               aria-label={t(undo.status === 'completed' ? "Undo completing {0}" : "Undo resting or cancelling {0}", undo.title)}>{t("Undo")}</button>}
             {undo?.status === 'completed' && view?.history.some(task => task.id === undo.id) && <button type="button" className="secondary-button" disabled={saving}
               aria-label={t("Note for {0}", undo.title)} onClick={() => openEditor(view.history.find(task => task.id === undo.id), undefined)}>{t("Write the result")}</button>}
           </div>
+          {!error && !(view && pointsReady) && <Loading label={t('Loading your tasks.')} />}
           {tab === 'history' && view && pointsReady && <ReviewsView key={reviewMonth} today={today} initial={reviewMonth} revision={revision} busy={saving}
             folds={{ isOpen: key => !isFolded('reviews:' + key, true), toggle: key => toggleCard('reviews:' + key, true) }} onResume={state.resume}
             ledger={<HistoryBrowser kind="points" today={today} revision={revision} render={records => <ActivityHistory state={personal} page={records} />} />}
@@ -395,7 +397,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
             const limit = tab === 'due' ? group.items.length : limits[key] ?? PAGE;
             // Keyed by view as well, so a card folded in one view never animates open after switching views.
             return <FoldCard key={key} title={t(group.title)} count={focus ? undefined : group.items.length}
-              separate={tab === 'due'} className={focus ? 'focus-group' : ''} folded={isFolded(key)} reduced={reduced} busy={saving} onToggle={() => toggleCard(key)}
+              separate={tab === 'due'} className={focus ? 'focus-group' : ''} folded={isFolded(key)} busy={saving} onToggle={() => toggleCard(key)}
               badges={<>
                 {focus && <span className="focus-progress">{t("{0} of {1} done", focusDone, liveFocus.length)}</span>}
                 {late > 0 && <span className="overdue-count">{t("{0} overdue", late)}</span>}
@@ -411,7 +413,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
             </FoldCard>;
           })}
           {tab === 'upcoming' && view && someday.items.length > 0 && <FoldCard key="upcoming:someday" title={t("No date yet")} count={someday.items.length}
-            folded={isFolded('upcoming:someday')} reduced={reduced} busy={saving} onToggle={() => toggleCard('upcoming:someday')}>
+            folded={isFolded('upcoming:someday')} busy={saving} onToggle={() => toggleCard('upcoming:someday')}>
             <SomedayList state={someday} today={today} disabled={saving} onProject={(projectId, ticketId) => onWorkspaceChange('projects', { projectId, ...(ticketId ? { ticketId } : {}) })} />
           </FoldCard>}
           {view && tab !== 'history' && rows.length === 0 && (tab === 'due' || someday.items.length === 0) && (
@@ -420,7 +422,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
               <h3>{t(tabText[tab].emptyTitle)}</h3>
               <p>{t(tabText[tab].emptyDescription)}</p>
               {tab === 'due' && view.upcoming.length > 0 && (
-                <button type="button" className="secondary-button" onClick={() => setTab('upcoming')}>
+                <button type="button" className="secondary-button" onClick={() => openTab('upcoming')}>
                   {t("View what is planned")}
                 </button>
               )}
@@ -431,28 +433,27 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
             const completed = completedToday.filter(task => isHabit(task) === (category === 'habit'));
             const key = 'due:done-' + category;
             return completed.length > 0 && <FoldCard key={key} title={t(category === 'habit' ? "Habits completed today" : "Tasks completed today")}
-              count={completed.length} folded={isFolded(key, true)} reduced={reduced} onToggle={() => toggleCard(key, true)}>
+              count={completed.length} folded={isFolded(key, true)} onToggle={() => toggleCard(key, true)}>
               <ul className="task-list">{completed.map(task => <li key={task.id}>
                 <TaskRow task={task} today={view.today} busy={saving} ticket={ticketOf(task)} note={view.notes[task.id]} onResolve={async () => false} {...(data ? { onEdit: edit } : {})}
                   {...(canReopen(task, view) ? { onReopen: () => void state.reopen(task.id) } : {})} />
               </li>)}</ul>
             </FoldCard>;
           })}
-          {tab === 'due' && <DayEnd state={personal} day={day} onOpenRewards={() => setRewards(true)}
+          {tab === 'due' && <DayEnd state={personal} day={day} onOpenRewards={() => openPanel('rewards')}
             onCloseDay={() => setClosing(true)} onReview={() => setReviewing(true)} />}
         </div>}
         {/* Before the task window, so the review closes before a window it opens takes focus. */}
         {view && data && <WeeklyReview open={reviewing} today={view.today} reviews={reviews} votes={data.votes} busy={saving}
           onTarget={setTarget} onGraduate={review => state.graduate(review.id, review.title)} onEditPlan={editPlan} onStack={stack}
-          someday={someday.items.length} onOpenLater={() => { setReviewing(false); setPanel(null); setTab('upcoming'); }}
+          someday={someday.items.length} onOpenLater={() => { setReviewing(false); openTab('upcoming'); }}
           onFinish={() => finishReview(true)} onClose={() => setReviewing(false)} />}
         <TaskSheet request={sheet} today={today} busy={saving} goals={goals.linkable} anchors={anchors} identities={data?.identities ?? []} habits={view?.recurrences.filter(isHabit).length ?? 0}
           reward={pinned && data ? { title: pinned.title, remaining: pinned.cost - data.balance } : null}
           onCreate={state.add}
           onSavePlan={(id, update) => personal.savePlan(id, { ...update })} onRemove={personal.remove} onNote={state.note} notes={view?.notes ?? {}}
           onClose={() => setSheet(null)} />
-        <Celebration moment={moment} sound={{ on: settings.sound, volume: settings.volume }} onEnd={() => setMoment(null)}
-          reduced={reduced} />
+        <Celebration moment={moment} sound={{ on: settings.sound, volume: settings.volume }} onEnd={() => setMoment(null)} />
         {view && <CloseDaySheet open={closing} view={view} rules={rules} minutes={amounts} busy={saving} insightFor={insight} day={day}
           onCancel={task => state.settle(task.id, 'cancelled', true)}
           onMove={(task, date) => state.reschedule(task.id, date, true)}
@@ -460,6 +461,5 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
           onStartTwoMinutes={startNow} onFinish={() => closeDay(true)} onClose={() => setClosing(false)} />}
       </main>
     </WorkspaceShell>
-    </MotionConfig>
   );
 }

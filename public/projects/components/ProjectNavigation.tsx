@@ -1,11 +1,13 @@
 import { t } from '../../workspace/locale.ts';
+import { Loading } from '../../workspace/Loading.tsx';
 import { PlusIcon } from '../../today/components/Icons.tsx';
 import type { Project } from '../../../src/shared/projects.ts';
 
 type SelfPage = 'personas' | 'life';
 
 interface ProjectNavigationProps {
-  projects: Project[];
+  // Nothing until they were read.
+  projects: Project[] | undefined;
   selectedId?: string | undefined;
   page?: 'overview' | SelfPage | undefined;
   busy: boolean;
@@ -23,7 +25,7 @@ export function ProjectNavigation({ projects, selectedId, page, busy, onOverview
     </nav>
     <p className="project-nav-label">{t("YOUR PROJECTS")}</p>
     <nav aria-label={t("Project list")}>
-      {projects.filter(project => !project.archivedAt || project.id === selectedId).map(project => <button key={project.id}
+      {!projects ? <Loading /> : projects.filter(project => !project.archivedAt || project.id === selectedId).map(project => <button key={project.id}
         className={`nav-item ${selectedId === project.id ? 'active' : ''}`}
         aria-current={selectedId === project.id ? 'page' : undefined} disabled={busy}
         onClick={() => onProject(project.id)}>{project.title}</button>)}

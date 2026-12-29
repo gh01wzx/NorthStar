@@ -15,6 +15,7 @@ import type { Help, HelpMode } from '../note-text.ts';
 import { projectClient as client } from '../useProject.ts';
 import type { ProjectController } from '../useProject.ts';
 import { ProjectDialog } from './ProjectDialog.tsx';
+import { DialogPlace } from '../../today/components/ModalSheet.tsx';
 
 const LOOK_EVERY = 2500;
 
@@ -25,7 +26,7 @@ export function AiHelpButton({ view, state, help, onRows }: { view: ProjectView;
   if (remoteWorkspace() || !help.written.trim()) return null;
   return <>
     <button type="button" className="secondary-button" disabled={state.busy} onClick={() => setOpen(true)}><SearchIcon />{t('Look up, fill gaps')}</button>
-    {open && <AiHelpWindow view={view} state={state} help={help} onRows={onRows} onClose={() => setOpen(false)} />}
+    <DialogPlace>{open && <AiHelpWindow view={view} state={state} help={help} onRows={onRows} onClose={() => setOpen(false)} />}</DialogPlace>
   </>;
 }
 

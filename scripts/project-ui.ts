@@ -197,6 +197,8 @@ export async function exerciseProjectUI(page: Page, homeScreenshot?: string, pat
   await idea.getByRole('textbox', { name: 'An idea for later', exact: true }).fill('Begin with the tower');
   await idea.getByRole('button', { name: 'Note it', exact: true }).click();
   await page.getByRole('status').filter({ hasText: 'Noted.' }).waitFor();
+  // The window it was written in fades out first.
+  await page.locator('.project-dialog').waitFor({ state: 'detached' });
   assert.equal(await page.getByText('Begin with the tower', { exact: true }).count(), 0);
 
   // The whole path: what belongs to what, rename, order, remove, add.

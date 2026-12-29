@@ -16,13 +16,15 @@ const STAR_FACETS = [['512,182 454,442', '#8d8bfd'], ['512,182 570,442', '#7573f
 interface ShellProps extends WorkspaceProps {
   workspace: Workspace;
   busy: boolean;
+  // Something on the page is being saved, by default whenever the shell waits for it.
+  saving?: boolean;
   navigation: ReactNode;
   children: ReactNode;
 }
 
-export function WorkspaceShell({ workspace, busy, navigation, children, onWorkspaceChange }: ShellProps) {
+export function WorkspaceShell({ workspace, busy, saving = busy, navigation, children, onWorkspaceChange }: ShellProps) {
   return (
-    <div className="shell">
+    <div className="shell" data-saving={saving || undefined}>
       <aside className="sidebar">
         <button type="button" className="brand" aria-label={t("NorthStar home")} disabled={busy}
           onClick={() => onWorkspaceChange('personal')}>

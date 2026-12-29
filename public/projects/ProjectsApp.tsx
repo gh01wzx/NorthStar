@@ -1,8 +1,11 @@
 import { t } from '../workspace/locale.ts';
+import { Loading } from '../workspace/Loading.tsx';
 import { useLayoutEffect, useState } from 'react';
+import { turnPage } from '../workspace/turn-page.ts';
 import { WorkspaceShell } from '../workspace/WorkspaceShell.tsx';
 import type { Destination, WorkspaceProps } from '../workspace/WorkspaceShell.tsx';
 import { ProjectDialog } from './components/ProjectDialog.tsx';
+import { DialogPlace } from '../today/components/ModalSheet.tsx';
 import { ProjectNavigation } from './components/ProjectNavigation.tsx';
 import { ProjectHome } from './ProjectHome.tsx';
 import { ProjectPage } from './ProjectPage.tsx';
@@ -17,13 +20,14 @@ export function ProjectsApp({ start, ...props }: WorkspaceProps & { start?: Dest
   const [creating, setCreating] = useState(false);
   // As in Personal, each page opens at its top.
   useLayoutEffect(() => { window.scrollTo(0, 0); }, [page, destination?.projectId]);
-  const open = (projectId: string) => { setPage(null); setDestination({ projectId }); };
-  const home = () => { setPage(null); setDestination(null); };
+  const go = (page: SelfPage | null, destination: Destination | null) => turnPage(() => { setPage(page); setDestination(destination); });
+  const open = (projectId: string) => go(null, { projectId }), home = () => go(null, null);
+  const self = (page: SelfPage) => turnPage(() => setPage(page));
   return <>
-    {page ? <SelfPages key={page} {...props} page={page} onHome={home} onPage={setPage} onProject={open} onNewProject={() => setCreating(true)} />
-      : destination ? <OneProject key={destination.projectId} {...props} destination={destination} onProject={open} onHome={home} onPage={setPage} onNewProject={() => setCreating(true)} />
-      : <ProjectHome {...props} onPage={setPage} onProject={open} onNewProject={() => setCreating(true)} />}
-    {creating && <NewProject onClose={() => setCreating(false)} onMade={id => { setCreating(false); open(id); }} />}
+    {page ? <SelfPages key={page} {...props} page={page} onHome={home} onPage={self} onProject={open} onNewProject={() => setCreating(true)} />
+      : destination ? <OneProject key={destination.projectId} {...props} destination={destination} onProject={open} onHome={home} onPage={self} onNewProject={() => setCreating(true)} />
+      : <ProjectHome {...props} onPage={self} onProject={open} onNewProject={() => setCreating(true)} />}
+    <DialogPlace>{creating && <NewProject onClose={() => setCreating(false)} onMade={id => { setCreating(false); open(id); }} />}</DialogPlace>
   </>;
 }
 
@@ -33,13 +37,13 @@ function OneProject({ destination, onWorkspaceChange, onProject, onHome, onPage,
   const state = useProject(destination.projectId);
   const [locked, setLocked] = useState(false);
   const busy = state.busy || locked;
-  return <WorkspaceShell workspace="projects" busy={busy} onWorkspaceChange={onWorkspaceChange} navigation={
-    <ProjectNavigation projects={state.view?.projects ?? []} selectedId={destination.projectId} busy={busy} onOverview={onHome} onPage={onPage} onProject={onProject} onNewProject={onNewProject} />
+  return <WorkspaceShell workspace="projects" busy={busy} saving={state.busy} onWorkspaceChange={onWorkspaceChange} navigation={
+    <ProjectNavigation projects={state.view?.projects ?? (state.error ? [] : undefined)} selectedId={destination.projectId} busy={busy} onOverview={onHome} onPage={onPage} onProject={onProject} onNewProject={onNewProject} />
   }>
     {state.view?.selectedProjectId === destination.projectId
       ? <ProjectPage view={state.view} state={state} initialStep={destination.ticketId} onToday={() => onWorkspaceChange('personal')} onHome={onHome} onPersonas={() => onPage('personas')} onLock={setLocked} />
       : <main className="project-main">{state.error ? <div className="error" role="alert">{t(state.error)}<button onClick={() => void state.refresh()}>{t("Retry")}</button></div>
-        : <p className="feedback" role="status">{t("Loading projects.")}</p>}</main>}
+        : <Loading label={t("Loading projects.")} />}</main>}
   </WorkspaceShell>;
 }
 
@@ -47,7 +51,7 @@ function NewProject({ onClose, onMade }: { onClose(): void; onMade(id: string): 
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  return <ProjectDialog title={t("New project")} locked={busy} onClose={onClose}>
+  return <div data-saving={busy || undefined}><ProjectDialog title={t("New project")} locked={busy} onClose={onClose}>
     <form className="step-form" onSubmit={async event => {
       event.preventDefault(); setBusy(true); setError('');
       try { onMade((await projectClient.addProject({ title, description: '' })).selectedProjectId!); }
@@ -58,5 +62,5 @@ function NewProject({ onClose, onMade }: { onClose(): void; onMade(id: string): 
       {error && <p role="alert" className="error">{t(error)}</p>}
       <div className="actions"><button className="primary" disabled={busy || !title.trim()}>{t("Think it through")}</button></div>
     </form>
-  </ProjectDialog>;
+  </ProjectDialog></div>;
 }

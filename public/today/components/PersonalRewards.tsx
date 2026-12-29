@@ -1,4 +1,5 @@
 import { t } from '../../workspace/locale.ts';
+import { Loading } from '../../workspace/Loading.tsx';
 import { useState } from 'react';
 import { points } from '../../../src/shared/personal.ts';
 import type { ActivityEntry, Reward } from '../../../src/shared/personal.ts';
@@ -29,7 +30,7 @@ export function RewardShop({ state }: { state: PersonalController }) {
   // Archived rewards leave the shop for good, so archiving takes a second click.
   const [archiving, setArchiving] = useState<string>();
   const data = state.data;
-  if (!data) return <p className="feedback" role="status">{state.error ? '' : t('Loading rewards.')}</p>;
+  if (!data) return state.error ? null : <Loading label={t('Loading rewards.')} />;
   return <section className="rewards-shop" aria-label={t("Rewards shop")}>
     <div className="rewards-heading glass">
       <p><strong>{points(data.balance)}</strong> {t("points available")}</p>

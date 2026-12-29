@@ -3,6 +3,7 @@ import { findMacs, finishWindowsLink, settleWindowsChange, showWindowsBackups, s
 import { browserNotePath } from '../../src/shared/browser-workspace.ts';
 import type { WindowsReplicationStatus } from '../../src/shared/devices.ts';
 import { ProjectDialog } from '../projects/components/ProjectDialog.tsx';
+import { DialogPlace } from '../today/components/ModalSheet.tsx';
 import { t } from './locale.ts';
 
 export const windowsWorkspace = () => typeof document !== 'undefined' && document.documentElement.dataset.windowsClient === 'true';
@@ -33,9 +34,9 @@ export function WindowsConnectionSettings() {
   const [open, setOpen] = useState(false);
   return <>
     <button id="workspace-settings" type="button" className="secondary-button" onClick={() => setOpen(true)}>{t('Settings')}</button>
-    {open && <ProjectDialog kind="settings" title={t('Settings')} locked={false} returnFocusId="workspace-settings" onClose={() => setOpen(false)}>
+    <DialogPlace>{open && <ProjectDialog kind="settings" title={t('Settings')} locked={false} returnFocusId="workspace-settings" onClose={() => setOpen(false)}>
       <div className="settings-pane"><WindowsConnection /></div>
-    </ProjectDialog>}
+    </ProjectDialog>}</DialogPlace>
   </>;
 }
 
@@ -80,7 +81,7 @@ export function WindowsConnection() {
     setChoosing(false);
     setMessage(action === 'use-mac' ? 'Synced. Windows now has the Mac data.' : 'Synced. The Mac now has the Windows data.');
   });
-  return <section className="settings-section">
+  return <section className="settings-section" data-saving={busy || undefined}>
       <h3>{t('Device sharing')}</h3>
       {!pairing ? <>
         <p>{t(linked ? windowsStatusMessage(status) : savedCopy ? 'Using the saved Windows copy.' : 'No Mac connected.')}</p>

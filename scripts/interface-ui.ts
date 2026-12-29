@@ -256,6 +256,207 @@ async function exerciseFonts(page: Page): Promise<void> {
   } finally { await session.detach(); await change(page, { language: 'en' }); }
 }
 
+// Answers of one address come late while something is tried. Returns how many changes were sent there.
+async function slowly(page: Page, url: string, method: 'GET' | 'POST', wait: number, action: () => Promise<void>): Promise<number> {
+  let sent = 0;
+  await page.route(url, async route => {
+    if (route.request().method() !== method) return route.fallback();
+    sent++;
+    await page.waitForTimeout(wait).catch(() => {});
+    // The check may have ended meanwhile.
+    await route.fallback().catch(() => {});
+  });
+  try { await action(); } finally { await page.unroute(url); }
+  return sent;
+}
+
+// Follows a window from frame to frame while something happens: whether it fades, and where it and
+// its parts are.
+async function frames(page: Page, selector: string, action: () => Promise<unknown>): Promise<{ fades: boolean; layout: string }[]> {
+  const seen = page.evaluate(selector => new Promise<{ fades: boolean; layout: string }[]>(done => {
+    const rows: { fades: boolean; layout: string }[] = [], start = performance.now();
+    const look = () => {
+      const element = document.querySelector<HTMLDialogElement>(selector);
+      if (element?.offsetHeight) rows.push({ fades: !element.open && element.getAnimations().length > 0,
+        layout: [element.offsetTop, element.offsetHeight, ...[...element.children].map(part => (part as HTMLElement).offsetHeight)].join() });
+      if (performance.now() - start < 700) requestAnimationFrame(look); else done(rows);
+    };
+    look();
+  }), selector);
+  await action();
+  return seen;
+}
+
+// Every window fades out with its content still in it, takes no more clicks meanwhile, and gives the
+// keyboard back at once.
+async function exerciseClosing(page: Page): Promise<void> {
+  const nav = (name: string) => page.locator('.workspace-nav').getByRole('button', { name, exact: true });
+  const windows: Record<string, { open(): Promise<void>; selector: string }> = {
+    'New task': { selector: 'dialog.sheet:has(form)', open: () => page.getByRole('button', { name: 'New task', exact: true }).click() },
+    'Close the day': { selector: 'dialog[aria-labelledby=close-day-title]', open: () => page.locator('.day-end').getByRole('button', { name: 'Close the day', exact: true }).click() },
+    Settings: { selector: '.settings-dialog', open: () => page.locator('#workspace-settings').click() },
+    'New project': { selector: '.project-dialog', open: async () => { await nav('Projects').click(); await page.getByRole('main').getByRole('button', { name: 'New project', exact: true }).click(); } },
+    'The whole path': { selector: '.project-dialog', open: async () => { await page.locator('.home-card').first().click(); await page.getByRole('button', { name: 'The whole path', exact: true }).click(); } },
+  };
+  for (const [name, { open, selector }] of Object.entries(windows)) {
+    await open();
+    await page.waitForTimeout(450);
+    let focus = '';
+    const rows = await frames(page, selector, async () => {
+      await page.keyboard.press('Escape');
+      focus = await page.evaluate(() => document.activeElement?.closest('dialog') ? 'inside' : 'outside');
+    });
+    assert.ok(rows.some(row => row.fades), name + ' closes without fading.');
+    assert.deepEqual([...new Set(rows.map(row => row.layout))], [rows[0]!.layout], name + ' changes while it closes.');
+    await page.locator(selector).first().waitFor({ state: 'hidden', timeout: 2000 });
+    assert.equal(focus, 'outside', name + ' keeps the keyboard.');
+  }
+  await nav('Personal').click();
+  await page.locator('.day-list > li').first().waitFor();
+  // A window that opens again while the last one still fades starts anew.
+  await nav('Projects').click();
+  const add = page.getByRole('main').getByRole('button', { name: 'New project', exact: true });
+  await add.click();
+  await dialog(page).getByRole('textbox').fill('Not wanted');
+  await page.keyboard.press('Escape');
+  await add.click();
+  assert.equal(await dialog(page).getByRole('textbox').inputValue(), '');
+  await closeDialog(page);
+  await nav('Personal').click();
+  await page.locator('.day-list > li').first().waitFor();
+}
+
+// The page before stays until the next one has something to show, then one fades into the other.
+async function exerciseTurning(page: Page): Promise<void> {
+  await slowly(page, '**/api/actions', 'GET', 60, async () => {
+    const turned = page.evaluate(() => new Promise<{ blank: number; faded: boolean }>(done => {
+      let blank = 0, faded = false;
+      const start = performance.now(), look = () => {
+        if (document.querySelector('.project-main') && !document.querySelector('.home-card')) blank++;
+        faded ||= document.getAnimations().some(animation => (animation.effect as KeyframeEffect).pseudoElement?.startsWith('::view-transition-new'));
+        if (performance.now() - start < 700) requestAnimationFrame(look); else done({ blank, faded });
+      };
+      look();
+    }));
+    await page.locator('.workspace-nav').getByRole('button', { name: 'Projects', exact: true }).click();
+    assert.deepEqual(await turned, { blank: 0, faded: true });
+  });
+  await page.locator('.workspace-nav').getByRole('button', { name: 'Personal', exact: true }).click();
+  await page.locator('.day-list > li').first().waitFor();
+  // A click while pages turn is not lost, however soon it comes.
+  await page.waitForTimeout(400);
+  const press = async (name: string) => {
+    const box = (await page.locator('nav .nav-item', { hasText: name }).first().boundingBox())!;
+    return () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  };
+  const [today, later, rewards] = [await press('Today'), await press('Later'), await press('Rewards')];
+  for (const gap of [0, 30, 80, 150]) {
+    await later();
+    await page.waitForTimeout(gap);
+    await rewards();
+    await page.getByRole('heading', { level: 1, name: 'Rewards', exact: true }).waitFor({ timeout: 2000 });
+    await page.waitForTimeout(400);
+    await today();
+    await page.locator('.day-list > li').first().waitFor();
+    await page.waitForTimeout(400);
+  }
+}
+
+// What takes longer shows the outline of a page, but not before a moment has passed.
+async function exerciseLoading(page: Page): Promise<void> {
+  await page.locator('.workspace-nav').getByRole('button', { name: 'Projects', exact: true }).click();
+  await page.locator('.home-card').first().waitFor();
+  await slowly(page, '**/api/tasks', 'GET', 900, async () => {
+    const outline = page.evaluate(() => new Promise<number[]>(done => {
+      const start = performance.now(), seen: number[] = [], look = () => {
+        const shape = document.querySelector('.loading i');
+        if (shape && Number(getComputedStyle(shape).opacity) > 0) seen.push(performance.now() - start);
+        if (performance.now() - start < 1000) requestAnimationFrame(look); else done(seen);
+      };
+      look();
+    }));
+    await page.locator('.workspace-nav').getByRole('button', { name: 'Personal', exact: true }).click();
+    const seen = await outline;
+    assert.ok(seen.length > 5 && seen[0]! > 200, 'The outline shows after a moment: ' + String(seen[0]));
+  });
+  await page.locator('.day-list > li').first().waitFor();
+  assert.equal(await page.locator('.loading').count(), 0);
+}
+
+// While something is saved every control waits, and looks as it did. Only the one that was pressed
+// shows that it works, when that takes a while.
+async function exerciseSaving(page: Page): Promise<void> {
+  const sent = await slowly(page, '**/api/tasks', 'POST', 900, async () => {
+    await page.getByLabel('Quick add', { exact: true }).getByRole('textbox').fill('One slow task');
+    const add = page.getByLabel('Quick add', { exact: true }).getByRole('button', { name: 'Add', exact: true });
+    const state = () => page.evaluate(() => {
+      const buttons = [...document.querySelectorAll<HTMLButtonElement>('.shell button')];
+      return { off: buttons.filter(button => button.disabled).length, faded: buttons.filter(button => button.disabled && Number(getComputedStyle(button).opacity) < 1).length,
+        working: buttons.filter(button => button.getAnimations().some(animation => (animation as CSSAnimation).animationName === 'working' && Number(animation.currentTime) > 0)).map(button => button.textContent) };
+    });
+    const before = await state();
+    await add.dblclick();
+    await page.waitForTimeout(150);
+    const during = await state();
+    assert.ok(during.off > before.off + 5, 'The other buttons wait: ' + JSON.stringify({ before, during }));
+    assert.equal(during.faded, before.faded, 'No button fades because something is saved.');
+    await page.waitForTimeout(450);
+    assert.deepEqual((await state()).working, ['Add']);
+    await page.locator('.day-list').getByText('One slow task').first().waitFor();
+    assert.deepEqual(await state(), before);
+  });
+  assert.equal(sent, 1, 'A second click is not a second task.');
+}
+
+// Without motion every change shows its result at once, by the system or by the setting, and at once
+// after the setting is changed.
+async function exerciseStill(page: Page): Promise<void> {
+  const walk = async (by: string) => {
+    await page.evaluate(() => {
+      const moving = new Set<string>(); Object.assign(window, { moving });
+      const look = () => {
+        for (const animation of document.getAnimations()) {
+          const effect = animation.effect as KeyframeEffect;
+          if (Number(effect.getTiming().duration) > 20) moving.add((effect.target?.getAttribute('class') ?? effect.target?.tagName ?? '') + (effect.pseudoElement ?? ''));
+        }
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await page.locator('.day-card-summary').first().click();
+    await page.getByRole('button', { name: 'New task', exact: true }).click();
+    await page.waitForTimeout(150);
+    await closeDialog(page);
+    const counted = page.evaluate(() => new Promise<number>(done => {
+      const texts = new Set<string>(), start = performance.now(), look = () => {
+        texts.add(document.querySelector('.points-today strong')!.textContent);
+        if (performance.now() - start < 700) requestAnimationFrame(look); else done(texts.size);
+      };
+      look();
+    }));
+    await page.locator('.day-card-end button', { hasText: /^Done$/ }).first().click();
+    assert.ok(await counted <= 2, by + ': the points count up.');
+    await page.locator('nav .nav-item', { hasText: 'Later' }).first().click();
+    await page.locator('nav .nav-item', { hasText: 'Today' }).first().click();
+    await page.locator('.day-list > li').first().waitFor();
+    assert.deepEqual(await page.evaluate(() => [...(window as unknown as { moving: Set<string> }).moving]), [], by + ': these still move.');
+    assert.equal(await page.evaluate(() => { const probe = document.createElement('div'); probe.className = 'now-track'; document.body.append(probe); const value = getComputedStyle(probe).scrollBehavior; probe.remove(); return value; }), 'auto', by);
+  };
+  // What moved before may finish.
+  await page.waitForFunction(() => document.getAnimations().length === 0);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  try { await walk('The system'); } finally { await page.emulateMedia({ reducedMotion: 'no-preference' }); }
+  await reload(page);
+  await page.locator('#workspace-settings').click();
+  const saved = page.waitForResponse(response => response.url().endsWith('/api/interface') && response.request().method() === 'POST');
+  await dialog(page).getByLabel('Reduce motion', { exact: true }).check();
+  await saved;
+  await closeDialog(page);
+  await page.waitForTimeout(100);
+  await walk('The setting');
+  await change(page, { reducedMotion: false });
+}
+
 /** Window sizes, page changes, finishing a task and failures, with enough tasks to make the pages long. */
 export async function exerciseInterface(browser: Browser, directory: string): Promise<void> {
   const store = await openWorkspaceStore(join(directory, 'tracker.db'));
@@ -276,7 +477,7 @@ export async function exerciseInterface(browser: Browser, directory: string): Pr
     await page.goto(server.origin, { waitUntil: 'domcontentloaded' });
     await page.locator('.day-list > li').first().waitFor();
     const failures: string[] = [];
-    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, appearance: exerciseAppearance, fonts: exerciseFonts, 'finish a task': exerciseFinish, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
+    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, appearance: exerciseAppearance, fonts: exerciseFonts, 'finish a task': exerciseFinish, closing: exerciseClosing, turning: exerciseTurning, loading: exerciseLoading, saving: exerciseSaving, still: exerciseStill, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
       try { await check(page); }
       catch (error) {
         failures.push(name + ': ' + (error instanceof Error ? error.message : String(error)));
