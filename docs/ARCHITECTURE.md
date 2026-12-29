@@ -31,6 +31,7 @@ NorthStar runs three parts on the host computer: a React interface, a local HTTP
 ## Desktop
 
 - The window counts as ready only after the interface has loaded real task data. A blank window or a stuck start fails with a clear message.
+- The place and size of the window are in `window.json`, beside the browser data of this computer. A window whose screen is gone moves to the middle of the main screen, and no window opens larger than its screen.
 - Closing the window hides it to the tray or menu bar. **Quit** shuts down: it stops the service, ends requests to the Mac, finishes accepted requests, then closes SQLite. A quit that takes over 20 seconds records the steps it reached in `logs/errors.log` and ends the app anyway, so it never stays hidden in the background.
 - A source run writes `dist/in-use/<process id>` with its program path while it runs, so a rebuild waits. Windows reuses process numbers, so a mark whose number now runs another program, or no program, is removed. Signing out or shutting down Windows removes the mark first, because Windows may end the app before the quit finishes.
 - If the page process ends after startup, the window reloads it, at most three times a minute.
