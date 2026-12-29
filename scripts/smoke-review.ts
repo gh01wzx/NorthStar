@@ -10,7 +10,7 @@ import { connect } from 'node:net';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import { productRoot, selectProfile } from '../src/runtime/profile.ts';
+import { browserDirectory, productRoot, selectProfile } from '../src/runtime/profile.ts';
 import { SCHEMA_VERSION } from '../src/database/schema.ts';
 import { openWorkspaceStore } from '../src/workspace/store.ts';
 import { localDay } from '../src/shared/calendar.ts';
@@ -33,6 +33,8 @@ environment.FOCUSFLOW_SHUTDOWN_TRACE = '1';
 await mkdir(environment.APPDATA, { recursive: true });
 const profile = (args: string[]) => selectProfile({ packaged: true, args,
   root: productRoot(environment.FOCUSFLOW_DOCUMENTS!), checkoutDirectory: root, schemaVersion: SCHEMA_VERSION });
+// What the browser part of the app writes is kept apart from the data.
+const browserFolder = (args: string[]) => browserDirectory(environment.LOCALAPPDATA!, productRoot(environment.FOCUSFLOW_DOCUMENTS!), profile(args).directory, false);
 const personalDatabase = join(profile([]).directory, 'data', 'tracker.db');
 const owned = new Set<ElectronApplication>();
 let stage = 'prepare';
@@ -52,7 +54,7 @@ async function launch(args: string[]) {
   page.setDefaultTimeout(10_000);
   await page.getByRole('heading', { name: 'Today', exact: true }).waitFor();
   await waitForPersonalReady(page);
-  assert.equal(await application.evaluate(({ app }) => app.getPath('userData')), profile(args).directory);
+  assert.equal(await application.evaluate(({ app }) => app.getPath('userData')), browserFolder(args));
   return { application, page };
 }
 

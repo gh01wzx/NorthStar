@@ -220,6 +220,8 @@ try {
     await add('Plan tomorrow', shift(1));
     await page.getByRole('heading', { name: 'Later', exact: true }).waitFor();
     await page.getByRole('navigation', { name: 'Personal views', exact: true }).getByRole('button', { name: /^.?Today/ }).click();
+    // The page before stays until this one is ready.
+    await page.getByRole('heading', { level: 1, name: 'Today', exact: true }).waitFor();
     assert.equal(await page.getByText('Plan tomorrow', { exact: true }).count(), 0);
     await page.screenshot({ path: join(artifacts, 'today.png'), fullPage: true });
     await add('\u4fdd\u7559\u539f\u6587 <img src=x onerror=alert(1)>');
