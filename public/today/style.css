@@ -443,7 +443,7 @@ html[data-size="large"] { --zoom: 1.125; zoom: var(--zoom); }
 .shell main { width: 100%; max-width: 1180px; min-width: 0; margin: 0 auto; padding: 30px 32px 48px; }
 /* A personal page has one middle axis: its title, what it says and its cards stand on it. Fields and
    lists to look through keep their left edge. */
-.page-header { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; gap: 8px 20px; margin: 4px 0 18px; text-align: center; }
+.page-header { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr); align-items: end; gap: 8px 20px; margin: 4px 0 18px; text-align: center; }
 .page-header > :first-child { grid-column: 2; }
 .page-header > .header-actions { justify-self: end; }
 .eyebrow { margin: 0 0 4px; color: var(--muted); font-size: var(--size-caption); font-weight: var(--weight-strong); letter-spacing: var(--label-tracking); text-transform: var(--label-case); }

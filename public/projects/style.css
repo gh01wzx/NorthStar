@@ -200,8 +200,13 @@ nav[aria-label="Project list"] .nav-item { overflow-wrap: anywhere; }
 
 /* One project: a stage and the step in front */
 .project-main.project-main { max-width: 760px; }
-.project-header { align-items: flex-start; }
-.project-header > .header-actions { flex: none; }
+/* A project's title stays at the top left, with its buttons in one row at the top right. */
+.project-main > .page-header { grid-template-columns: minmax(0, 1fr) auto; align-items: start; text-align: left; }
+.project-main > .page-header > :first-child { grid-column: 1; }
+@media (max-width: 1000px) {
+  .project-main > .page-header { grid-template-columns: minmax(0, 1fr); }
+  .project-main > .page-header > .header-actions { justify-self: start; }
+}
 .project-goal { margin: 4px 0 0; color: var(--text-secondary); font-size: var(--size-body); line-height: var(--line-body); overflow-wrap: anywhere; }
 .project-main.project-main .feedback-row.feedback-row { min-height: 36px; margin: 0; }
 .stage-bar { display: grid; gap: 8px; margin: 18px 2px 0; }
@@ -413,7 +418,6 @@ nav[aria-label="Project list"] .nav-item { overflow-wrap: anywhere; }
   nav[aria-label="Project list"] { flex-wrap: wrap; }
   .project-main.project-main { padding: 16px; }
   .now-step, .start-card, .questions, .book-part { padding: 16px; }
-  .project-header { flex-direction: column; align-items: stretch; gap: 10px; }
   .question-body h2 { font-size: var(--size-heading); }
   .held { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .learned-line { grid-template-columns: minmax(0, 1fr) auto; }
