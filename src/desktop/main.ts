@@ -28,6 +28,7 @@ import { readPlace, SMALLEST_SIZE, windowBounds } from '../runtime/window-place.
 import { translate } from '../shared/translate.ts';
 
 let window: BrowserWindow | null = null;
+const isDark = (color: string) => [1, 3, 5].every(at => parseInt(color.slice(at, at + 2), 16) < 128);
 let service: LocalServer | undefined;
 let tray: ReturnType<typeof keepInTray> | undefined;
 let place: ReturnType<typeof keepPlace> | undefined;
@@ -302,6 +303,13 @@ async function startDesktop(): Promise<void> {
       window.webContents.session.setPermissionCheckHandler(() => false);
       window.webContents.session.on('will-download', event => event.preventDefault());
       window.on('closed', () => { window = null; });
+      // The page may be light or dark, by its own setting or the system's. The window follows its color, so the
+      // window buttons stay readable and resizing shows no strip of the other theme.
+      window.webContents.on('did-change-theme-color', (_event, color) => {
+        if (!window || !color) return;
+        window.setBackgroundColor(color);
+        if (process.platform === 'win32') window.setTitleBarOverlay({ color: '#00000000', symbolColor: isDark(color) ? '#f5f5f7' : '#3a3a3c', height: TITLE_BAR_HEIGHT });
+      });
       // A page process ended by the system or another app leaves a blank window, and Electron does not
       // load it again. Reload it, three times a minute at most, so a page that keeps failing stops.
       let reloads: number[] = [];

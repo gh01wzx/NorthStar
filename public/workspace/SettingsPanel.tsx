@@ -68,6 +68,10 @@ function GeneralSettings({ settings, save }: { settings: InterfaceSettings; save
       <div className="field-stack"><label htmlFor="settings-size">{t("Interface size")}</label><select id="settings-size" value={draft.size} onChange={event => update({ size: event.target.value === 'large' ? 'large' : 'standard' })}>
         <option value="standard">{t("Standard")}</option><option value="large">{t("Large")}</option>
       </select></div>
+      <div className="field-stack"><label htmlFor="settings-appearance">{t("Appearance")}</label><select id="settings-appearance" value={draft.appearance}
+        onChange={event => { const { value } = event.target; update({ appearance: value === 'light' || value === 'dark' ? value : 'system' }); }}>
+        <option value="system">{t("Same as the system")}</option><option value="light">{t("Light")}</option><option value="dark">{t("Dark")}</option>
+      </select></div>
       {failed === 'display' && note}
     </section>
     <section className="settings-section" aria-labelledby="settings-sound">

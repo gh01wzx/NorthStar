@@ -44,7 +44,7 @@ The packages are not signed. They use the same everyday data as the source launc
 
 ## Styles
 
-The top of `public/today/style.css` names every text size, weight, line height, color, space, corner and shadow. Both style sheets use those names and write no such value of their own. To change the look, change a variable; to add one, first see whether a present one fits. `test/style.test.ts` checks this, the contrast of text, and that no variable is left unused.
+The top of `public/today/style.css` names every text size, weight, line height, color, space, corner and shadow. Both style sheets use those names and write no such value of their own. To change the look, change a variable; to add one, first see whether a present one fits. `test/style.test.ts` checks this, the contrast of text, and that no variable is left unused. A new color also needs a value in the block for the dark theme, unless it looks right in both.
 
 ## Icons
 

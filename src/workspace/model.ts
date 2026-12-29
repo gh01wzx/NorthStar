@@ -133,14 +133,14 @@ export function createWorkspaceModel(db: WorkspaceDatabase, clock: () => Date, r
     interfaceSettings() {
       const row = db.prepare("SELECT value FROM personal_preferences WHERE key='interface'").get();
       const { sound, volume, reducedMotion } = personal.preferences();
-      const value: unknown = { ...(row ? JSON.parse(String(row.value)) : defaultInterface), sound, volume, reducedMotion };
+      const value: unknown = { ...defaultInterface, ...(row ? JSON.parse(String(row.value)) : {}), sound, volume, reducedMotion };
       return isInterface(value) ? value : defaultInterface;
     },
     saveInterface(settings: InterfaceSettings) {
       inTransaction(db, () => {
-        const { language, start, size, sound, volume, reducedMotion } = settings;
+        const { language, start, size, appearance, sound, volume, reducedMotion } = settings;
         db.prepare("INSERT INTO personal_preferences(key,value) VALUES('interface',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
-          .run(JSON.stringify({ language, start, size }));
+          .run(JSON.stringify({ language, start, size, appearance }));
         personalRepository.savePreferences(JSON.stringify({ ...personal.preferences(), sound, volume, reducedMotion }));
       });
     },
