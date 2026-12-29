@@ -126,7 +126,7 @@ export async function startWorkspaceServer(options: {
   }, options.desktop, options.clock);
   const standalone = () => !windowsClient?.status().configured && !windowsClient?.status().disconnected;
   care.schedule(standalone);
-  const stopReminders = desktopReminders(profileDirectory, clock, () => standalone() && care.reminders(),
+  const stopReminders = desktopReminders(profileDirectory, clock, () => mainStore.whenFree('write'), () => standalone() && care.reminders(),
     mainStore.personal.reminders, () => mainStore.interfaceSettings().language, options.desktop?.notify);
   const aiFolder = createAiFolder(mainStore.insights, { read: mainStore.careSettings, save: change => {
     const saved = mainStore.careSettings();
@@ -220,12 +220,14 @@ export async function startWorkspaceServer(options: {
       const store = onMirror ? mirror! : mainStore;
       const linkedWork = onMirror ? mirrorLinkedWork! : mainLinkedWork;
       const { view: projectView, actions: projectActions } = workspaceProjects(store);
+      const whenFree = () => store.whenFree(method === 'GET' ? 'read' : 'write');
       if (replicaHost && remote && resource.startsWith('/api/windows-replica')) {
         const authorize = () => {
           if (origin !== upstream || access!.originFor(request, upstream) !== origin || access!.device(request)?.kind !== 'windows') {
             throw new HttpError(401, 'Pair Windows again on the Mac.');
           }
         };
+        await whenFree();
         authorize();
         const device = access!.device(request)!.id;
         replicaHost.seen(device);
@@ -322,6 +324,7 @@ export async function startWorkspaceServer(options: {
           if (!browserSync || device?.kind !== 'browser' || !access!.isBrowserOrigin(origin) || device.id !== actor) throw new HttpError(401, 'Pair this browser on the Mac.');
           return device.id;
         };
+        await whenFree();
         pairedBrowser();
         const part = /^\/api\/browser-workspace\/([a-f0-9]{64})\/(\d{1,3})$/.exec(resource);
         if (method === 'GET' && resource === '/api/browser-workspace/head') sendJson(response, 200, browserSync!.head());
@@ -389,7 +392,7 @@ export async function startWorkspaceServer(options: {
         sendJson(response, 200, reply);
         return;
       }
-      function result(input: unknown, operation: () => { status: number; body: unknown }) {
+      async function result(input: unknown, operation: () => { status: number; body: unknown }) {
         if (method === 'POST') store.checkAvailable();
         const make = () => {
           const reply = operation();
@@ -397,16 +400,18 @@ export async function startWorkspaceServer(options: {
         };
         const id = request.headers['x-focusflow-operation'];
         let reply: ReturnType<typeof make>;
-        if (method !== 'POST' || !sharedRoute(method, resource)) reply = make();
+        if (method !== 'POST') reply = await store.whileHeld(make);
+        // Only a shared route is one transaction. Another one starts once the file is free, and is not repeated.
+        else if (!sharedRoute(method, resource)) { await store.whenFree('write'); reply = make(); }
         // On Windows each saved change is also kept as a command for the Mac.
-        else if (onMirror) reply = replica!.record(resource, input, make);
-        else if (!remote && typeof id !== 'string') reply = store.devices.commit(make);
-        else {
+        else if (onMirror) reply = await store.whileHeld(() => replica!.record(resource, input, make));
+        else if (!remote && typeof id !== 'string') reply = await store.whileHeld(() => store.devices.commit(make));
+        else reply = await store.whileHeld(() => {
           if (remote && access!.device(request)?.id !== actor) throw new HttpError(401, 'Pair this device on the Mac.');
           if (remote && access!.originFor(request, upstream) !== origin) throw new HttpError(403, 'Invalid origin');
           if (typeof id !== 'string') throw new HttpError(400, 'Refresh NorthStar before saving.');
-          reply = store.devices.write(actor!, id, resource, input, request.headers['x-focusflow-epoch'] === epoch, make);
-        }
+          return store.devices.write(actor!, id, resource, input, request.headers['x-focusflow-epoch'] === epoch, make);
+        });
         sendJson(response, reply.status, reply.body);
         if (onMirror && method === 'POST' && reply.status >= 200 && reply.status < 300) queueReplicaSync(350);
       }
@@ -415,10 +420,14 @@ export async function startWorkspaceServer(options: {
       const actionLimit = workspaceActionLimit(method, resource);
       if (actionLimit !== undefined) {
         const input = method === 'POST' ? await readJson(request, origin, actionLimit) : undefined;
-        result(input, () => dispatchWorkspace(store, method, resource, input, remote || onMirror)
+        await result(input, () => dispatchWorkspace(store, method, resource, input, remote || onMirror)
           ?? { status: 404, body: { error: 'Not found' } });
         return;
       }
+      const route = matchTaskRoute(request.method, resource);
+      const projectRoute = matchProjectRoute(request.method, resource);
+      // The other routes work in several steps. They start once the file is free, so none of them stops the window.
+      if (!route && !projectRoute && resource.startsWith('/api/') && resource !== '/api/build' && resource !== '/api/runtime/ready') await whenFree();
       if (!remote && method === 'POST' && resource === '/api/tasks/backup') {
         await readJson(request, origin, 4096);
         sendJson(response, 201, { name: (await store.snapshot()).name }); return;
@@ -579,8 +588,6 @@ export async function startWorkspaceServer(options: {
           : folder[1] === 'titles' ? await aiFolder.hideTitles(value.hide, mainStore.interfaceSettings().language) : folder[1] === 'ask' ? await notes.ask(value.app, aiFolder.status().folder, value.prompt) : await aiFolder.write(input));
         return;
       }
-      const route = matchTaskRoute(request.method, resource);
-      const projectRoute = matchProjectRoute(request.method, resource);
       if (!route && !projectRoute) {
         sendJson(response, 404, { error: 'Not found' });
         return;
@@ -593,7 +600,7 @@ export async function startWorkspaceServer(options: {
           throw new ProjectInputError('Wait for the current project work to finish, then retry deletion.');
         }
       }
-      result(input, () => dispatchWorkspace(store, method, resource, input, remote)
+      await result(input, () => dispatchWorkspace(store, method, resource, input, remote)
         ?? { status: 404, body: { error: 'Not found' } });
     } catch (error) {
       const known = error instanceof HttpError || error instanceof WorkspaceSwitching || error instanceof TaskInputError || error instanceof ProjectInputError || error instanceof ProjectNotFoundError || error instanceof PublicationError || error instanceof LinkedWorkError || error instanceof GitFailure || error instanceof CareInputError;
@@ -632,7 +639,7 @@ export async function startWorkspaceServer(options: {
       if (shuttingDown || !windowsClient.status().configured) return;
       if (replicaRunning || linkChanging) { queueReplicaSync(1000); return; }
       replicaRunning = true;
-      void replica!.sync().then(() => {
+      void mirror!.whenFree('write').then(() => replica!.sync()).then(() => {
         // Changes waiting for review do not slow the usual sync of the others.
         const phase = replica!.status().phase;
         recheck = phase === 'connected' || phase === 'conflict' ? 5000 : Math.min(60_000, recheck * 2);
@@ -648,7 +655,7 @@ export async function startWorkspaceServer(options: {
   const askTimer = replica && windowsClient ? setInterval(() => {
     if (shuttingDown || replicaRunning || linkChanging || !windowsClient.status().configured) return;
     replicaRunning = true;
-    void replica.answer().finally(() => { replicaRunning = false; });
+    void mirror!.whenFree('write').then(() => replica.answer()).catch(() => {}).finally(() => { replicaRunning = false; });
   }, 5000) : undefined;
   askTimer?.unref();
   const local = await listen(handle, () => { trace('database:begin'); mirror?.close(); independent?.close(); trace('database:end'); }, async () => {

@@ -14,7 +14,7 @@ class RejectedWrite {
 }
 
 export class WriteBusy extends HttpError {
-  constructor(message = 'The Mac is saving another change. Try again.') { super(503, message); }
+  constructor(message = 'The Mac is saving another change. Try again.', cause?: unknown) { super(503, message); this.cause = cause; }
 }
 
 export function createDeviceRepository(db: DatabaseSync) {
@@ -33,7 +33,7 @@ export function createDeviceRepository(db: DatabaseSync) {
       });
     } catch (failure) {
       if (failure instanceof RejectedWrite) return failure.result;
-      if (heldByOther(failure)) throw new WriteBusy(HELD_MESSAGE);
+      if (heldByOther(failure)) throw new WriteBusy(HELD_MESSAGE, failure);
       throw failure;
     } finally { writing = false; }
   }

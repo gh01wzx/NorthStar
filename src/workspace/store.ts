@@ -4,7 +4,7 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { createSnapshot } from '../database/backup.ts';
 import { exportPointRows, exportTables, exportTaskRows } from '../database/export.ts';
 import { recoverPlanVersions } from '../database/plan-recovery.ts';
-import { openDatabase } from '../database/connection.ts';
+import { openDatabase, whileHeld } from '../database/connection.ts';
 import { explainUnreadable } from '../database/unreadable-data.ts';
 import { createReplicaRepository } from '../database/windows-replica.ts';
 import { createPublicationRepository } from '../publication/repository.ts';
@@ -33,6 +33,10 @@ async function openStore(path: string, clock: () => Date = () => new Date(), rep
     return {
       ...model,
       checkAvailable,
+      /** For one read, or one change that is a single transaction. */
+      whileHeld: <T>(operation: () => T) => whileHeld(db, operation),
+      /** Waits until the file can be read or written, before work that is not a single transaction. Changes nothing. */
+      whenFree: (use: 'read' | 'write') => whileHeld(db, () => { db.exec(use === 'read' ? 'PRAGMA schema_version' : 'BEGIN EXCLUSIVE; ROLLBACK'); }),
       beginDataTransition() {
         checkAvailable();
         model.catchUp();
