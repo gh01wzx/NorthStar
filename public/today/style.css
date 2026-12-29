@@ -332,12 +332,17 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 * { scrollbar-width: thin; scrollbar-color: var(--scrollbar) transparent; }
 html[data-os=windows], html[data-os=windows] * { scrollbar-width: auto; scrollbar-color: auto; }
 html[data-os=windows]::-webkit-scrollbar, html[data-os=windows] ::-webkit-scrollbar { width: 12px; height: 12px; background: transparent; }
+/* The page's bar takes its style from the body. Its place shows the same light as the page, and dims with it
+   behind a window. */
+html[data-os=windows] { overflow-y: scroll; }
+html[data-os=windows] body::-webkit-scrollbar { background: var(--page-glow), var(--page); background-size: var(--window-width) var(--window-height); background-position: right top; }
+html[data-os=windows]:has(dialog:modal) body::-webkit-scrollbar { background: linear-gradient(var(--backdrop), var(--backdrop)), var(--page-glow), var(--page); background-size: var(--window-width) var(--window-height); background-position: right top; }
 html[data-os=windows]::-webkit-scrollbar-thumb, html[data-os=windows] ::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 999px; background: var(--scrollbar) padding-box; }
 html[data-os=windows]::-webkit-scrollbar-thumb:hover, html[data-os=windows] ::-webkit-scrollbar-thumb:hover { background-color: var(--scrollbar-hover); }
 html[data-os=windows]::-webkit-scrollbar-track, html[data-os=windows] ::-webkit-scrollbar-track,
 html[data-os=windows]::-webkit-scrollbar-corner, html[data-os=windows] ::-webkit-scrollbar-corner { background: transparent; }
 html[data-os=windows]::-webkit-scrollbar-button, html[data-os=windows] ::-webkit-scrollbar-button { display: none; }
-html[data-os=windows]::-webkit-scrollbar-track { margin-top: var(--titlebar); }
+html[data-os=windows] body::-webkit-scrollbar-track { margin-top: var(--titlebar); }
 /* Windows that open over the page center in the space below the title bar. */
 dialog:modal { top: var(--titlebar); }
 ::placeholder { color: var(--hint); font-weight: var(--weight-normal); }
