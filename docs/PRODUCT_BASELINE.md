@@ -28,6 +28,7 @@ These choices follow what people tend to like across cultures. The effects are s
 - **Buttons.** One colored button for the main action, white buttons for the rest, round icons at the end of a row. Red only confirms a deletion. Page buttons sit top right; card and window buttons bottom right, main one last; delete bottom left; add is the last line of a list; edit is at the end of a row. The button of a single message stands under it, in the middle.
 - **In the middle or at the edge.** What the app says stands in the middle: window titles, questions, messages, empty lists, and the answers when they are looked over. What the owner fills in or looks through keeps one left edge: fields, lists, tables. Pages of Personal have one middle axis with the title on it; page titles in Projects stay top left.
 - **Saving is quiet.** Saving never greys out the page or takes the cursor away. Controls that wait keep their look; when it takes a while, the button that was pressed shows it.
+- **The keyboard keeps its place.** After every action it stays where it was, or goes to the next card, to what opened a window, or to the title of a new page. Each thing to do has one control. In a contrast theme of the system, what is chosen and how far things are still show.
 - **Good endings.** Finishing something gets a small, quiet moment. The day and the week end with a short review.
 
 ## Personal
