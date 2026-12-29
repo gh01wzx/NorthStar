@@ -4,6 +4,7 @@ import { access, copyFile, mkdir, readdir, readFile, rename, rm, stat, unlink, w
 import { basename, dirname, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { inspectDataFile } from './data-file.ts';
+import { databasePath } from './location.ts';
 
 export interface Snapshot {
   name: string;
@@ -33,8 +34,8 @@ export async function createSnapshot(source: DatabaseSync, directory: string, ta
   const manifestPath = path + '.json';
   const draft = path + '.tmp', manifestDraft = manifestPath + '.tmp';
   try {
-    await backup(source, draft);
-    const copy = new DatabaseSync(draft);
+    await backup(source, databasePath(draft));
+    const copy = new DatabaseSync(databasePath(draft));
     try { copy.exec('PRAGMA journal_mode=DELETE;'); } finally { copy.close(); }
     const version = inspectDataFile(draft);
     const sha256 = await fileDigest(draft);

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -9,6 +9,7 @@ import { openWorkspaceStore } from '../src/workspace/store.ts';
 import { createDataCare } from '../src/workspace/care.ts';
 import { dataLocationReady, readDataLocation, saveDataLocation } from '../src/runtime/location.ts';
 import { applyPendingImport } from '../src/database/data-file.ts';
+import { MIGRATIONS } from '../src/database/schema.ts';
 
 async function fixture(t: test.TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'focusflow-care-test-'));
@@ -284,6 +285,37 @@ test('an unlisted daily database does not count as a backup', async t => {
   assert.equal((await f.care.status()).backups, 0);
   assert.equal((await f.care.backupNow()).backups, 1);
   assert.ok((await f.care.status()).lastBackup);
+});
+
+// Windows stops at 260 characters for a path without the long-path prefix, and a backup adds about 90.
+test('data in a folder with a very long path opens, backs up, moves and upgrades', async t => {
+  const f = await fixture(t);
+  const deep = join(f.root, ...Array.from({ length: 4 }, () => 'a folder with a long name '.repeat(2).trim()));
+  await mkdir(deep, { recursive: true });
+  assert.ok(join(deep, 'tracker.db').length > 260, 'The data file itself is past the limit.');
+  f.pick(deep);
+  const move = await f.care.chooseDataFolder();
+  await f.care.moveData({ confirmation: move!.confirmation, mode: 'copy' });
+  const path = join(deep, 'tracker.db');
+  const store = await openWorkspaceStore(path);
+  const care = createDataCare(store, { data: deep, exports: join(f.root, 'exports') });
+  try {
+    assert.deepEqual(store.someday.list().map(item => item.title), ['Kept across folders']);
+    const status = await care.backupNow();
+    assert.equal(status.backups, 1);
+    assert.equal(status.folderError, '');
+    assert.equal((await care.exportData('file')).files.length, 1);
+  } finally { await care.close(); store.close(); }
+  // An older data file there gets its checked backup before the upgrade.
+  const older = join(deep, 'older'); await mkdir(older);
+  const old = new DatabaseSync(':memory:');
+  for (const migration of MIGRATIONS.slice(0, -1)) old.exec(migration.sql);
+  old.exec('PRAGMA user_version=' + (MIGRATIONS.length - 1));
+  const short = join(f.root, 'older.db');
+  old.prepare('VACUUM INTO ?').run(short); old.close();
+  await copyFile(short, join(older, 'tracker.db'));
+  (await openWorkspaceStore(join(older, 'tracker.db'))).close();
+  assert.equal((await readdir(join(older, 'backups'))).filter(name => name.startsWith('before-migration-') && name.endsWith('.db')).length, 1);
 });
 
 test('backups can wait until the app quits', async t => {

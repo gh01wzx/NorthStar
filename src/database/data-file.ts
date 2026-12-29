@@ -1,7 +1,7 @@
 import { DatabaseSync, backup } from 'node:sqlite';
 import { existsSync, mkdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { databasePath, readOnlyLocation } from './location.ts';
 import { APPLICATION_ID, MIGRATIONS, SCHEMA_VERSION } from './schema.ts';
 
 // The task data is one SQLite file. An import waits beside it under another name until the next
@@ -31,7 +31,7 @@ function expectedSchema(version: number): SchemaObject[] {
 
 // Restoring records must not restore a different device's permission to write files.
 export function keepLocalCare(path: string, current: unknown): void {
-  const db = new DatabaseSync(path);
+  const db = new DatabaseSync(databasePath(path));
   try {
     if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='personal_preferences'").get()) return;
     if (current && typeof current === 'object') {
@@ -45,9 +45,7 @@ export function keepLocalCare(path: string, current: unknown): void {
 export function inspectDataFile(path: string, immutable = false): number {
   let db: DatabaseSync | undefined;
   try {
-    const file = pathToFileURL(path);
-    if (immutable) file.searchParams.set('immutable', '1');
-    db = new DatabaseSync(file, { readOnly: true });
+    db = new DatabaseSync(readOnlyLocation(path, immutable), { readOnly: true });
     const id = db.prepare('PRAGMA application_id').get()?.application_id;
     const version = db.prepare('PRAGMA user_version').get()?.user_version;
     if (id !== APPLICATION_ID || typeof version !== 'number' || version < 1) throw new DataFileError('This file is not NorthStar data.');
@@ -74,9 +72,9 @@ export function inspectDataFile(path: string, immutable = false): number {
 // Copies a data file through SQLite, so changes an open or crashed app still holds in a -wal file come
 // along; copying the file alone would lose them. The copy is one file and the source is not changed.
 export async function copyDataFile(source: string, target: string): Promise<void> {
-  const from = new DatabaseSync(source, { readOnly: true });
-  try { await backup(from, target); } finally { from.close(); }
-  const copy = new DatabaseSync(target);
+  const from = new DatabaseSync(databasePath(source), { readOnly: true });
+  try { await backup(from, databasePath(target)); } finally { from.close(); }
+  const copy = new DatabaseSync(databasePath(target));
   try { copy.exec('PRAGMA journal_mode=DELETE;'); } finally { copy.close(); }
 }
 

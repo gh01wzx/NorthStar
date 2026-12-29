@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { readOnlyLocation } from './location.ts';
 import { localDay } from '../shared/calendar.ts';
 
 const DONE = 'planRecovery';
@@ -23,9 +23,7 @@ export function recoverPlanVersions(db: DatabaseSync, backups: string): void {
     let old: DatabaseSync | undefined;
     try {
       // Immutable: reading a backup never creates or changes a file beside it.
-      const url = pathToFileURL(join(backups, file.name));
-      url.searchParams.set('immutable', '1');
-      old = new DatabaseSync(url, { readOnly: true });
+      old = new DatabaseSync(readOnlyLocation(join(backups, file.name), true), { readOnly: true });
       const has = new Set(old.prepare('PRAGMA table_info(personal_scoring)').all().map(row => String(row.name)));
       if (!has.has('subject')) continue;
       const kept = columns.filter(column => has.has(column));
