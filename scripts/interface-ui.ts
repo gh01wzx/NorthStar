@@ -509,10 +509,14 @@ async function exerciseKeyboard(page: Page): Promise<void> {
     await target.focus();
     assert.ok(await target.evaluate(element => element === document.activeElement), 'The keyboard does not reach ' + target);
   };
-  const press = async (target: Locator, expected: string, key = 'Enter') => {
-    const name = await target.evaluate(element => element.getAttribute('aria-label') ?? element.textContent ?? '');
+  // Where the keyboard is after a press. When that has the same name as what was pressed, `result` is what
+  // the press changes, so that nothing is read before it is there.
+  const press = async (target: Locator, expected: string, result?: Locator, key = 'Enter') => {
     await reach(target);
+    const name = await holder(page);
+    assert.ok(result || name !== expected, name + ' needs a result to wait for.');
     await page.keyboard.press(key);
+    await result?.waitFor();
     let now = '';
     for (const end = Date.now() + 4000; Date.now() < end; await page.waitForTimeout(50)) {
       now = await holder(page);
@@ -520,14 +524,20 @@ async function exerciseKeyboard(page: Page): Promise<void> {
     }
     assert.equal(now, expected, 'After ' + name);
   };
+  const heading = (name: string) => page.getByRole('heading', { level: 1, name, exact: true });
+  const star = (name: string, on: boolean) => press(button('Focus on ' + name + ' today'), 'Focus on ' + name + ' today', page.getByRole('button', { name: 'Focus on ' + name + ' today', exact: true, pressed: on }));
   const cards = page.locator('.day-list > li'), title = (index: number) => cards.nth(index).locator('.task-title').innerText();
   const all = await cards.count(), [first, second, third] = [await title(0), await title(1), await title(2)];
   // The star moves its card to the top and back.
-  await press(button('Focus on ' + second + ' today'), 'Focus on ' + second + ' today');
+  await star(second, true);
   assert.equal(await title(0), second);
-  await press(button('Focus on ' + second + ' today'), 'Focus on ' + second + ' today');
+  await star(second, false);
   await press(button('Complete ' + first), 'card: ' + second);
   await press(button('Undo completing ' + first), 'Tasks ' + all);
+  // What is typed somewhere else right after that counts.
+  await page.getByLabel('Quick add', { exact: true }).getByRole('textbox').fill('Typed at once');
+  await page.keyboard.press('Enter');
+  await cards.filter({ has: page.getByText('Typed at once', { exact: true }) }).waitFor();
   // A key that is still held does not press what comes next.
   await reach(button('Focus on ' + second + ' today'));
   await page.keyboard.down('Enter');
@@ -537,7 +547,7 @@ async function exerciseKeyboard(page: Page): Promise<void> {
   for (let i = 0; i < 3; i++) { await page.keyboard.down('Enter'); await page.waitForTimeout(60); }
   await page.keyboard.up('Enter');
   assert.equal(await button('Focus on ' + second + ' today').getAttribute('aria-pressed'), 'true');
-  await press(button('Focus on ' + second + ' today'), 'Focus on ' + second + ' today');
+  await star(second, false);
   // With the mouse the page keeps nothing pressed, as before.
   const other = cards.filter({ has: page.getByText(third, { exact: true }) });
   await other.locator('.check-ring').click();
@@ -548,22 +558,23 @@ async function exerciseKeyboard(page: Page): Promise<void> {
   await button('Undo completing ' + third).click();
   await other.waitFor();
   // A row of Later, and the side bar.
-  await press(page.locator('nav .nav-item', { hasText: 'Later' }), await page.locator('nav .nav-item', { hasText: 'Later' }).innerText().then(text => text.replace(/\s+/g, ' ').trim()));
+  const later = page.locator('nav .nav-item', { hasText: 'Later' });
+  await press(later, (await later.innerText()).replace(/\s+/g, ' ').trim(), heading('Later'));
   const rows = page.locator('.task-list > li'), next = await rows.nth(1).locator('.task-title').innerText();
-  await press(rows.nth(0).getByRole('checkbox'), 'card: ' + next, 'Space');
+  await press(rows.nth(0).getByRole('checkbox'), 'card: ' + next, undefined, 'Space');
   // What lets go of the keyboard on purpose does not get it back.
   await reach(button('New task'));
   await page.evaluate(() => { (document.activeElement as HTMLElement).blur(); document.body.append(document.createElement('i')); });
   await page.waitForTimeout(200);
   assert.equal(await holder(page), '');
-  await press(button('Projects'), 'Projects');
+  await press(button('Projects'), 'Projects', heading('All projects'));
   // A page that was opened from a page starts at its title.
   await press(button('Open A film of twenty minutes'), 'A film of twenty minutes');
   await press(button('Another way it may fail'), 'It may die here');
   await press(button('Cancel'), 'Another way it may fail');
   await press(button('The book'), 'A film of twenty minutes');
-  await press(button('Personas'), 'Personas');
-  await press(button('Personal'), 'Personal');
+  await press(button('Personas'), 'Personas', heading('Personas'));
+  await press(button('Personal'), 'Personal', heading('Today'));
   // An amount: the form closes and leaves the keyboard on what opened it.
   await addHabit(page, 'Read');
   await press(button('Record Read'), 'Other amount');
