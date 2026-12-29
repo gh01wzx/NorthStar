@@ -3,6 +3,17 @@ import test from 'node:test';
 import { chinese } from '../src/shared/zh-CN.ts';
 import { translate } from '../src/shared/translate.ts';
 import { macMenus, named } from '../src/desktop/mac-menu.ts';
+import { TRAY_ICONS, trayIcon } from '../src/desktop/tray-icon.ts';
+
+test('the tray has a picture of the exact size for each usual scale of Windows', () => {
+  for (const [size, url] of Object.entries(TRAY_ICONS)) {
+    const png = Buffer.from(url.split(',')[1]!, 'base64');
+    assert.equal(png.subarray(1, 4).toString(), 'PNG');
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [Number(size), Number(size)]);
+  }
+  // From 100 to 200 percent. A scale in between takes the next larger picture, and a larger one the largest.
+  assert.deepEqual([1, 1.25, 1.5, 1.75, 2, 2.5].map(scale => trayIcon(scale)), [16, 20, 24, 32, 32, 32].map(size => TRAY_ICONS[size as 16]));
+});
 
 // What Electron 45.2.1 puts into these menus on a Mac (shell/browser/api/electron_api_menu_roles.cc).
 const edit = ['Edit', 'Undo', 'Redo', 'Cut', 'Copy', 'Paste', 'Paste and Match Style', 'Delete', 'Select All', 'Substitutions', 'Show Substitutions',

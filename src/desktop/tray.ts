@@ -1,6 +1,6 @@
-import { Menu, nativeImage, Notification, Tray } from 'electron';
+import { Menu, nativeImage, Notification, screen, Tray } from 'electron';
 import type { BrowserWindow } from 'electron';
-import { TRAY_ICON, TRAY_TEMPLATE } from './tray-icon.ts';
+import { TRAY_TEMPLATE, trayIcon } from './tray-icon.ts';
 
 const labels = {
   en: { open: 'Open NorthStar', quit: 'Quit NorthStar', still: 'NorthStar is still running. Use the tray icon to open or quit it.' },
@@ -10,10 +10,14 @@ const labels = {
 // Closing the window keeps NorthStar running in the Windows notification area or the macOS
 // menu bar. Quit from the tray menu, or with Cmd+Q on a Mac, ends it.
 export function keepInTray(window: BrowserWindow, options: { language: 'en' | 'zh-CN'; title: string; show(): void; onQuit(): void }) {
-  const data = (process.platform === 'darwin' ? TRAY_TEMPLATE : TRAY_ICON).split(',')[1]!;
-  const image = nativeImage.createFromBuffer(Buffer.from(data, 'base64'), { scaleFactor: 2 });
-  if (process.platform === 'darwin') image.setTemplateImage(true);
-  const tray = new Tray(image);
+  const mac = process.platform === 'darwin';
+  const picture = (url: string, scaleFactor: number) => nativeImage.createFromBuffer(Buffer.from(url.split(',')[1]!, 'base64'), { scaleFactor });
+  const image = () => mac ? picture(TRAY_TEMPLATE, 2) : picture(trayIcon(screen.getPrimaryDisplay().scaleFactor), 1);
+  const first = image();
+  if (mac) first.setTemplateImage(true);
+  const tray = new Tray(first);
+  // The scale of the screen can change while NorthStar runs.
+  if (!mac) screen.on('display-metrics-changed', () => { if (!tray.isDestroyed()) tray.setImage(image()); });
   tray.setToolTip(options.title);
   let text = labels[options.language];
   let told = false;
@@ -31,7 +35,7 @@ export function keepInTray(window: BrowserWindow, options: { language: 'en' | 'z
   nameMenu(options.language);
 
   // On Windows a click opens the window; the right-click menu offers Quit.
-  tray.on('click', () => { if (process.platform !== 'darwin') show(); });
+  tray.on('click', () => { if (!mac) show(); });
   window.on('close', event => {
     event.preventDefault();
     window.hide();
