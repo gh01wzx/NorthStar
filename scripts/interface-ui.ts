@@ -475,6 +475,9 @@ async function exerciseUndo(page: Page): Promise<void> {
 
 // A day is shown in words, never as it is stored.
 async function exerciseDays(page: Page): Promise<void> {
+  // One finished task, for a line in the history of points.
+  await page.locator('.day-card-end button', { hasText: /^Done$/ }).first().click();
+  await page.getByRole('status').filter({ hasText: 'Task completed.' }).waitFor();
   const stored: Record<string, string[]> = {};
   const look = async (name: string) => {
     const found = (await page.locator('body').innerText()).match(/\d{4}-\d{2}-\d{2}.*/g);
