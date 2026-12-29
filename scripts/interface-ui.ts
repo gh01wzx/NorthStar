@@ -473,6 +473,31 @@ async function exerciseUndo(page: Page): Promise<void> {
   assert.deepEqual(back, { name: back.name, off: false, checked: false });
 }
 
+// A day is shown in words, never as it is stored.
+async function exerciseDays(page: Page): Promise<void> {
+  // One finished task, for a line in the history of points.
+  await page.locator('.day-card-end button', { hasText: /^Done$/ }).first().click();
+  await page.getByRole('status').filter({ hasText: 'Task completed.' }).waitFor();
+  const stored: Record<string, string[]> = {};
+  const look = async (name: string) => {
+    const found = (await page.locator('body').innerText()).match(/\d{4}-\d{2}-\d{2}.*/g);
+    if (found) stored[name] = found;
+  };
+  await look('Today');
+  for (const name of ['Later', 'Goals', 'Rewards', 'Reviews']) {
+    await page.locator('nav .nav-item', { hasText: name }).click();
+    await page.getByRole('heading', { level: 1, name, exact: true }).waitFor();
+    if (name === 'Reviews') {
+      await page.getByRole('button', { name: 'Points and corrections', exact: true }).click();
+      await page.locator('.activity-history .reward-row').first().waitFor();
+    }
+    await look(name);
+  }
+  await page.locator('nav .nav-item', { hasText: 'Today' }).click();
+  await page.locator('.day-list > li').first().waitFor();
+  assert.deepEqual(stored, {}, 'These pages show a day as it is stored.');
+}
+
 // Where the keyboard is: the name of what has it, or '' when the page has lost it.
 const holder = (page: Page) => page.evaluate(() => {
   const element = document.activeElement;
@@ -706,7 +731,7 @@ export async function exerciseInterface(browser: Browser, directory: string): Pr
     await page.goto(server.origin, { waitUntil: 'domcontentloaded' });
     await page.locator('.day-list > li').first().waitFor();
     const failures: string[] = [];
-    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, appearance: exerciseAppearance, fonts: exerciseFonts, 'finish a task': exerciseFinish, closing: exerciseClosing, turning: exerciseTurning, loading: exerciseLoading, saving: exerciseSaving, still: exerciseStill, undo: exerciseUndo, 'one control': exerciseOneControl, keyboard: exerciseKeyboard, contrast: exerciseContrast, targets: exerciseTargets, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
+    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, appearance: exerciseAppearance, fonts: exerciseFonts, 'finish a task': exerciseFinish, closing: exerciseClosing, turning: exerciseTurning, loading: exerciseLoading, saving: exerciseSaving, still: exerciseStill, undo: exerciseUndo, days: exerciseDays, 'one control': exerciseOneControl, keyboard: exerciseKeyboard, contrast: exerciseContrast, targets: exerciseTargets, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
       try { await check(page); }
       catch (error) {
         failures.push(name + ': ' + (error instanceof Error ? error.message : String(error)));

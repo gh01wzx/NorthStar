@@ -6,14 +6,14 @@ import { addDays } from '../../../src/shared/calendar.ts';
 import { HABIT_LIMIT, identityKey } from '../../../src/shared/habits.ts';
 import type { HabitReview, Progress } from '../../../src/shared/habits.ts';
 import { readReviewChanges, writeReviewChanges } from '../local-state.ts';
+import { dayIn } from '../view-options.ts';
 import { ListItem } from './Animated.tsx';
 import { WeekAchievements } from './Achievements.tsx';
 import { ModalSheet } from './ModalSheet.tsx';
 import { ChartIcon, ChevronIcon, CloseIcon, PencilIcon, RepeatIcon } from './Icons.tsx';
 
 const outcomeText: Record<Outcome, string> = { done: 'done', started: 'showed up', missed: 'missed', rest: 'rest day' };
-const shortDate = (day: string) => new Intl.DateTimeFormat(document.documentElement.lang, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-  .format(new Date(day + 'T12:00:00Z'));
+const shortDate = (day: string) => dayIn(day, { month: 'short', day: 'numeric' });
 const rate = (progress: Progress) => progress.total ? progress.done / progress.total : 0;
 
 // The Monday of the week that contains the date. The review prompt shows once per week.

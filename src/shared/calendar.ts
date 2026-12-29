@@ -36,6 +36,16 @@ export function localDay(date: Date, timeZone = zones.get(date)): string {
   return `${date.getFullYear().toString().padStart(4, '0')}-${(date.getMonth() + 1).toString().padStart(2, '0')}-${date.getDate().toString().padStart(2, '0')}`;
 }
 
+// A day in words. Making the tool that writes it takes far longer than writing, and a long history writes
+// thousands of days, so each tool is made once. Noon in UTC keeps the day the same in every time zone.
+const writers = new Map<string, Intl.DateTimeFormat>();
+export function writeDay(language: string, day: string, parts: Intl.DateTimeFormatOptions): string {
+  const key = language + JSON.stringify(parts);
+  let writer = writers.get(key);
+  if (!writer) writers.set(key, writer = new Intl.DateTimeFormat(language, { ...parts, timeZone: 'UTC' }));
+  return writer.format(new Date(day + 'T12:00:00Z'));
+}
+
 // Moves a date by whole months. In a month without the intended day, such as 31 or 29 February,
 // the date falls on that month's last day. `day` keeps the intended day across shorter months.
 export function addMonths(date: string, months: number, day = Number(date.slice(8, 10))): string | null {

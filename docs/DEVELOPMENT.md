@@ -62,13 +62,20 @@ The top of `public/today/style.css` names every text size, weight, line height, 
 - A contrast theme drops backgrounds and shadows. When a new style shows with a background what is chosen or how much there is, add it to the `forced-colors` rules at the end of its style sheet.
 - Something to press is at least 24 pixels wide and high. Where it looks smaller, an empty `::before` around it takes the press.
 
+## Texts and dates
+
+- Write a text with a number in the plural, such as `t('{0} points', count)`. `translate` says "1 point" on its own, from the words in `ONE` (`src/shared/translate.ts`). Where the verb changes too, write a second text.
+- Show a day with `dateText` or `dayIn` (`public/today/view-options.ts`), and a moment with `momentText` (`public/workspace/locale.ts`). Date fields follow the system.
+- The menu bar of a Mac, the tray menu and native dialogs use the language of the page. The items of the Mac menus come from Electron; their names are translated in `src/shared/zh-CN.ts`.
+- The installers keep four languages of Electron (`electronLanguages` in `electron-builder.json`). They name the date picker and little else.
+
 ## Icons
 
 The app icons all show the same faceted star; change them together.
 
 - `build/icon.png` (1024 pixels, with room for its shadow) is the app icon. electron-builder makes the Windows and Mac icons from it, and a source run shows it in the Dock or the taskbar.
 - `build/touch-icon.png` (512 pixels, filling its square) is the Home Screen icon for paired browsers. Phones and tablets round its corners.
-- The tray and menu bar icons are 32-pixel PNGs inside `src/desktop/tray-icon.ts`. The Mac one is a black template image.
+- The tray and menu bar icons are PNGs inside `src/desktop/tray-icon.ts`: 16, 20, 24 and 32 pixels for Windows, one for each usual scale, and a black template image for the Mac.
 - The sidebar draws the star from its points in `public/workspace/WorkspaceShell.tsx`.
 
 ## Data paths

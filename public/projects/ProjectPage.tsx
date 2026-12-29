@@ -120,7 +120,7 @@ export function ProjectPage({ view, state, initialStep, onToday, onHome, onPerso
       {steps.length > 0 && <StepStrip steps={steps} now={now} shown={asking ? null : shown} busy={state.busy || asking !== null} onPick={item => { setTyping(false); setPicked(item.id === now?.id || item.id === picked ? null : item.id); }} onAdd={() => show({ window: 'add' })} />}
       {(locked || view.effort.total > 0) && <p className="readout">
         {gate?.kind === 'gate' && <span>{t('Direction')} <b>{t(decisionText[gate.data.decision])}</b></span>}
-        {left !== null && <span>{left > 0 ? t(left === 1 ? '{0} day left' : '{0} days left', left) : left === 0 ? t('Today is the day') : t(left === -1 ? '{0} day over' : '{0} days over', -left)}</span>}
+        {left !== null && <span>{left > 0 ? t('{0} days left', left) : left === 0 ? t('Today is the day') : t('{0} days over', -left)}</span>}
         <span data-over={over}>{t('Effort this week')} <b>{hours ? t('{0} of {1}', hoursText(view.effort.week), hoursText(Math.round(hours * 60))) : hoursText(view.effort.week)}</b>{over && ' ' + t('More than you wanted to give it.')}</span>
         {plan && hours && plan.planned > hours * 60 && <span>{t('Since the start')} <b>{Math.round(plan.share * 100)}%</b></span>}
       </p>}

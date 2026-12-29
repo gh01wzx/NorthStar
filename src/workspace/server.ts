@@ -8,6 +8,7 @@ import { createReplicaClient, createReplicaHost } from './windows-replication.ts
 import { writeAppleProfile } from './apple-profile.ts';
 import { createDeviceAccess, deviceDatabaseIdentity } from './device-access.ts';
 import { dispatchWorkspace, workspaceActionLimit, workspaceProjects } from './dispatch.ts';
+import type { InterfaceSettings } from '../shared/interface.ts';
 import { BookDraftConflict } from '../projects/book-service.ts';
 import { BROWSER_WRITE_BYTES } from '../shared/browser-workspace.ts';
 import { createBrowserSync } from './browser-sync.ts';
@@ -71,6 +72,8 @@ export async function startWorkspaceServer(options: {
   dataDirectory: string; clock?: () => Date; workspaceLabel?: string | null; github?: GitHubService;
   onShutdown?: (stage: ShutdownStage) => void;
   onInterfaceReady?: () => void;
+  // The language of this computer's page, whenever the page reads or saves it.
+  onLanguage?: (language: InterfaceSettings['language']) => void;
   shareApple?: (item: { urls?: string[]; filePaths?: string[] }) => void;
   appVersion?: string;
   desktop?: DesktopHooks & NoteHooks;
@@ -412,6 +415,7 @@ export async function startWorkspaceServer(options: {
           if (typeof id !== 'string') throw new HttpError(400, 'Refresh NorthStar before saving.');
           return store.devices.write(actor!, id, resource, input, request.headers['x-focusflow-epoch'] === epoch, make);
         });
+        if (!remote && resource === '/api/interface' && reply.status === 200) options.onLanguage?.((reply.body as InterfaceSettings).language);
         sendJson(response, reply.status, reply.body);
         if (onMirror && method === 'POST' && reply.status >= 200 && reply.status < 300) queueReplicaSync(350);
       }

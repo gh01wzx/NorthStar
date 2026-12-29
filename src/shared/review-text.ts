@@ -1,5 +1,5 @@
 import { translate } from './translate.ts';
-import { addDays } from './calendar.ts';
+import { addDays, writeDay } from './calendar.ts';
 import type { Against, AnalysisRow, Scope } from './periods.ts';
 import type { Change, Compared, Finding, Highlight, MonthReview, Row, Unit } from './insights.ts';
 import { usualTime } from './insights.ts';
@@ -13,13 +13,13 @@ export function reviewText(language: () => string) {
   const t = (source: string, ...values: (string | number)[]) => translate(language(), source, ...values);
   const percent = (value: number) => Math.round(value * 100) + '%';
   const clockText = (minutes: number) => String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(Math.round(minutes) % 60).padStart(2, '0');
-  const dayText = (day: string) => new Intl.DateTimeFormat(language(), { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(day + 'T12:00:00Z'));
-  const monthText = (month: string) => new Intl.DateTimeFormat(language(), { year: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(month + '-15T12:00:00Z'));
+  const dayText = (day: string) => writeDay(language(), day, { month: 'short', day: 'numeric' });
+  const monthText = (month: string) => writeDay(language(), month + '-15', { year: 'numeric', month: 'long' });
   // 4 January 1970 was a Sunday.
-  const weekdayText = (weekday: number) => new Intl.DateTimeFormat(language(), { weekday: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(1970, 0, 4 + weekday, 12)));
+  const weekdayText = (weekday: number) => writeDay(language(), addDays('1970-01-04', weekday), { weekday: 'long' });
   function amountText(unit: Unit, value: number): string {
     const whole = Math.round(value);
-    if (unit !== 'minutes') return t(whole === 1 ? '{0} count' : '{0} counts', whole.toLocaleString(language()));
+    if (unit !== 'minutes') return t('{0} counts', whole.toLocaleString(language()));
     if (whole < 60) return t('{0} min', whole);
     return whole % 60 ? t('{0} h {1} min', Math.floor(whole / 60).toLocaleString(language()), whole % 60) : t('{0} h', (whole / 60).toLocaleString(language()));
   }
@@ -36,7 +36,7 @@ export function reviewText(language: () => string) {
       case 'full': return t('Every habit got some time today, all {0}.', highlight.value);
       case 'total': return highlight.unit === 'check' ? t('{0}: done {1} times so far.', highlight.title, highlight.value) : t('{0}: {1} so far.', highlight.title, amountText(highlight.unit, highlight.value));
       case 'tasks': return t(highlight.value === 1 ? 'You finished one task today.' : 'You finished {0} tasks today.', highlight.value);
-      case 'kept': return highlight.value ? t('Your {0} active days are still yours. A quiet day takes nothing away.', highlight.value) : t('Every total starts with the first two minutes.');
+      case 'kept': return highlight.value ? t(highlight.value === 1 ? 'Your {0} active day is still yours. A quiet day takes nothing away.' : 'Your {0} active days are still yours. A quiet day takes nothing away.', highlight.value) : t('Every total starts with the first two minutes.');
     }
   }
 
@@ -76,7 +76,7 @@ export function reviewText(language: () => string) {
     return Array.from({ length: count }, (_, index) => {
       if (scope === 'year') return { name: monthText(value + '-' + String(index + 1).padStart(2, '0')), tick: String(index + 1) };
       const day = addDays(scope === 'week' ? value : value + '-01', index);
-      return { name: dayText(day), tick: scope === 'week' ? new Intl.DateTimeFormat(language(), { weekday: 'narrow', timeZone: 'UTC' }).format(new Date(day + 'T12:00:00Z'))
+      return { name: dayText(day), tick: scope === 'week' ? writeDay(language(), day, { weekday: 'narrow' })
         : index % 7 === 0 ? String(index + 1) : '' };
     });
   }
@@ -108,8 +108,8 @@ export function reviewText(language: () => string) {
     if (scope !== 'week') return t(changes[change]);
     const more = (now.shown ?? 0) - (before!.shown ?? 0);
     if (!running) return more > 0 ? t("{0} more than the week before.", more) : more < 0 ? t("{0} fewer than the week before.", -more) : t('As often as the week before.');
-    return more > 0 ? t(more === 1 ? '{0} time more than on the same days last week.' : '{0} times more than on the same days last week.', more)
-      : more < 0 ? t(more === -1 ? '{0} time fewer than on the same days last week.' : '{0} times fewer than on the same days last week.', -more)
+    return more > 0 ? t('{0} times more than on the same days last week.', more)
+      : more < 0 ? t('{0} times fewer than on the same days last week.', -more)
         : t('As often as on the same days last week.');
   }
   // Plain sentences below a habit, and only what the records are sure of.

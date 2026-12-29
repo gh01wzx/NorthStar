@@ -8,10 +8,9 @@ import { ChartIcon, GiftIcon, MoonIcon } from './Icons.tsx';
 import { DayLine } from './Achievements.tsx';
 import type { DayReview } from '../../../src/shared/insights.ts';
 import { PauseControl } from './PauseControl.tsx';
+import { dayIn } from '../view-options.ts';
 
 const ratio = (progress: Progress) => progress.total ? Math.min(1, progress.done / progress.total) : 0;
-const narrowDay = (day: string) => new Intl.DateTimeFormat(document.documentElement.lang, { weekday: 'narrow', timeZone: 'UTC' }).format(new Date(day + 'T12:00:00Z'));
-const longDay = (day: string) => new Intl.DateTimeFormat(document.documentElement.lang, { weekday: 'long', timeZone: 'UTC' }).format(new Date(day + 'T12:00:00Z'));
 
 // Ring colors run from deep to light along the stroke, like an activity ring.
 const ringColors = { habits: ['var(--pink)', 'var(--pink-light)'], tasks: ['var(--green-strong)', 'var(--green-light)'] } as const;
@@ -50,7 +49,7 @@ export function DaySummary({ state, habits, tasks }: { state: PersonalController
       <div className="points-today">
         {/* The counting number is visual only; screen readers hear the exact total once. */}
         <p aria-live="polite"><strong aria-hidden="true"><AnimatedNumber value={data.earned} format={points} step={100} /></strong>
-          <span className="sr-only">{points(data.earned)}</span> {t("points today")}</p>
+          <span className="sr-only">{points(data.earned)}</span> {t(data.earned === 100 ? 'point today' : 'points today')}</p>
         <p className="balance">{t("{0} available", points(data.balance))}</p>
         {/* A new award floats up once. Reopening the page shows it already faded, so it never replays. */}
         <AnimatePresence initial={false}>
@@ -66,8 +65,8 @@ export function DaySummary({ state, habits, tasks }: { state: PersonalController
         const value = data.week.points[day] ?? 0;
         return <li key={day} className={day === data.day ? 'today' : ''}>
           <span className="bar"><motion.span initial={false} animate={{ scaleY: Math.max(0, value) / highest }} transition={spring} /></span>
-          <span className="day" aria-hidden="true">{narrowDay(day)}</span>
-          <span className="sr-only">{longDay(day)}: {points(value)} {t("points")}</span>
+          <span className="day" aria-hidden="true">{dayIn(day, { weekday: 'narrow' })}</span>
+          <span className="sr-only">{dayIn(day, { weekday: 'long' })}: {t('{0} points', points(value))}</span>
         </li>;
       })}
     </ol>

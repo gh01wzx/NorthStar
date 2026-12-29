@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, addMonths, daysBetween, localDay, nextOccurrence, validDate } from '../src/shared/calendar.ts';
+import { addDays, addMonths, daysBetween, localDay, nextOccurrence, validDate, writeDay } from '../src/shared/calendar.ts';
 
 test('local calendar day follows Auckland midnight and DST rather than UTC date slicing', () => {
   const previous = process.env.TZ;
@@ -42,4 +42,21 @@ test('date offsets cross month, year and leap-day boundaries', () => {
   assert.equal(addDays('2028-03-01', -1), '2028-02-29');
   assert.equal(daysBetween('2026-08-01', '2026-11-16'), 107);
   assert.equal(daysBetween('2026-11-16', '2026-11-16'), 0);
+});
+
+test('a day is written the same in every time zone, and a long history makes each tool for it once', t => {
+  const real = Intl.DateTimeFormat;
+  let made = 0;
+  Intl.DateTimeFormat = new Proxy(real, { construct(target, values) { made++; return Reflect.construct(target, values) as object; } });
+  const zone = process.env.TZ;
+  t.after(() => { Intl.DateTimeFormat = real; if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; });
+  const full = { month: 'short', day: 'numeric', year: 'numeric' } as const;
+  for (const place of ['Pacific/Kiritimati', 'Pacific/Pago_Pago', 'UTC']) {
+    process.env.TZ = place;
+    assert.equal(writeDay('en', '2026-12-28', full), 'Dec 28, 2026');
+    assert.equal(writeDay('zh-CN', '2026-12-28', full), '2026\u5e7412\u670828\u65e5');
+    assert.equal(writeDay('en', '2026-12-28', { weekday: 'long' }), 'Monday');
+  }
+  for (let day = '2026-01-01'; day < '2027-01-01'; day = addDays(day, 1)) writeDay('en', day, full);
+  assert.equal(made, 3);
 });

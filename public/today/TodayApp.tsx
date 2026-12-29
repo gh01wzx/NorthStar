@@ -18,7 +18,7 @@ import type { HabitReview } from '../../src/shared/habits.ts';
 import { WorkspaceShell } from '../workspace/WorkspaceShell.tsx';
 import type { WorkspaceProps } from '../workspace/WorkspaceShell.tsx';
 import { useTodayController } from './useTodayController.ts';
-import { canReopen, dateText, habitAmount, labels, tabText } from './view-options.ts';
+import { canReopen, dateText, dayIn, habitAmount, labels, tabText } from './view-options.ts';
 import type { TaskStep } from './view-options.ts';
 import { TaskRow } from './components/TaskRow.tsx';
 import { SortableList } from './components/SortableList.tsx';
@@ -212,7 +212,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
     return saved;
   }
   function logged(task: Task, minutes: number, first: boolean) {
-    const unit = ruleFor(task)?.unit !== 'count' ? 'Logged {0} min for {1}.' : minutes === 1 ? 'Logged {0} count for {1}.' : 'Logged {0} counts for {1}.';
+    const unit = ruleFor(task)?.unit === 'count' ? 'Logged {0} counts for {1}.' : 'Logged {0} min for {1}.';
     state.announce(t(unit, minutes, task.title) + vote(task, first));
   }
   function rest(task: Task) { void personal.resolve(task, 'cancelled', state.resolve); }
@@ -327,9 +327,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
         <header className="page-header">
           <div>
             <p className="eyebrow">
-              {view ? new Intl.DateTimeFormat(document.documentElement.lang, {
-                weekday: 'long', month: 'long', day: 'numeric',
-              }).format(new Date(view.today + 'T12:00:00')) : t('Personal tasks')}
+              {view ? dayIn(view.today, { weekday: 'long', month: 'long', day: 'numeric' }) : t('Personal tasks')}
             </p>
             <h1>{rewards ? t('Rewards') : panel === 'goals' ? t('Goals') : t(labels[tab])}</h1>
           </div>
@@ -353,7 +351,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
           )}
           {tab === 'due' && <PauseBanner state={personal} />}
           {tab === 'due' && goals.review.length > 0 && <div className="pause-banner glass" role="status">
-            <p><strong>{t("A new quarter has begun.")}</strong> {t("{0} goals from last quarter wait for review.", goals.review.length)}</p>
+            <p><strong>{t("A new quarter has begun.")}</strong> {t(goals.review.length === 1 ? "{0} goal from last quarter waits for review." : "{0} goals from last quarter wait for review.", goals.review.length)}</p>
             <button type="button" className="secondary-button" onClick={() => openPanel('goals')}>{t("Review goals")}</button>
           </div>}
           {tab === 'due' && view && <QuickAdd disabled={saving}

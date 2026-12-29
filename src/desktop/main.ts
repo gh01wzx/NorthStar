@@ -22,10 +22,12 @@ import { RUNTIME_MARKER } from '../runtime/diagnostic.ts';
 import { loginAgentOn, repairLoginAgent, setLoginAgent } from '../runtime/login-agent.ts';
 import { commandParts, loginTargetGone, readWindowsLoginEntry } from '../runtime/login-item.ts';
 import { createErrorLog } from '../runtime/error-log.ts';
+import { macMenus, named } from './mac-menu.ts';
 import { keepInTray } from './tray.ts';
 import { keepPlace } from './window-place.ts';
 import { readPlace, SMALLEST_SIZE, windowBounds } from '../runtime/window-place.ts';
 import { translate } from '../shared/translate.ts';
+import type { InterfaceSettings } from '../shared/interface.ts';
 
 let window: BrowserWindow | null = null;
 const isDark = (color: string) => [1, 3, 5].every(at => parseInt(color.slice(at, at + 2), 16) < 128);
@@ -33,18 +35,14 @@ let service: LocalServer | undefined;
 let tray: ReturnType<typeof keepInTray> | undefined;
 let place: ReturnType<typeof keepPlace> | undefined;
 
-// Native dialogs use the interface language chosen in Settings, read from the service when it runs.
-// Before that, they follow the system language.
-let dialogLanguage: string | undefined;
-function say(source: string, ...values: (string | number)[]): string {
-  const language = dialogLanguage ?? (app.getPreferredSystemLanguages()[0]?.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en');
-  return translate(language, source, ...values);
-}
-async function learnDialogLanguage(origin: string): Promise<void> {
-  try {
-    const settings = await (await fetch(origin + '/api/interface', { signal: AbortSignal.timeout(2000) })).json() as { language?: unknown };
-    if (settings.language === 'zh-CN' || settings.language === 'en') dialogLanguage = settings.language;
-  } catch { /* Keep the language known so far. */ }
+// Native dialogs, the tray menu and the menu bar of a Mac use the language of the page, which the service tells
+// whenever the page reads or saves it. Before that, they follow the system language.
+let language: InterfaceSettings['language'] | undefined;
+const spoken = () => language ?? (app.getPreferredSystemLanguages()[0]?.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en');
+const say = (source: string, ...values: (string | number)[]) => translate(spoken(), source, ...values);
+function nameMenus(): void {
+  if (process.platform === 'darwin') Menu.setApplicationMenu(Menu.buildFromTemplate(named(Menu.buildFromTemplate(macMenus(productName(), say)).items, say)));
+  tray?.nameMenu(spoken());
 }
 
 // Inside, the app keeps the name it had when it was FocusFlow. A Mac keeps the key of the saved Windows link
@@ -132,13 +130,8 @@ async function startDesktop(): Promise<void> {
 
       await app.whenReady();
       if (process.platform === 'darwin') {
-        // The standard Mac menus, without the Help menu of Electron, whose links lead to its website. The app menu
-        // is spelled out so it shows the product name, not the name the app keeps inside.
-        const name = productName();
-        app.setAboutPanelOptions({ applicationName: name });
-        Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: name, submenu: [{ role: 'about', label: 'About ' + name }, { type: 'separator' },
-          { role: 'services' }, { type: 'separator' }, { role: 'hide', label: 'Hide ' + name }, { role: 'hideOthers' }, { role: 'unhide' },
-          { type: 'separator' }, { role: 'quit', label: 'Quit ' + name }] }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' }]));
+        app.setAboutPanelOptions({ applicationName: productName() });
+        nameMenus();
         // A source run is Electron itself, so the Dock would show the icon of Electron.
         if (!app.isPackaged) {
           const icon = nativeImage.createFromPath(join(app.getAppPath(), 'build', 'icon.png'));
@@ -173,7 +166,6 @@ async function startDesktop(): Promise<void> {
         return;
       }
       const pickFolder = async (title: string) => {
-        if (service) await learnDialogLanguage(service.origin);
         const options = { title: say(title), properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[] };
         const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
         return result.canceled ? null : result.filePaths[0] ?? null;
@@ -221,16 +213,15 @@ async function startDesktop(): Promise<void> {
         github, ...(activeWindows ? { windowsClient: activeWindows } : {}), ...(sharing ? { deviceSharing: {},
           shareApple: item => { if (window) new ShareMenu(item).popup({ window }); } } : {}),
         notesDirectory: notesDirectory(root, profileDirectory, !!testProfile), onShutdown: traceShutdown, onInterfaceReady: confirmReady, appVersion: app.getVersion(),
+        onLanguage: next => { if (next !== language) { language = next; nameMenus(); } },
         desktop: {
           chooseFolder: () => pickFolder('NorthStar backups'),
           async saveFile(name: string) {
-            if (service) await learnDialogLanguage(service.origin);
             const options = { title: say('Export NorthStar data'), defaultPath: join(app.getPath('documents'), name), filters: dataFiles() };
             const result = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options);
             return result.canceled ? null : result.filePath ?? null;
           },
           async openFile() {
-            if (service) await learnDialogLanguage(service.origin);
             const options = { title: say('Import NorthStar data'), properties: ['openFile'] as 'openFile'[], filters: dataFiles() };
             const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
             return result.canceled ? null : result.filePaths[0] ?? null;
@@ -320,8 +311,7 @@ async function startDesktop(): Promise<void> {
         if (reloads.length >= 3) return;
         reloads.push(now);
         if (reloads.length === 3) {
-          void learnDialogLanguage(origin).then(() => dialog.showErrorBox('NorthStar',
-            say('The NorthStar window keeps closing. Quit NorthStar from its menu and open it again. Your saved data stays in its folder.')));
+          dialog.showErrorBox('NorthStar', say('The NorthStar window keeps closing. Quit NorthStar from its menu and open it again. Your saved data stays in its folder.'));
           return;
         }
         void window.loadURL(origin).catch(() => {});
@@ -331,7 +321,7 @@ async function startDesktop(): Promise<void> {
       window.on('session-end', () => { unmarkBuild(); app.quit(); });
       // Automated previews close normally, so stopping a preview never leaves a hidden app.
       if (process.env.FOCUSFLOW_PREVIEW_READY !== '1') {
-        tray = keepInTray(window, { origin, title: workspaceLabel ? `NorthStar - ${workspaceLabel}` : 'NorthStar',
+        tray = keepInTray(window, { language: spoken(), title: workspaceLabel ? `NorthStar - ${workspaceLabel}` : 'NorthStar',
           show, onQuit: () => app.quit() });
       }
       // Clicking the Dock icon on a Mac brings the hidden window back.

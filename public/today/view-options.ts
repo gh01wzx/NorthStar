@@ -2,6 +2,7 @@ import type { Frequency, HabitStep, Task, TaskView } from '../../src/shared/task
 import type { HabitPlan } from '../../src/shared/personal.ts';
 import { occurrenceEnd } from '../../src/shared/weekdays.ts';
 import { cueLine } from '../../src/shared/habits.ts';
+import { writeDay } from '../../src/shared/calendar.ts';
 import { t } from '../workspace/locale.ts';
 
 // The cue in the chosen language. Chinese shows the moment as written, such as "after a shower".
@@ -42,4 +43,5 @@ export const tabText: Record<Exclude<Tab, 'history'>, { emptyTitle: string; empt
     emptyDescription: 'Keep ideas that are not urgent here, so Today stays clear.',
   },
 };
-export const dateText = (date: string) => new Intl.DateTimeFormat(document.documentElement.lang, { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(date + 'T12:00:00'));
+export const dayIn = (day: string, parts: Intl.DateTimeFormatOptions) => writeDay(document.documentElement.lang, day, parts);
+export const dateText = (day: string) => dayIn(day, { month: 'short', day: 'numeric', year: 'numeric' });

@@ -93,7 +93,7 @@ export function aiReportText(language: string) {
       ...review.rows.map(row => `| ${[cell(row.title) || t('All habits'), rateText(row), row.now.due ? rangeText(row.range) : '–', String(row.now.goal), row.activity === null || row.unit === 'check' ? '–' : amountText(row.unit, row.now.amount),
         comparedText(row.previous), comparedText(row.average3), comparedText(row.average12), comparedText(row.lastYear), changeText(row.change)].join(' | ')} |`), '',
       '## ' + t('Patterns'), '',
-      t('{0} patterns were tested over {1} weeks and corrected for chance.', review.patterns.tested, review.patterns.weeks), '',
+      t(review.patterns.tested === 1 ? '{0} pattern was tested over {1} weeks and corrected for chance.' : '{0} patterns were tested over {1} weeks and corrected for chance.', review.patterns.tested, review.patterns.weeks), '',
       ...(review.patterns.findings.length ? review.patterns.findings.map(item => `- [${stateText(item)}] ${findingText(item)} ${findingRange(item)}`.trimEnd()) : ['- ' + t('None stands out from chance yet.')]), '',
       ...(review.notes.length ? ['## ' + t('In your words'), '', ...review.notes.map(item => `- ${item.week}: ${cell(item.note)}`), ''] : [])];
     return lines.join('\n');

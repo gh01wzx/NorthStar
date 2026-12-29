@@ -32,9 +32,9 @@ export function MonthPrompt({ month, busy, onOpen, onDismiss }: { month: string;
 function Summary({ stats }: { stats: Stats }) {
   const tiles: [string | number, string][] = [];
   if (stats.minutes) tiles.push([amountText('minutes', stats.minutes), t("of focused time")]);
-  if (stats.tasksDone) tiles.push([stats.tasksDone, t("one-off tasks finished")]);
-  if (stats.days) tiles.push([stats.days, t("active days")]);
-  if (stats.comebacks) tiles.push([stats.comebacks, t("comebacks after a miss")]);
+  if (stats.tasksDone) tiles.push([stats.tasksDone, t(stats.tasksDone === 1 ? 'one-off task finished' : 'one-off tasks finished')]);
+  if (stats.days) tiles.push([stats.days, t(stats.days === 1 ? 'active day' : 'active days')]);
+  if (stats.comebacks) tiles.push([stats.comebacks, t(stats.comebacks === 1 ? 'comeback after a miss' : 'comebacks after a miss')]);
   return <section className="review-card review-summary glass" aria-label={t("What you achieved")}>
     <p className="review-lead">{!stats.days ? t("Nothing recorded in this period yet.") : stats.due ? t("You showed up {0} of {1} times.", stats.shown, stats.due) : t("No habit was due in this period.")}</p>
     {tiles.length > 0 && <div className="review-tiles">{tiles.map(([number, label]) => <p key={label}><strong>{number}</strong><span>{label}</span></p>)}</div>}

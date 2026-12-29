@@ -6,6 +6,7 @@ import type { ActivityEntry, Reward } from '../../../src/shared/personal.ts';
 import type { PersonalController } from '../usePersonal.ts';
 import { CloseIcon, PencilIcon, StarIcon, UndoIcon } from './Icons.tsx';
 import type { HistoryPoint } from '../../../src/shared/history.ts';
+import { dateText } from '../view-options.ts';
 import { HistoryBrowser } from './HistoryBrowser.tsx';
 
 function RewardForm({ initial, state, onClose }: { initial: Reward; state: PersonalController; onClose: () => void }) {
@@ -33,7 +34,7 @@ export function RewardShop({ state }: { state: PersonalController }) {
   if (!data) return state.error ? null : <Loading label={t('Loading rewards.')} />;
   return <section className="rewards-shop" aria-label={t("Rewards shop")}>
     <div className="rewards-heading glass">
-      <p><strong>{points(data.balance)}</strong> {t("points available")}</p>
+      <p><strong>{points(data.balance)}</strong> {t(data.balance === 100 ? 'point available' : 'points available')}</p>
       <p className="group-note">{t("Choose rewards you genuinely look forward to. They make the habit worth repeating.")}</p>
       {!editing && <button type="button" className="secondary-button" disabled={state.busy} onClick={() => setEditing({
         id: crypto.randomUUID(), title: '', cost: 3000, note: '', onceOnly: false, archived: false, used: false,
@@ -46,14 +47,14 @@ export function RewardShop({ state }: { state: PersonalController }) {
       return <li className="reward-row" key={item.id}>
         <div className="reward-info">
           <strong>{item.title}</strong>
-          <p>{points(item.cost)} {t("points")}{item.note ? ' · ' + item.note : ''}{data.preferences.pinnedReward === item.id ? t(' · Pinned') : ''}</p>
+          <p>{t('{0} points', points(item.cost))}{item.note ? ' · ' + item.note : ''}{data.preferences.pinnedReward === item.id ? t(' · Pinned') : ''}</p>
           <span className="meter" aria-hidden="true"><span style={{ transform: `scaleX(${share})` }} /></span>
         </div>
         {redeeming?.item.id === item.id ? <div className="confirm-actions">
           <button type="button" className="secondary-button" disabled={state.busy} onClick={() => setRedeeming(undefined)}>{t("Cancel")}</button>
           <button type="button" className="primary" disabled={state.busy} onClick={async () => {
             if (await state.mutate('redeem', { id: redeeming.id, subject: item.id, cost: redeeming.item.cost })) setRedeeming(undefined);
-          }}>{t("Spend")} {points(redeeming.item.cost)} {t("points")}</button>
+          }}>{t("Spend")} {t('{0} points', points(redeeming.item.cost))}</button>
         </div> : archiving === item.id ? <div className="confirm-actions" role="group" aria-label={t("Archive {0}?", item.title)}>
           <span>{t("Remove from the shop? History stays.")}</span>
           <button type="button" className="secondary-button" disabled={state.busy} onClick={() => setArchiving(undefined)}>{t("Keep")}</button>
@@ -92,9 +93,9 @@ export function ActivityHistory({ state, page }: { state: PersonalController; pa
       // Rounds and an old chain bonus follow their activity, so only the activity can be corrected or undone.
       const original = entry.kind === 'redeem' || entry.kind === 'earn' && entry.bonus !== 'round' && entry.bonus !== 'chain';
       return <li key={entry.id} className="reward-row">
-        <div className="reward-info"><strong>{entry.title}</strong><p>{[entry.day,
+        <div className="reward-info"><strong>{entry.title}</strong><p>{[dateText(entry.day),
           t(entry.kind === 'reverse' ? 'Undone' : entry.kind === 'edit' ? 'Corrected' : entry.kind === 'redeem' ? 'Redeemed' : entry.bonus ? bonusLabels[entry.bonus] : 'Earned'),
-          t('{0} points', (entry.amount > 0 ? '+' : '') + points(entry.amount)), entry.minutes ? entry.minutes + ' ' + t(entry.unit === 'count' ? 'counts' : 'min') : ''].filter(Boolean).join(' · ')}</p></div>
+          (entry.amount > 0 ? '+' : entry.amount < 0 ? '-' : '') + t('{0} points', points(Math.abs(entry.amount))), entry.minutes ? t(entry.unit === 'count' ? '{0} counts' : '{0} min', entry.minutes) : ''].filter(Boolean).join(' · ')}</p></div>
         {original && !undone && (undoing === entry.id ? <div className="confirm-actions" role="group" aria-label={t("Undo {0}?", entry.title)}>
           <span>{entry.kind === 'redeem' ? t('Refund these points?') : t('Remove these points?')}</span>
           <button type="button" className="secondary-button" disabled={state.busy} onClick={() => setUndoing(undefined)}>{t("Keep")}</button>
