@@ -94,14 +94,20 @@
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  min-height: 100vh;
+  min-height: var(--window-height);
   padding-top: var(--titlebar);
   background-color: #eef0f7;
 }
 /* The desktop window has no system title bar. The page runs to the top edge, and this strip moves
    the window; the window buttons sit over it. It blurs what scrolls beneath it. A browser has no
    such strip, so its height is zero there. */
-:root { --titlebar: env(titlebar-area-height, 0px); }
+/* The large size zooms the whole page, and with it every length taken from the window. These undo that, so
+   100% of the window stays 100%. Use them in place of 100vh and 100vw. */
+:root {
+  --zoom: 1;
+  --window-height: calc(100vh / var(--zoom)); --window-width: calc(100vw / var(--zoom));
+  --titlebar: calc(env(titlebar-area-height, 0px) / var(--zoom));
+}
 .window-bar {
   position: fixed; top: 0; left: 0; right: 0; z-index: 40; height: var(--titlebar);
   -webkit-app-region: drag; app-region: drag;
@@ -271,7 +277,7 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 .stopped-habits { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
 .analysis { max-height: 480px; margin: 0; overflow: auto; font: inherit; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .now-heading { margin: 0 0 2px; color: var(--accent-text); font-size: 13px; font-weight: 700; }
-.sheet.stop-dialog { width: min(380px, calc(100vw - 32px)); padding: 22px; }
+.sheet.stop-dialog { width: min(380px, calc(var(--window-width) - 32px)); padding: 22px; }
 .stop-dialog form { display: grid; gap: 14px; margin-top: 8px; }
 .stop-dialog p { margin: 0; }
 .stop-amount { display: grid; gap: 6px; font-weight: 600; }
@@ -358,14 +364,14 @@ a.secondary-button { text-decoration: none; }
 .list-note { margin: 12px 4px; color: var(--muted); font-size: 13px; text-align: center; text-wrap: balance; }
 
 /* Shell */
-.shell { min-height: calc(100vh - var(--titlebar)); display: grid; grid-template-columns: 240px minmax(0, 1fr); }
+.shell { min-height: calc(var(--window-height) - var(--titlebar)); display: grid; grid-template-columns: 240px minmax(0, 1fr); }
 .sidebar {
-  position: sticky; top: calc(12px + var(--titlebar)); height: calc(100vh - 24px - var(--titlebar)); margin: 12px 0 12px 12px; overflow-y: auto;
+  position: sticky; top: calc(12px + var(--titlebar)); height: calc(var(--window-height) - 24px - var(--titlebar)); margin: 12px 0 12px 12px; overflow-y: auto;
   display: flex; flex-direction: column; padding: 18px 12px 14px; border-radius: var(--radius-xl);
   background: var(--wash-top), var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   border: 1px solid var(--glass-border); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), 0 0 0 .5px rgba(15, 23, 42, .06), var(--shadow-md);
 }
-.workspace-notice + #root .sidebar { top: calc(53px + var(--titlebar)); height: calc(100vh - 65px - var(--titlebar)); }
+.workspace-notice + #root .sidebar { top: calc(53px + var(--titlebar)); height: calc(var(--window-height) - 65px - var(--titlebar)); }
 .brand {
   display: flex; align-items: center; gap: 10px; margin-bottom: 16px; padding: 0 8px; border: 0; background: transparent;
   color: var(--text); font-size: 18px; font-weight: 700; letter-spacing: -.02em; text-align: left;
@@ -396,7 +402,7 @@ nav { display: grid; gap: 2px; }
 .nav-item.active .count { background: rgba(255, 255, 255, .24); color: #fff; }
 .workspace-settings { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--separator); }
 .workspace-settings > .nav-item { width: 100%; margin-top: 4px; }
-html[data-size="large"] { zoom: 1.125; }
+html[data-size="large"] { --zoom: 1.125; zoom: var(--zoom); }
 
 .shell main { width: 100%; max-width: 1180px; min-width: 0; margin: 0 auto; padding: 30px 32px 48px; }
 /* A personal page has one middle axis: its title, what it says and its cards stand on it. Fields and
@@ -678,7 +684,7 @@ main:has(> .today-page) { max-width: 800px; }
 
 /* Task window */
 .sheet {
-  width: min(620px, calc(100vw - 32px)); max-height: min(880px, calc(100vh - 40px - var(--titlebar))); padding: 0; overflow: hidden;
+  width: min(620px, calc(var(--window-width) - 32px)); max-height: min(880px, calc(var(--window-height) - 40px - var(--titlebar))); padding: 0; overflow: hidden;
   border: 1px solid var(--glass-border); border-radius: var(--radius-xl); color: var(--text);
   background: linear-gradient(180deg, rgba(129, 140, 248, .09), transparent 160px), var(--glass-strong); -webkit-backdrop-filter: blur(34px) saturate(180%); backdrop-filter: blur(34px) saturate(180%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), var(--shadow-lg);
@@ -930,7 +936,7 @@ html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-
   border: 1.5px solid rgba(88, 86, 214, .5); box-shadow: inset 0 0 22px rgba(88, 86, 214, .12);
 }
 .whisper {
-  position: fixed; top: calc(18px + var(--titlebar)); left: 0; right: 0; width: max-content; max-width: calc(100vw - 32px); margin: 0 auto;
+  position: fixed; top: calc(18px + var(--titlebar)); left: 0; right: 0; width: max-content; max-width: calc(var(--window-width) - 32px); margin: 0 auto;
   display: flex; align-items: center; gap: 10px; padding: 8px 16px; border-radius: 999px; color: var(--text); font-size: 13px; font-weight: 600;
 }
 .whisper-dots { display: inline-flex; gap: 4px; }
@@ -966,7 +972,7 @@ html[data-remote] body {
 .note-conflict p { white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 760px) {
   html[data-remote] :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) { font-size: 16px; }
-  html[data-remote] :is(.sheet, .project-dialog) { max-height: min(90dvh, calc(100dvh - 16px - env(safe-area-inset-bottom))); }
+  html[data-remote] :is(.sheet, .project-dialog) { max-height: min(calc(90dvh / var(--zoom)), calc(100dvh / var(--zoom) - 16px - env(safe-area-inset-bottom))); }
   html[data-remote] :is(.primary, .secondary-button) { min-height: 44px; }
 }
 

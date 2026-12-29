@@ -7,7 +7,7 @@
 .workspace-nav button[aria-current="page"] { background: #fff; color: var(--text); box-shadow: 0 1px 3px rgba(15, 23, 42, .16), 0 1px 1px rgba(15, 23, 42, .06); }
 /* Settings: sections on the left, the chosen section on the right. Only the section scrolls. */
 .settings-dialog {
-  width: min(720px, calc(100% - 32px)); height: min(620px, calc(100vh - 48px - var(--titlebar))); margin: auto; padding: 0; overflow: hidden;
+  width: min(720px, calc(100% - 32px)); height: min(620px, calc(var(--window-height) - 48px - var(--titlebar))); margin: auto; padding: 0; overflow: hidden;
   border: 1px solid var(--glass-border); border-radius: var(--radius-xl); color: var(--text); line-height: 1.6;
   background: var(--glass-strong); -webkit-backdrop-filter: blur(34px) saturate(180%); backdrop-filter: blur(34px) saturate(180%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), var(--shadow-lg);
@@ -295,7 +295,7 @@ nav[aria-label="Project list"] .nav-item { overflow-wrap: anywhere; }
 
 /* Windows: a step, the whole path, cutting, an idea */
 .project-dialog {
-  width: min(600px, calc(100vw - 32px)); max-height: calc(100vh - 48px - var(--titlebar)); margin: auto; padding: 0; overflow: hidden;
+  width: min(600px, calc(var(--window-width) - 32px)); max-height: calc(var(--window-height) - 48px - var(--titlebar)); margin: auto; padding: 0; overflow: hidden;
   border: 1px solid var(--glass-border); border-radius: var(--radius-xl); color: var(--text);
   background: var(--glass-strong); -webkit-backdrop-filter: blur(34px) saturate(180%); backdrop-filter: blur(34px) saturate(180%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), var(--shadow-lg);
@@ -459,7 +459,7 @@ nav[aria-label="Project list"] .nav-item { overflow-wrap: anywhere; }
   .answer-chain > div + div::before { content: '\2193'; top: -13px; left: 50%; }
   .map-parts { margin-left: 12px; }
   .step-pair { grid-template-columns: minmax(0, 1fr); gap: 2px; }
-  .project-dialog { width: calc(100vw - 16px); max-height: calc(100vh - 16px); }
+  .project-dialog { width: calc(var(--window-width) - 16px); max-height: calc(var(--window-height) - 16px); }
   .dialog-heading { padding: 14px 16px 10px; }
   .dialog-body { padding: 14px 16px 20px; }
   .map-body { padding-left: 12px; }
