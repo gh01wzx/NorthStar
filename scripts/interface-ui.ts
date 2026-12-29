@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import type { Browser, Page } from 'playwright-core';
+import type { Browser, Locator, Page } from 'playwright-core';
 import { emptyAnswers } from '../src/shared/book.ts';
 import { addDays, localDay } from '../src/shared/calendar.ts';
 import type { InterfaceSettings } from '../src/shared/interface.ts';
@@ -225,6 +225,7 @@ async function exerciseOneLook(page: Page): Promise<void> {
   await closeDialog(page);
   await page.locator('nav .nav-item', { hasText: 'Reviews' }).first().click();
   await page.locator('.segments').first().waitFor();
+    await page.waitForTimeout(400);
   switches.push([await look('.segments', track), await look('.segments button', choice), await look('.segments [aria-pressed=true]', chosen)]);
   await page.locator('.workspace-nav button').nth(1).click();
   await page.locator('.new-project-link').click();
@@ -457,6 +458,25 @@ async function exerciseStill(page: Page): Promise<void> {
   await change(page, { reducedMotion: false });
 }
 
+// Where the keyboard is: the name of what has it, or '' when the page has lost it.
+const holder = (page: Page) => page.evaluate(() => {
+  const element = document.activeElement;
+  if (!element || element === document.body) return '';
+  return element.matches('li') ? 'card: ' + element.querySelector('.task-title')?.textContent : element.getAttribute('aria-label') ?? ((element as HTMLInputElement).labels?.[0] ?? element as HTMLElement).innerText.replace(/\s+/g, ' ').trim();
+});
+// One control of a card finishes its task. The ring does the same for the pointer alone.
+async function exerciseOneControl(page: Page): Promise<void> {
+  const cards = page.locator('.day-list > li'), titles = await cards.locator('.task-title').allInnerTexts();
+  const [first, second] = titles as [string, string], stops: string[] = [];
+  await cards.first().focus();
+  for (let i = 0; i < 5; i++) { stops.push(await holder(page)); await page.keyboard.press('Tab'); }
+  assert.deepEqual(stops, ['card: ' + first, first, 'Focus on ' + first + ' today', 'Complete ' + first, second]);
+  await cards.first().locator('.check-ring').click();
+  await page.getByRole('status').filter({ hasText: 'Task completed.' }).waitFor();
+  await page.getByRole('button', { name: 'Undo completing ' + first, exact: true }).click();
+  await cards.filter({ hasText: first }).first().waitFor();
+}
+
 /** Window sizes, page changes, finishing a task and failures, with enough tasks to make the pages long. */
 export async function exerciseInterface(browser: Browser, directory: string): Promise<void> {
   const store = await openWorkspaceStore(join(directory, 'tracker.db'));
@@ -477,7 +497,7 @@ export async function exerciseInterface(browser: Browser, directory: string): Pr
     await page.goto(server.origin, { waitUntil: 'domcontentloaded' });
     await page.locator('.day-list > li').first().waitFor();
     const failures: string[] = [];
-    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, appearance: exerciseAppearance, fonts: exerciseFonts, 'finish a task': exerciseFinish, closing: exerciseClosing, turning: exerciseTurning, loading: exerciseLoading, saving: exerciseSaving, still: exerciseStill, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
+    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, appearance: exerciseAppearance, fonts: exerciseFonts, 'finish a task': exerciseFinish, closing: exerciseClosing, turning: exerciseTurning, loading: exerciseLoading, saving: exerciseSaving, still: exerciseStill, 'one control': exerciseOneControl, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
       try { await check(page); }
       catch (error) {
         failures.push(name + ': ' + (error instanceof Error ? error.message : String(error)));

@@ -688,11 +688,9 @@ main:has(> .today-page) { max-width: 800px; }
 .step-ring .ring-check .icon { --icon: 24; --icon-line: 2.25; }
 /* What has nothing to count: the ring itself is the box to tick. It shows its check under the pointer. */
 .check-ring { cursor: pointer; }
-.check-ring input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .check-ring .ring-check { color: var(--muted); opacity: 0; transition: opacity .2s var(--ease); }
 .check-ring:hover .ring-check { opacity: .55; }
 .check-ring.done .ring-check { color: var(--green-text); opacity: 1; }
-.check-ring:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 50%; }
 .day-card-details { overflow: hidden; text-align: center; }
 .day-card-details .cue { margin: 0; font-size: var(--size-small); }
 .day-card-details > :first-child { margin-top: var(--space-12); padding-top: var(--space-12); border-top: 1px solid var(--separator); }

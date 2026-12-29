@@ -94,9 +94,9 @@ try {
   mark('settings');
   await exerciseSettings(review.page);
   assert.equal(await review.page.getByText('Everyday task stays here', { exact: true }).count(), 0);
-  assert.equal(await review.page.getByRole('checkbox', { name: /^Complete / }).count(), 0);
+  assert.equal(await review.page.getByRole('button', { name: /^Complete / }).count(), 0);
   await addPersonalTask(review.page, 'Review task');
-  await review.page.getByRole('checkbox', { name: 'Complete Review task', exact: true }).click();
+  await review.page.getByRole('button', { name: 'Complete Review task', exact: true }).click();
   await review.page.getByRole('status').filter({ hasText: 'Task completed.' }).waitFor();
   await addPersonalTask(review.page, 'Review change persists');
   const saved = await review.page.evaluate(async () => (await fetch('/api/tasks')).json()) as TaskView;

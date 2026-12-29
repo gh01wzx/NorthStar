@@ -562,12 +562,12 @@ async function exerciseTodayUI(page: Page, project: string, step: string): Promi
   await page.getByRole('status').filter({ hasText: 'In Today.' }).waitFor();
   await (await waitForStep(page, step)).getByText('In Personal for', { exact: false }).waitFor();
   await workspace(page, 'Personal');
-  await page.getByRole('checkbox', { name: 'Complete ' + step, exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Complete ' + step, exact: true }).waitFor();
   await page.locator('.task-project').filter({ hasText: project }).click();
   await page.getByRole('dialog', { name: 'Step', exact: true }).waitFor();
   await closeWindow(page, 'Step');
   await workspace(page, 'Personal');
-  await page.getByRole('checkbox', { name: 'Complete ' + step, exact: true }).click();
+  await page.getByRole('button', { name: 'Complete ' + step, exact: true }).click();
   await page.getByRole('status').filter({ hasText: 'Task completed.' }).waitFor();
   const tasks = await page.evaluate(async () => (await fetch('/api/tasks')).json()) as TaskView;
   const of = Object.values(tasks.tickets).find(item => item.project === project)!;
