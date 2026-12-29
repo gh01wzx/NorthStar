@@ -312,6 +312,53 @@ async function exerciseClosing(page: Page): Promise<void> {
   await page.locator('.day-list > li').first().waitFor();
 }
 
+// Without motion every change shows its result at once, by the system or by the setting, and at once
+// after the setting is changed.
+async function exerciseStill(page: Page): Promise<void> {
+  const walk = async (by: string) => {
+    await page.evaluate(() => {
+      const moving = new Set<string>(); Object.assign(window, { moving });
+      const look = () => {
+        for (const animation of document.getAnimations()) {
+          const effect = animation.effect as KeyframeEffect;
+          if (Number(effect.getTiming().duration) > 20) moving.add((effect.target?.getAttribute('class') ?? effect.target?.tagName ?? '') + (effect.pseudoElement ?? ''));
+        }
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await page.locator('.day-card-summary').first().click();
+    await page.getByRole('button', { name: 'New task', exact: true }).click();
+    await page.waitForTimeout(150);
+    await closeDialog(page);
+    const counted = page.evaluate(() => new Promise<number>(done => {
+      const texts = new Set<string>(), start = performance.now(), look = () => {
+        texts.add(document.querySelector('.points-today strong')!.textContent);
+        if (performance.now() - start < 700) requestAnimationFrame(look); else done(texts.size);
+      };
+      look();
+    }));
+    await page.locator('.day-card-end button', { hasText: /^Done$/ }).first().click();
+    assert.ok(await counted <= 2, by + ': the points count up.');
+    await page.locator('nav .nav-item', { hasText: 'Later' }).first().click();
+    await page.locator('nav .nav-item', { hasText: 'Today' }).first().click();
+    await page.locator('.day-list > li').first().waitFor();
+    assert.deepEqual(await page.evaluate(() => [...(window as unknown as { moving: Set<string> }).moving]), [], by + ': these still move.');
+    assert.equal(await page.evaluate(() => { const probe = document.createElement('div'); probe.className = 'now-track'; document.body.append(probe); const value = getComputedStyle(probe).scrollBehavior; probe.remove(); return value; }), 'auto', by);
+  };
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  try { await walk('The system'); } finally { await page.emulateMedia({ reducedMotion: 'no-preference' }); }
+  await reload(page);
+  await page.locator('#workspace-settings').click();
+  const saved = page.waitForResponse(response => response.url().endsWith('/api/interface') && response.request().method() === 'POST');
+  await dialog(page).getByLabel('Reduce motion', { exact: true }).check();
+  await saved;
+  await closeDialog(page);
+  await page.waitForTimeout(100);
+  await walk('The setting');
+  await change(page, { reducedMotion: false });
+}
+
 /** Window sizes, page changes, finishing a task and failures, with enough tasks to make the pages long. */
 export async function exerciseInterface(browser: Browser, directory: string): Promise<void> {
   const store = await openWorkspaceStore(join(directory, 'tracker.db'));
@@ -332,7 +379,7 @@ export async function exerciseInterface(browser: Browser, directory: string): Pr
     await page.goto(server.origin, { waitUntil: 'domcontentloaded' });
     await page.locator('.day-list > li').first().waitFor();
     const failures: string[] = [];
-    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, appearance: exerciseAppearance, fonts: exerciseFonts, 'finish a task': exerciseFinish, closing: exerciseClosing, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
+    for (const [name, check] of Object.entries({ sizes: exerciseSizes, 'page top': exercisePageTop, 'page buttons': exercisePageButtons, 'one look': exerciseOneLook, appearance: exerciseAppearance, fonts: exerciseFonts, 'finish a task': exerciseFinish, closing: exerciseClosing, still: exerciseStill, 'failed settings': exerciseFailedSettings, 'no answer': exerciseNoAnswer })) {
       try { await check(page); }
       catch (error) {
         failures.push(name + ': ' + (error instanceof Error ? error.message : String(error)));

@@ -10,8 +10,8 @@ const fold: Transition = { duration: 0.28, ease: [0.32, 0.72, 0, 1] };
 // A list card that folds to its heading. The card itself is the control: a click on its heading,
 // notes or background folds or opens it, with no arrow. The heading is a button, so the keyboard
 // and screen readers can do the same. When its rows are cards of their own, only the heading folds them.
-export function FoldCard({ title, count, badges, folded, reduced, busy, separate = false, className = '', onToggle, children }: {
-  title: string; count?: number | undefined; badges?: ReactNode; folded: boolean; reduced: boolean;
+export function FoldCard({ title, count, badges, folded, busy, separate = false, className = '', onToggle, children }: {
+  title: string; count?: number | undefined; badges?: ReactNode; folded: boolean;
   busy?: boolean; separate?: boolean; className?: string; onToggle(): void; children: ReactNode;
 }) {
   function click(event: MouseEvent<HTMLElement>) {
@@ -29,7 +29,7 @@ export function FoldCard({ title, count, badges, folded, reduced, busy, separate
     </div>
     <AnimatePresence initial={false}>
       {!folded && <motion.div key="body" className="fold-body" initial={{ height: 0, opacity: 0 }}
-        animate={{ height: 'auto', opacity: 1, transitionEnd: { overflow: 'visible' } }} exit={{ height: 0, opacity: 0, overflow: 'hidden' }} transition={reduced ? { duration: 0 } : fold}>
+        animate={{ height: 'auto', opacity: 1, transitionEnd: { overflow: 'visible' } }} exit={{ height: 0, opacity: 0, overflow: 'hidden' }} transition={fold}>
         {children}
       </motion.div>}
     </AnimatePresence>

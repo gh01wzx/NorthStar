@@ -4,7 +4,7 @@ import { InterfaceContext } from '../workspace/interface-context.ts';
 import { defaultInterface } from '../../src/shared/interface.ts';
 import { t } from '../workspace/locale.ts';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, MotionConfig } from 'motion/react';
+import { AnimatePresence } from 'motion/react';
 import { usePersonal } from './usePersonal.ts';
 import { ActivityHistory, RewardShop } from './components/PersonalRewards.tsx';
 import { HistoryBrowser } from './components/HistoryBrowser.tsx';
@@ -77,7 +77,6 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
     const next = { ...folded, [key]: !isFolded(key, initially) };
     setFolded(next); writeFolded(next);
   }
-  const reduced = settings.reducedMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   // Later and past tasks show a page at first; Today always shows everything.
   const [limits, setLimits] = useState<Record<string, number>>({});
   // A minute clock keeps the timer cards in step with planned times.
@@ -295,7 +294,6 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
   }
 
   return (
-    <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
     <WorkspaceShell workspace="personal" busy={saving} onWorkspaceChange={onWorkspaceChange} navigation={
         <nav aria-label={t("Personal views")}>
           {(['due', 'upcoming', 'history'] as const).map(key => (
@@ -395,7 +393,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
             const limit = tab === 'due' ? group.items.length : limits[key] ?? PAGE;
             // Keyed by view as well, so a card folded in one view never animates open after switching views.
             return <FoldCard key={key} title={t(group.title)} count={focus ? undefined : group.items.length}
-              separate={tab === 'due'} className={focus ? 'focus-group' : ''} folded={isFolded(key)} reduced={reduced} busy={saving} onToggle={() => toggleCard(key)}
+              separate={tab === 'due'} className={focus ? 'focus-group' : ''} folded={isFolded(key)} busy={saving} onToggle={() => toggleCard(key)}
               badges={<>
                 {focus && <span className="focus-progress">{t("{0} of {1} done", focusDone, liveFocus.length)}</span>}
                 {late > 0 && <span className="overdue-count">{t("{0} overdue", late)}</span>}
@@ -411,7 +409,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
             </FoldCard>;
           })}
           {tab === 'upcoming' && view && someday.items.length > 0 && <FoldCard key="upcoming:someday" title={t("No date yet")} count={someday.items.length}
-            folded={isFolded('upcoming:someday')} reduced={reduced} busy={saving} onToggle={() => toggleCard('upcoming:someday')}>
+            folded={isFolded('upcoming:someday')} busy={saving} onToggle={() => toggleCard('upcoming:someday')}>
             <SomedayList state={someday} today={today} disabled={saving} onProject={(projectId, ticketId) => onWorkspaceChange('projects', { projectId, ...(ticketId ? { ticketId } : {}) })} />
           </FoldCard>}
           {view && tab !== 'history' && rows.length === 0 && (tab === 'due' || someday.items.length === 0) && (
@@ -431,7 +429,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
             const completed = completedToday.filter(task => isHabit(task) === (category === 'habit'));
             const key = 'due:done-' + category;
             return completed.length > 0 && <FoldCard key={key} title={t(category === 'habit' ? "Habits completed today" : "Tasks completed today")}
-              count={completed.length} folded={isFolded(key, true)} reduced={reduced} onToggle={() => toggleCard(key, true)}>
+              count={completed.length} folded={isFolded(key, true)} onToggle={() => toggleCard(key, true)}>
               <ul className="task-list">{completed.map(task => <li key={task.id}>
                 <TaskRow task={task} today={view.today} busy={saving} ticket={ticketOf(task)} note={view.notes[task.id]} onResolve={async () => false} {...(data ? { onEdit: edit } : {})}
                   {...(canReopen(task, view) ? { onReopen: () => void state.reopen(task.id) } : {})} />
@@ -451,8 +449,7 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
           onCreate={state.add}
           onSavePlan={(id, update) => personal.savePlan(id, { ...update })} onRemove={personal.remove} onNote={state.note} notes={view?.notes ?? {}}
           onClose={() => setSheet(null)} />
-        <Celebration moment={moment} sound={{ on: settings.sound, volume: settings.volume }} onEnd={() => setMoment(null)}
-          reduced={reduced} />
+        <Celebration moment={moment} sound={{ on: settings.sound, volume: settings.volume }} onEnd={() => setMoment(null)} />
         {view && <CloseDaySheet open={closing} view={view} rules={rules} minutes={amounts} busy={saving} insightFor={insight} day={day}
           onCancel={task => state.settle(task.id, 'cancelled', true)}
           onMove={(task, date) => state.reschedule(task.id, date, true)}
@@ -460,6 +457,5 @@ export function TodayApp({ onWorkspaceChange }: WorkspaceProps) {
           onStartTwoMinutes={startNow} onFinish={() => closeDay(true)} onClose={() => setClosing(false)} />}
       </main>
     </WorkspaceShell>
-    </MotionConfig>
   );
 }

@@ -69,7 +69,7 @@ function TimerCarousel({ items, rules, progress, busy, onStart }: NowProps) {
     const element = track.current;
     if (!element) return;
     const next = Math.max(0, Math.min(items.length - 1, target));
-    element.scrollTo({ left: next * element.clientWidth, behavior: 'smooth' });
+    element.scrollTo({ left: next * element.clientWidth });
   };
   // Mouse users drag the row; touch screens and trackpads swipe it natively.
   function down(event: PointerEvent<HTMLDivElement>) {

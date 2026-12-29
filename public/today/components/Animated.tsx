@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { ReactNode, Ref } from 'react';
 import { motion, useIsPresent, useMotionValue, useSpring, useTransform } from 'motion/react';
 import type { Transition } from 'motion/react';
+import { still } from '../../workspace/motion.ts';
 
 // One spring for the whole Personal workspace: quick to settle, with a slight natural overshoot.
 export const spring: Transition = { type: 'spring', stiffness: 520, damping: 38, mass: 0.9 };
@@ -23,7 +24,7 @@ export function AnimatedNumber({ value, format, step = 1 }: { value: number; for
   latest.current = value;
   const smooth = useSpring(target, { stiffness: 140, damping: 22 });
   const text = useTransform(smooth, current =>
-    format(Math.abs(current - latest.current) < step / 2 ? latest.current : Math.round(current / step) * step));
+    format(still() || Math.abs(current - latest.current) < step / 2 ? latest.current : Math.round(current / step) * step));
   useEffect(() => { target.set(value); }, [target, value]);
   return <motion.span>{text}</motion.span>;
 }

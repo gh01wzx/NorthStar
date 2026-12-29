@@ -1044,12 +1044,10 @@ main:has(> .today-page) { max-width: 800px; }
   .against i { grid-row: 2; grid-column: 1 / -1; }
   .task-list > li + li::before { left: 18px; }
 }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
-}
 
-html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-motion="reduced"] *::after {
-  animation-duration: .01ms !important; transition-duration: .01ms !important;
+/* Without motion every change shows its result at once. */
+html[data-motion=reduced] *, html[data-motion=reduced] *::before, html[data-motion=reduced] *::after, html[data-motion=reduced] *::backdrop {
+  animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important;
 }
 .care-message { color: var(--green-text); font-size: var(--size-small); overflow-wrap: anywhere; }
 .care-path { padding: var(--space-6) var(--space-12); border-radius: var(--radius-xs); background: var(--fill); font-size: var(--size-small); overflow-wrap: anywhere; }

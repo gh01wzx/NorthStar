@@ -8,6 +8,7 @@ import { defaultInterface, type InterfaceSettings } from '../../src/shared/inter
 import { TodayApp } from '../today/TodayApp.tsx';
 import { ProjectsApp } from '../projects/ProjectsApp.tsx';
 import { InterfaceContext } from './interface-context.ts';
+import { reduceMotion } from './motion.ts';
 import type { Destination, Workspace } from './WorkspaceShell.tsx';
 
 const preferenceKey = 'focusflow-device-display';
@@ -33,7 +34,7 @@ applyTheme('system');
 
 function apply(settings: InterfaceSettings) {
   applyTheme(settings.appearance);
-  document.documentElement.dataset.motion = settings.reducedMotion ? 'reduced' : 'system';
+  reduceMotion(settings.reducedMotion);
   document.documentElement.lang = settings.language;
   document.documentElement.dataset.size = settings.size;
   if (remoteWorkspace()) {
