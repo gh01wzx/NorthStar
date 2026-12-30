@@ -43,13 +43,15 @@ function WindowsDeviceConnection({ children }: { children: ReactNode }) {
     }
     void poll();
     const visible = () => { if (!document.hidden) void poll(); };
+    // While nobody uses the Mac, this PC asks it rarely. Coming back to the window asks at once.
+    const focused = () => { void poll(); if (linked) void windowsReplication('sync').catch(() => {}); };
     const interval = setInterval(visible, 2000);
-    window.addEventListener('focus', poll);
+    window.addEventListener('focus', focused);
     document.addEventListener('visibilitychange', visible);
     return () => {
       active = false;
       clearInterval(interval);
-      window.removeEventListener('focus', poll);
+      window.removeEventListener('focus', focused);
       document.removeEventListener('visibilitychange', visible);
     };
   }, [linked, disconnected]);

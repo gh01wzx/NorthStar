@@ -4,7 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { DEVICE_PORT, DEVICE_PROTOCOL, OPERATION_ID } from '../shared/devices.ts';
 import { localDay, workspaceDate } from '../shared/calendar.ts';
 import { REPLICA_LIMIT } from '../database/windows-replica.ts';
-import { createReplicaClient, createReplicaHost } from './windows-replication.ts';
+import { createReplicaClient, createReplicaHost, REST_MS } from './windows-replication.ts';
 import { writeAppleProfile } from './apple-profile.ts';
 import { createDeviceAccess, deviceDatabaseIdentity } from './device-access.ts';
 import { dispatchWorkspace, workspaceActionLimit, workspaceProjects } from './dispatch.ts';
@@ -90,6 +90,8 @@ export async function startWorkspaceServer(options: {
     certificate?: (profile: string, address: string) => Promise<SharingCertificate>;
     browserAddress?: (profile: string) => BrowserAddress | undefined;
   };
+  // Whether nobody uses this computer now. A paired Windows PC then asks for news rarely, so the Mac can sleep.
+  ownerAway?: () => boolean;
   windowsClient?: Awaited<ReturnType<typeof createWindowsClient>>;
   listen?: typeof listenLocal;
 }): Promise<LocalServer> {
@@ -138,7 +140,7 @@ export async function startWorkspaceServer(options: {
   const trace = (stage: ShutdownStage) => { options.onShutdown?.(stage); };
   const epoch = randomUUID();
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const replicaHost = access && createReplicaHost(mainStore, createHash('sha256').update(access.workspaceIdentity()).digest('hex'), timeZone);
+  const replicaHost = access && createReplicaHost(mainStore, createHash('sha256').update(access.workspaceIdentity()).digest('hex'), timeZone, options.ownerAway);
   const browserSync = replicaHost && createBrowserSync(mainStore, replicaHost, clock, id => publications.state(id).busy);
   const deviceView = () => {
     const state = access!.status();
@@ -239,7 +241,7 @@ export async function startWorkspaceServer(options: {
         const upload = /^\/api\/windows-replica\/(upload|chunk|commit)$/.exec(resource)?.[1];
         const receipt = /^\/api\/windows-replica\/receipt\/([a-f0-9-]{36})$/.exec(resource)?.[1];
         if (method === 'GET' && resource === '/api/windows-replica/head') sendJson(response, 200, browserSync!.head());
-        else if (method === 'GET' && resource === '/api/windows-replica/request') sendJson(response, 200, { request: replicaHost.request(device) });
+        else if (method === 'GET' && resource === '/api/windows-replica/request') sendJson(response, 200, replicaHost.request(device));
         else if (method === 'POST' && resource === '/api/windows-replica/loaded') {
           const input = await readJson(request, origin, 1024);
           authorize();
@@ -651,7 +653,7 @@ export async function startWorkspaceServer(options: {
         recheck = Math.min(60_000, recheck * 2);
       }).finally(() => {
         replicaRunning = false;
-        queueReplicaSync(recheck + Math.floor(Math.random() * 500));
+        queueReplicaSync((replica!.resting() ? REST_MS : recheck) + Math.floor(Math.random() * 500));
       });
     }, delay);
     syncTimer.unref();

@@ -20,14 +20,18 @@ const idPattern = /^[a-f0-9-]{36}$/;
 // A Windows PC that asked for news within this time counts as connected.
 const ONLINE_MS = 20_000;
 const ASK_MS = 45_000;
+// How long Windows waits between two questions while nobody uses the Mac. Each one wakes a sleeping Mac.
+export const REST_MS = 5 * 60_000;
 type ReplicaRequest = 'use-mac' | 'send-windows';
 
-export function createReplicaHost(store: Store, authority: string, timeZone: string) {
+export function createReplicaHost(store: Store, authority: string, timeZone: string, ownerAway: () => boolean = () => false) {
   const repository = store.replica();
   // What the owner asked one Windows PC to do from the Mac. A request lives only while the
   // Mac waits for it, so an old choice can never replace newer data later.
   const asks = new Map<string, { kind: ReplicaRequest; done(): void; fail(error: Error): void }>();
   const seen = new Map<string, number>();
+  // The Windows PCs that were told to ask rarely.
+  const resting = new Set<string>();
   function finish(device: string, kind: ReplicaRequest) {
     const ask = asks.get(device);
     if (ask?.kind !== kind) return;
@@ -53,9 +57,16 @@ export function createReplicaHost(store: Store, authority: string, timeZone: str
   return {
     head,
     seen(device: string) { seen.set(device, Date.now()); },
-    online: (device: string) => Date.now() - (seen.get(device) ?? 0) < ONLINE_MS,
-    request: (device: string): ReplicaRequest | null => asks.get(device)?.kind ?? null,
-    ask(device: string, kind: ReplicaRequest, wait = ASK_MS) {
+    online: (device: string) => Date.now() - (seen.get(device) ?? 0) < ONLINE_MS + (resting.has(device) ? REST_MS : 0),
+    // The answer to a Windows PC that asks for news: what the owner wants from it, and whether it can ask rarely now.
+    request(device: string): { request: ReplicaRequest | null; rest: boolean } {
+      const request = asks.get(device)?.kind ?? null, rest = !request && ownerAway();
+      if (rest) resting.add(device); else resting.delete(device);
+      return { request, rest };
+    },
+    ask(device: string, kind: ReplicaRequest) {
+      // A PC that asks rarely hears of this only when it asks again.
+      const wait = ASK_MS + (resting.has(device) ? Math.max(0, (seen.get(device) ?? 0) + REST_MS - Date.now()) : 0);
       return new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => {
           if (asks.get(device) === ask) asks.delete(device);
@@ -177,6 +188,8 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
   let backingUp: Promise<unknown> | undefined;
   let backupAt = -Infinity;
   let localVersion = 0, lastContact = 0;
+  // Whether the Mac said, when it was asked last, that nobody uses it now.
+  let resting = false, askedAt = 0;
   const held = () => repository.journal.entries().some(entry => entry.failure);
 
   // A change saved on Windows. It is applied to this copy and kept as a command for the Mac in the
@@ -290,8 +303,11 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
 
   // What the owner asked for on the Mac, if anything.
   async function requested(): Promise<ReplicaSyncMode> {
+    resting = false;
+    askedAt = Date.now();
     const answer = await link.forward('/api/windows-replica/request', undefined, {});
-    const { request } = own(answer.body);
+    const { request, rest } = own(answer.body);
+    resting = answer.status === 200 && rest === true;
     return answer.status !== 200 ? 'merge' : request === 'use-mac' ? 'mac' : request === 'send-windows' ? 'windows' : 'merge';
   }
 
@@ -403,6 +419,7 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
   async function exchange(requestedMode: ReplicaSyncMode) {
     let mode = requestedMode;
     if (!link.status().configured || recovery && mode !== 'mac') return;
+    resting = false;
     try {
       if (saved?.push) await settlePush(saved.push);
       if (mode === 'merge') mode = await requested();
@@ -448,9 +465,10 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
 
   // Full syncs wait longer after a conflict, an error or a changed Mac workspace. Asking whether the
   // owner chose a copy on the Mac is small, so it keeps going and the Mac still sees this PC as
-  // connected; the Mac waits only 45 seconds for an answer.
+  // connected; the Mac waits only 45 seconds for an answer. While nobody uses the Mac, this is rare too.
   async function answer() {
     if (!link.status().configured || running || !['conflict', 'error', 'different', 'choose'].includes(phase)) return;
+    if (resting && Date.now() - askedAt < REST_MS) return;
     let mode: ReplicaSyncMode;
     try { mode = await requested(); } catch { return; }
     if (mode !== 'merge') await sync(mode);
@@ -492,7 +510,7 @@ export function createReplicaClient(store: Store, link: Awaited<ReturnType<typeo
     await sync();
   }
 
-  return { status, ready: () => !!saved, record, sync, answer, settle, timeZone: () => saved?.timeZone ?? '', close: async (backup = false) => {
+  return { status, ready: () => !!saved, resting: () => resting, record, sync, answer, settle, timeZone: () => saved?.timeZone ?? '', close: async (backup = false) => {
     await running;
     if (backup) await backupPending(true);
   } };

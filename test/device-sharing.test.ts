@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { TestContext } from 'node:test';
 import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -80,8 +81,8 @@ async function fixture(context: { after(fn: () => Promise<void>): void }, truste
   const { listen, send } = simulatedTransport();
   const dataDirectory = join(root, 'data');
   let now = new Date(today + 'T12:00:00');
-  let networks = [firstNetwork];
-  const options = { dataDirectory, profileDirectory: root, clock: () => now, deviceSharing: {
+  let networks = [firstNetwork], away = false;
+  const options = { dataDirectory, profileDirectory: root, clock: () => now, ownerAway: () => away, deviceSharing: {
     port, networks: () => networks,
     certificate: async () => ({ key: Buffer.from('Test key'), cert: Buffer.from('Test leaf'),
       publicCertificate, fingerprint: 'Test fingerprint' }),
@@ -116,6 +117,7 @@ async function fixture(context: { after(fn: () => Promise<void>): void }, truste
   return { root, dataDirectory, local, remote, send, enable, pair, epoch, submit,
     setNetworks: (next: typeof networks) => { networks = next; },
     setTime: (next: Date) => { now = next; },
+    setAway: (next: boolean) => { away = next; },
     restart: async (before?: () => Promise<void>) => { await app.close(); await before?.(); app = await startWorkspaceServer(options); } };
 }
 
@@ -221,7 +223,7 @@ async function windowsFixture(context: { after(fn: () => Promise<void>): void })
   const windows = await mkdtemp(join(tmpdir(), 'focusflow-windows-copy-'));
   const dataDirectory = join(windows, 'data');
   let configured = false, online = true, disconnected = false, loseReply = false;
-  let cookie = '';
+  let cookie = '', asked = 0;
   const client: Awaited<ReturnType<typeof createWindowsClient>> = {
     status: () => ({ configured, disconnected, address: configured ? address : '' }),
     async pair(action) {
@@ -230,6 +232,7 @@ async function windowsFixture(context: { after(fn: () => Promise<void>): void })
       return this.status();
     },
     async forward(path, value) {
+      if (path === '/api/windows-replica/request') asked++;
       if (!online) throw new HttpError(503, 'Offline test Mac');
       const reply = await f.remote(path, cookie, value);
       if (loseReply && (path === '/api/windows-replica' || path === '/api/windows-replica/change') && reply.ok) {
@@ -269,6 +272,7 @@ async function windowsFixture(context: { after(fn: () => Promise<void>): void })
     goOffline: () => { online = false; },
     goOnline: () => { online = true; },
     dropNextReply: () => { loseReply = true; },
+    asked: () => asked,
     setTime: (value: Date) => { now = value; },
     restart: async (before?: () => void) => { await app.close(); before?.(); app = await startWorkspaceServer(options); },
   };
@@ -513,6 +517,67 @@ test('after the Mac workspace changed, the Mac can send its copy to Windows', as
   assert.equal((await sending).status, 200);
   assert.deepEqual(await titles(w.local), ['Replacement Mac database']);
   assert.ok((await snapshotsNamed(join(w.windows, 'mac-replica', 'backups'), 'before-using-mac-copy')).length);
+});
+
+// Lets this many seconds go by on the mocked clock and counts how often Windows asked the Mac.
+function countAsks(context: TestContext, w: { asked(): number }) {
+  return async (seconds: number) => {
+    const before = w.asked();
+    for (let second = 0; second < seconds; second++) {
+      context.mock.timers.tick(1000);
+      for (let turn = 0; turn < 12; turn++) await new Promise(resolve => setImmediate(resolve));
+    }
+    return w.asked() - before;
+  };
+}
+
+test('while nobody uses the Mac, Windows asks it rarely but still sends its changes at once', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: new Date(today + 'T12:00:00') });
+  const w = await windowsFixture(context);
+  const asks = countAsks(context, w);
+  const device = async () => (await json<DeviceSettings>(w.f.local('/api/device-settings'))).devices.find(item => item.kind === 'windows')!;
+  assert.equal((await w.pair()).phase, 'connected');
+  const busy = await asks(60);
+  assert.ok(busy >= 9 && busy <= 13, 'Windows asked ' + busy + ' times in a minute.');
+
+  w.f.setAway(true);
+  await asks(10);
+  const quiet = await asks(1200);
+  assert.ok(quiet >= 3 && quiet <= 5, 'Windows asked ' + quiet + ' times in 20 minutes.');
+  assert.equal((await device()).online, true);
+
+  // A change saved on Windows does not wait.
+  await w.add(w.local, 'Saved while nobody uses the Mac');
+  assert.equal(await asks(2), 1);
+  assert.ok((await json<TaskView>(w.f.local('/api/tasks'))).due.some(task => task.title === 'Saved while nobody uses the Mac'));
+
+  // The owner is back at the Mac. Its request waits for the next question, which can be minutes away.
+  w.f.setAway(false);
+  await w.add(w.f.local, 'Saved on the Mac');
+  const sending = w.f.local('/api/device-settings/latest', { source: 'mac' });
+  await asks(310);
+  assert.equal((await sending).status, 200);
+  assert.ok((await json<TaskView>(w.local('/api/tasks'))).due.some(task => task.title === 'Saved on the Mac'));
+  assert.ok(await asks(60) >= 9);
+
+  // A Mac that cannot be reached is tried again within a minute, as before.
+  w.f.setAway(true);
+  await asks(10);
+  w.goOffline();
+  await asks(300);
+  assert.ok(await asks(300) >= 4);
+});
+
+test('Windows also asks rarely while a changed Mac workspace waits for the owner', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: new Date(today + 'T12:00:00') });
+  const { w } = await changedMac(context);
+  assert.equal((await w.sync()).phase, 'different');
+  const asks = countAsks(context, w);
+  assert.ok(await asks(60) >= 11);
+  w.f.setAway(true);
+  await asks(65);
+  const quiet = await asks(1200);
+  assert.ok(quiet >= 3 && quiet <= 9, 'Windows asked ' + quiet + ' times in 20 minutes.');
 });
 
 test('Windows disconnect keeps old local data on disk without falling back to it', async context => {
