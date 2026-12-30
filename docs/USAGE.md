@@ -239,6 +239,8 @@ If the Mac workspace changed since the last sync, for example after its database
 
 The Mac desktop window refreshes within a few seconds when another device saves a change.
 
+Windows asks the Mac for changes every few seconds. While nobody uses the Mac (no input for 2 minutes, or a locked screen), it asks every 5 minutes, so the Mac can sleep. A change saved on Windows still goes to the Mac at once, and coming back to the Windows window asks at once. Both computers need this version for that. **Sync now** on the Mac can then take up to 5 minutes to reach Windows.
+
 **Disconnect** removes the Windows link. Choose **Open saved copy** to continue using the last verified Windows workspace locally. **Remove access** on the Mac ends a paired session and prevents it from sending more changes.
 
 ### Open on iPhone or iPad

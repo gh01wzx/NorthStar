@@ -74,6 +74,8 @@ Windows runs the same shared routes against a separate SQLite copy. Each shared 
 
 A whole Windows image replaces the Mac records only when the owner chooses this Windows PC as the latest. The Mac checks its expected digest and commits the image and a receipt in one transaction. Large images move in checked parts. Windows saves the push before sending it, and after a lost reply asks the Mac for its receipt. A changed database identity stops the usual sync until the owner chooses a copy.
 
+Each question from Windows wakes a sleeping Mac. So the Mac adds `rest` to its answer while nobody uses it, and Windows then waits 5 minutes instead of 5 seconds before it asks again. The Mac keeps counting that PC as connected, and waits longer for its answer to **Sync now**.
+
 The active timer is one database row. Stopping it and recording the activity use one transaction. Only the request that finds the matching active timer can settle it. A timed habit keeps the calendar date on which it started.
 
 ## Personal

@@ -136,7 +136,7 @@ export function DeviceSettings() {
           {windowsPCs.map(device => <button key={device.id} type="button" className="secondary-button" disabled={busy || !device.online}
             onClick={() => choose(device.id)}>{device.online ? device.name : t('{0} (not connected)', device.name)}</button>)}
         </div>
-        {busy && <p role="status">{t('Waiting for Windows.')}</p>}
+        {busy && <p role="status">{t('Waiting for Windows. If this Mac was idle, this can take up to 5 minutes.')}</p>}
       </div>}
       <details open={!state.enabled && state.networks.length > 1 && !address || undefined}>
         <summary>{t('Network settings')}</summary>

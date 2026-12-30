@@ -43,7 +43,7 @@ export const chinese: Record<string, string> = {
   "This Mac": "这台 Mac",
   "This Windows PC": "这台 Windows 电脑",
   "{0} (not connected)": "{0}（未连接）",
-  "Waiting for Windows.": "正在等待 Windows。",
+  "Waiting for Windows. If this Mac was idle, this can take up to 5 minutes.": "正在等待 Windows。如果这台 Mac 刚才空闲，最多可能需要 5 分钟。",
   "Synced. Windows now has the Mac data.": "已同步。Windows 现在和 Mac 的数据一样。",
   "Synced. The Mac now has the Windows data.": "已同步。Mac 现在和 Windows 的数据一样。",
   "Synced. This Mac now has the data from {0}.": "已同步。这台 Mac 现在用的是 {0} 的数据。",

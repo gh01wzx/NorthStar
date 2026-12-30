@@ -1,7 +1,7 @@
 import { createWindowsClient } from '../workspace/windows-client.ts';
 import { windowsLinkStorage } from './windows-link-storage.ts';
 import { deviceSharingConfigured } from '../workspace/device-access.ts';
-import { app, BrowserWindow, clipboard, dialog, Menu, nativeImage, safeStorage, screen, ShareMenu, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, Menu, nativeImage, powerMonitor, safeStorage, screen, ShareMenu, shell } from 'electron';
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, win32 } from 'node:path';
 import { startWorkspaceServer } from '../workspace/server.ts';
@@ -55,6 +55,8 @@ const TITLE_BAR_HEIGHT = 36;
 // data. The window and the tray icon are gone by then, so a quit that hangs would leave a hidden NorthStar behind.
 // After this long the app records the steps it reached in logs/errors.log and ends anyway.
 const QUIT_LIMIT_MS = 20_000;
+// Without input for this long, or with a locked screen, nobody uses this Mac.
+const AWAY_SECONDS = 120;
 // The installed app shares this ID with its shortcuts, which carry its icon. A source run keeps the ID Windows
 // gives electron.exe, so the taskbar shows the window icon instead of the icon of Electron.
 if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId(APP_ID);
@@ -211,6 +213,7 @@ async function startDesktop(): Promise<void> {
       const workspaceLabel = personal && !everyday ? 'Temporary default folder' : profile.workspaceLabel;
       service = await startWorkspaceServer({ restartDesktop, dataDirectory, profileDirectory, ports: profilePorts(profileDirectory), workspaceLabel,
         github, ...(activeWindows ? { windowsClient: activeWindows } : {}), ...(sharing ? { deviceSharing: {},
+          ownerAway: () => ['idle', 'locked'].includes(powerMonitor.getSystemIdleState(AWAY_SECONDS)),
           shareApple: item => { if (window) new ShareMenu(item).popup({ window }); } } : {}),
         notesDirectory: notesDirectory(root, profileDirectory, !!testProfile), onShutdown: traceShutdown, onInterfaceReady: confirmReady, appVersion: app.getVersion(),
         onLanguage: next => { if (next !== language) { language = next; nameMenus(); } },
