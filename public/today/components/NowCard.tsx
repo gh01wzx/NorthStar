@@ -7,7 +7,6 @@ import type { ScoringRule } from '../../../src/shared/personal.ts';
 import type { Task } from '../../../src/shared/tasks.ts';
 import { habitFace, hasRounds, nextAim, nextTier, tiersOf } from '../../../src/shared/habits.ts';
 import { startText, whenText } from '../view-options.ts';
-import { spring } from './Animated.tsx';
 import { PlayIcon } from './Icons.tsx';
 import { DialogPlace, useDialogPlace } from './ModalSheet.tsx';
 import { WayIn } from './DayCard.tsx';
@@ -137,7 +136,8 @@ function RunningCard({ task, timer, rules, progress, busy, onCancel, onStop, usu
   const counted = rule?.mode === 'minutes' && rule.unit === 'count';
   const minutesHabit = rule?.mode === 'minutes' && !counted;
   // The ring fills over two minutes, or up to a habit's next tier or round (the target for a task).
-  // Time keeps counting after that.
+  // Time keeps counting after that. The ring moves in one step each second: an animation would start
+  // again every second and draw the window without a pause, which uses over 10 times the power.
   const logged = progress[task.id] ?? 0;
   const step = minutesHabit && isHabit(task) ? nextTier(logged, tiersOf(rule)) : null;
   const goal = minutesHabit ? Math.max(START_SECONDS, (step ? step.remaining : Math.max(0, nextAim(logged, rule.target, hasRounds(task, rule)) - logged)) * 60) : START_SECONDS;
@@ -171,7 +171,7 @@ function RunningCard({ task, timer, rules, progress, busy, onCancel, onStop, usu
       <svg viewBox="0 0 100 100" aria-hidden="true">
         <circle className="track" cx="50" cy="50" r="42" />
         <motion.circle className="fill" cx="50" cy="50" r="42" initial={false}
-          animate={{ pathLength: Math.min(1, elapsed / goal) }} transition={spring} />
+          animate={{ pathLength: Math.min(1, elapsed / goal) }} transition={{ duration: 0 }} />
       </svg>
       <strong>{clock(elapsed)}</strong>
     </div>
