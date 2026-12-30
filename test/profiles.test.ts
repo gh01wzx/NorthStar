@@ -7,7 +7,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { APP_ID, browserDirectory, documentsDirectory, moveFolder, notesDirectory, prepareRoot, productName, productRoot, profilePorts, selectProfile,
   separateBrowserData } from '../src/runtime/profile.ts';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { openWorkspaceStore } from '../src/workspace/store.ts';
 import { startWorkspaceServer } from '../src/workspace/server.ts';
@@ -73,6 +73,7 @@ test('Windows moves its data from the local app data into Documents, without the
   put(join(everyday, 'data', 'tracker.db'));
   put(join(everyday, 'windows-link.bin'));
   put(join(everyday, 'Local State'), 'key');
+  put(join(everyday, 'GraphiteDawnCache', 'data_0'), 'cache');
   put(join(everyday, 'Local Storage', 'leveldb', 'CURRENT'), 'draft');
   put(join(legacy, 'workspaces', 'reviews', 'slips', 'schema-45', 'data', 'tracker.db'), 'review');
   put(join(local, 'FocusFlow-notes', notesOf(key), 'n1', 'answer.md'), 'answer');
@@ -104,6 +105,19 @@ test('Windows moves its data from the local app data into Documents, without the
   assert.ok(existsSync(join(root, 'data', 'tracker.db')) && existsSync(join(root, 'windows-link.bin')));
   separateBrowserData(root, browser);
   assert.equal(readFileSync(join(browser, 'Local State'), 'utf8'), 'key');
+  assert.equal(readFileSync(join(browser, 'GraphiteDawnCache', 'data_0'), 'utf8'), 'cache');
+
+  // An earlier version left this one cache behind. It goes, unless something else is in the folder.
+  const left = join(root, 'GraphiteDawnCache');
+  for (const name of ['index', 'data_0', 'data_3', 'f_00000a']) put(join(left, name), 'old cache');
+  put(join(left, 'mine.txt'), 'mine');
+  separateBrowserData(root, browser);
+  assert.deepEqual(readdirSync(left).sort(), ['data_0', 'data_3', 'f_00000a', 'index', 'mine.txt']);
+  rmSync(join(left, 'mine.txt'));
+  separateBrowserData(root, browser);
+  assert.ok(!existsSync(left), 'The old cache is gone.');
+  assert.equal(readFileSync(join(browser, 'GraphiteDawnCache', 'data_0'), 'utf8'), 'cache', 'The cache in use stays.');
+  assert.ok(existsSync(join(root, 'data', 'tracker.db')) && existsSync(join(root, 'windows-link.bin')));
   const review = join(root, 'workspaces', 'reviews', 'slips', 'schema-45');
   assert.match(browserDirectory(local, root, review, false), /[\\/]NorthStar[\\/]browser[\\/][0-9a-f]{16}$/);
   assert.equal(browserDirectory(local, root, join(home, 'test'), true), join(home, 'test', 'browser'));
