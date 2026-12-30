@@ -258,11 +258,16 @@ async function startDesktop(): Promise<void> {
       const placeFile = join(browser, 'window.json'), savedPlace = readPlace(placeFile);
       const areas = () => { const main = screen.getPrimaryDisplay(); return [main, ...screen.getAllDisplays().filter(other => other.id !== main.id)].map(display => display.workArea); };
       const bounds = windowBounds(savedPlace, areas());
+      // A start at login stays in the tray until the icon is clicked.
+      const quiet = process.argv.includes('--background');
       window = new BrowserWindow({
         ...bounds,
         minWidth: SMALLEST_SIZE.width,
         minHeight: SMALLEST_SIZE.height,
         show: false,
+        // Electron calls a new window visible until it was shown once. After a quiet start that can take days, so
+        // the page is told that it is hidden and rests. Other starts draw the page first, so it appears complete.
+        paintWhenInitiallyHidden: !quiet,
         backgroundColor: '#eef0f7',
         // The page runs up to the top edge, where it draws its own title bar. The window buttons stay
         // the system's: over the top right on Windows, top left on a Mac.
@@ -331,8 +336,7 @@ async function startDesktop(): Promise<void> {
       app.on('activate', show);
       await awaitInterfaceReady(() => window!.loadURL(origin), ready);
       interfaceReady = true;
-      // A start at login stays in the tray until the icon is clicked.
-      if (!process.argv.includes('--background')) show();
+      if (!quiet) show();
       void repairLogin().catch((error: unknown) => errorLog('Start at login', error));
       if (profile.workspaceLabel && process.env.FOCUSFLOW_PREVIEW_READY === '1') console.log('NorthStar review window ready');
     }
