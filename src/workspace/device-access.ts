@@ -1,7 +1,7 @@
 import { createWindowsPair } from './windows-pair.ts';
-import { spawn } from 'node:child_process';
 import { createSecureContext } from 'node:tls';
 import { advertiseWindows } from './windows-discovery.ts';
+import { announceLocalName } from './local-name.ts';
 import { createHash, createPublicKey, randomBytes, randomUUID, verify } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -20,6 +20,7 @@ const SESSION_TIME = 90 * 24 * 60 * 60_000;
 const PAIR_TIME = 5 * 60_000;
 const MAX_DEVICES = 20;
 const MAX_INVITATIONS = 8;
+const NAME_ERROR = 'Could not publish the local browser address.';
 const DEVICE_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 type Device = DeviceSettings['devices'][number] & { digest: string; expiresAt: number | null; kind?: 'windows' | 'browser'; key?: string };
@@ -163,17 +164,10 @@ export function createDeviceAccess(profile: string, database: string, port = DEV
         if (process.platform === 'darwin') {
           stopAdvertising = advertiseWindows(network, () => !!listener && !stopping);
           if (certificate.hostname) {
-            const publisher = spawn('/usr/bin/dns-sd',
-              ['-P', certificate.hostname.split('.')[0]!, '_focusflow._tcp', 'local', String(port), certificate.hostname, network.address],
-              { stdio: 'ignore' });
-            publisher.on('error', () => { error = 'Could not publish the local browser address.'; });
-            publisher.on('exit', () => {
-              if (stopBrowserName) error = 'Could not publish the local browser address.';
+            stopBrowserName = announceLocalName(certificate.hostname, network.address, port, working => {
+              if (!working) error = NAME_ERROR;
+              else if (error === NAME_ERROR) error = '';
             });
-            stopBrowserName = () => {
-              publisher.removeAllListeners('exit');
-              publisher.kill();
-            };
           }
         }
       }
