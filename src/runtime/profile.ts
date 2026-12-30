@@ -194,7 +194,7 @@ const digest = (text: string) => createHash('sha256').update(text).digest('hex')
 // What Electron keeps for its pages: caches, page storage and, on Windows, the key that protects the saved Mac
 // and GitHub connections. It stays apart from the data, because caches do not belong in Documents, which may sync.
 const BROWSER_FILES = ['Cache', 'Code Cache', 'Cookies', 'Cookies-journal', 'Crashpad', 'DIPS', 'DIPS-journal', 'DIPS-shm', 'DIPS-wal',
-  'DawnCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'Dictionaries', 'Extension State', 'GPUCache', 'GPUPersistentCache', 'GrShaderCache',
+  'DawnCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'Dictionaries', 'Extension State', 'GPUCache', 'GPUPersistentCache', 'GrShaderCache', 'GraphiteDawnCache',
   'IndexedDB', 'Local State', 'Local Storage', 'Network', 'Network Persistent State', 'Preferences', 'Service Worker', 'Session Storage',
   'ShaderCache', 'Shared Dictionary', 'SharedStorage', 'SharedStorage-wal', 'SingletonCookie', 'SingletonLock', 'SingletonSocket',
   'TransportSecurity', 'Trust Tokens', 'Trust Tokens-journal', 'VideoDecodeStats', 'WebStorage', 'blob_storage', 'databases',
@@ -210,7 +210,7 @@ export function browserDirectory(local: string, root: string, profileDirectory: 
 
 // Earlier versions kept it in the profile. It moves out once, before Electron starts, and appears only when all of it is there.
 export function separateBrowserData(profileDirectory: string, browser: string): void {
-  if (existsSync(browser)) return;
+  if (existsSync(browser)) { removeLeftCache(join(profileDirectory, 'GraphiteDawnCache')); return; }
   const stage = browser + '.partial';
   mkdirSync(stage, { recursive: true });
   for (const name of BROWSER_FILES) {
@@ -218,6 +218,16 @@ export function separateBrowserData(profileDirectory: string, browser: string): 
     if (lstatSync(from, { throwIfNoEntry: false })) moveFolder(from, join(stage, name));
   }
   renameSync(stage, browser);
+}
+
+// The first version that moved the browser data did not know this cache of a Mac and left it in Documents. Electron has
+// made a new one since. The old one goes only if it holds nothing but the files of such a cache.
+function removeLeftCache(folder: string) {
+  try {
+    if (!lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) return;
+    const files = readdirSync(folder, { withFileTypes: true });
+    if (files.every(file => file.isFile() && /^(index|data_[0-3]|f_[0-9a-f]{6})$/.test(file.name))) rmSync(folder, { recursive: true });
+  } catch { /* It does no harm there, so it never keeps the app from starting. */ }
 }
 
 interface LaunchProfile {
